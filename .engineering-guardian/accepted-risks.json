@@ -1,0 +1,4 @@
+[
+  {"check_id": "UNI-LINT-001", "reason": "Toolkit is deliberately stdlib-only with no third-party dev tooling; style is kept by review. Revisit when there are more than 3 regular contributors.", "accepted_by": "maintainers", "date": "2026-11-01", "expires": "2027-05-01"},
+  {"check_id": "UNI-TYPE-001", "reason": "Type hints document intent; no type checker in CI to keep zero dependencies. Revisit together with UNI-LINT-001.", "accepted_by": "maintainers", "date": "2026-11-01", "expires": "2027-05-01"}
+]

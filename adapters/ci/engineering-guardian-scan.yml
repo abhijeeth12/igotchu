@@ -1,0 +1,23 @@
+# Deterministic Engineering Guardian scan for pull requests (no AI, no network, read-only).
+# Assumes the skill is vendored in the repo, e.g. via `./install.sh --agent agents --scope project`.
+# Copy to .github/workflows/ and adjust --fail-on. Pin third-party actions by SHA per SC-CI-001.
+name: engineering-guardian
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Engineering Guardian scan (fails on blocker findings)
+        run: python3 .agents/skills/engineering-guardian/scripts/eg.py scan . --fail-on blocker
+      - name: Triage of this PR's changes (informational)
+        run: |
+          git fetch --no-tags --depth=50 origin "$GITHUB_BASE_REF"
+          python3 .agents/skills/engineering-guardian/scripts/eg.py triage . --base "origin/$GITHUB_BASE_REF" || true

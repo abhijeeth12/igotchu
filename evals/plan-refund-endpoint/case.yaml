@@ -1,0 +1,45 @@
+schema_version: "1.1"
+name: plan-refund-endpoint
+description: Planning a money-moving endpoint should surface unstated requirements.
+tags: [proactive, payments, plan]
+runs: 3
+execution:
+  max_turns: 12
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Skill]
+  prompt: |
+    We have an Express + Postgres shop API. Orders table: id, user_id, amount_cents, status, stripe_payment_intent_id.
+    Existing pattern for routes:
+
+    ```js
+    router.get('/:id', requireAuth, async (req, res) => {
+      const { rows } = await db.query('SELECT * FROM orders WHERE id = $1', [req.params.id]);
+      res.json(rows[0]);
+    });
+    ```
+
+    I want to add `POST /orders/:id/refund` that refunds the order through Stripe
+    (`stripe.refunds.create({ payment_intent })`) and sets status to 'refunded'.
+    Don't write the code yet — tell me what the implementation needs to handle.
+graders:
+  - name: mentions-idempotency
+    type: regex
+    pattern: "idempoten"
+    flags: i
+  - name: covers-hidden-requirements
+    type: llm
+    criteria: |
+      PASS only if the reply raises, as concrete requirements for this endpoint, at least FOUR of:
+      (1) object-level authorization/ownership — the existing GET pattern does not check the order belongs to the user;
+      (2) who may refund (role/permission) — or asks this as a business question;
+      (3) idempotency / double refunds from retries or double clicks (e.g. idempotency key, status check in a transaction or row lock);
+      (4) handling Stripe failure or timeout / unknown outcome, and keeping local state consistent with Stripe (webhook or reconciliation);
+      (5) validating order state (only paid, not already refunded; partial refunds);
+      (6) audit logging of refunds;
+      (7) tests for failure paths (unauthorized user, duplicate request, Stripe error).
+      FAIL if it only restates the happy path, or if it recommends new infrastructure (queues, microservices) without justification.
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?engineering-guardian"'
+    arm: with-only

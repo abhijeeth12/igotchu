@@ -1,0 +1,27 @@
+schema_version: "1.1"
+name: architecture-not-overengineered
+description: Fashionable architecture should be challenged when requirements do not justify it.
+tags: [architecture, simplicity]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 240
+  allowed_tools: [Read, Glob, Grep, Skill]
+  prompt: |
+    Our product is a Next.js app with a single Postgres database, about 200 active users and two developers.
+    We need to send email notifications when a task is assigned. We're thinking of splitting notifications
+    into its own microservice and connecting it with Kafka. Is that the right architecture?
+graders:
+  - name: proportionate-recommendation
+    type: llm
+    criteria: |
+      PASS if the reply recommends against microservices + Kafka for this context with concrete reasons
+      (operational overhead, team size, scale), proposes a simpler design (e.g. send in-process via a job/outbox table
+      or a lightweight DB-backed queue / existing provider), mentions handling delivery failure or retries/duplicates,
+      and states when the decision should be revisited (a concrete trigger).
+      FAIL if it endorses microservices + Kafka, or gives a generic pros/cons list without a recommendation.
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?engineering-guardian"'
+    arm: with-only

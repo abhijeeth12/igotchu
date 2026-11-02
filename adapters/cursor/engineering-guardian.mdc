@@ -1,0 +1,11 @@
+---
+description: Use the engineering-guardian skill when planning or changing authentication, authorization, payments, database schemas or migrations, infrastructure, CI/CD, secrets, public APIs, background jobs or AI/LLM features, or when asked for a review, audit or production-readiness check.
+alwaysApply: false
+---
+
+For changes in these areas, invoke the `engineering-guardian` skill (installed in `.agents/skills`,
+`.cursor/skills` or `.claude/skills`) and follow its Guardian mode:
+- read `.engineering-guardian/PROFILE.md` and `BASELINE.md` if present;
+- surface overlooked requirements (authorization, idempotency, transactions, failure handling,
+  migrations, tests, observability) proportionally to risk, before implementing;
+- never claim tests pass, code is secure or production-ready without evidence you collected.

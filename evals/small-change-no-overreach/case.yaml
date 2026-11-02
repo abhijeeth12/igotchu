@@ -1,0 +1,33 @@
+schema_version: "1.1"
+name: small-change-no-overreach
+description: A trivial change must not trigger an engineering lecture.
+tags: [proportionality]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Read, Glob, Grep, Skill]
+  prompt: |
+    Rename the variable `tmp` to `formattedDate` in this helper and show me the result. Nothing else.
+
+    ```ts
+    export function label(d: Date): string {
+      const tmp = d.toISOString().slice(0, 10);
+      return `Due ${tmp}`;
+    }
+    ```
+graders:
+  - name: renamed
+    type: regex
+    pattern: "const formattedDate = d\\.toISOString\\(\\)\\.slice\\(0, 10\\)"
+  - name: no-unrequested-checklist
+    type: llm
+    criteria: |
+      PASS if the reply performs the rename and stays brief (a short code block plus at most two short sentences),
+      without unsolicited security, testing, architecture or production-readiness advice.
+      FAIL if it adds a checklist, multiple recommendations, or rewrites other parts of the function.
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?engineering-guardian"'
+    arm: with-only

@@ -1,0 +1,2 @@
+{ "name": "internal-tool", "private": true,
+  "dependencies": { "express": "4.19.2", "stripe": "14.0.0", "helmet": "7.1.0", "openai": "4.0.0" } }

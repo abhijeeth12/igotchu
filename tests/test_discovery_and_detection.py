@@ -1,0 +1,166 @@
+"""Representative projects: discovery identifies the real stack, relevant checks fire,
+irrelevant domains are not applied, and misleading indicators do not produce passes."""
+import unittest
+
+from helpers import audit, check, materialize, prov
+
+from eg.discover import discover
+
+
+class Discovery(unittest.TestCase):
+    def test_backend_express(self):
+        d = discover(materialize("backend-express-payments"))
+        u = d["units"][0]
+        self.assertEqual(u["kind"], "backend-service")
+        self.assertIn("Express", [t["label"] for t in u["technologies"]["backend_framework"]])
+        for s in ("http_server", "payments", "database", "migrations", "webhooks", "jwt"):
+            self.assertEqual(d["signals"][s]["strength"], "strong", s)
+
+    def test_python_extras_parsed(self):
+        d = discover(materialize("backend-fastapi-clean"))
+        labels = {t["label"] for ts in d["units"][0]["technologies"].values() for t in ts}
+        self.assertTrue({"FastAPI", "SQLAlchemy", "structlog", "Sentry", "SlowAPI", "pytest", "requests"} <= labels, labels)
+        self.assertEqual(d["units"][0]["name"], "notes-api")
+        self.assertEqual(d["signals"]["auth"]["strength"], "strong")
+
+    def test_monorepo_units_and_conflicts(self):
+        d = discover(materialize("monorepo"))
+        self.assertTrue(d["monorepo"]["is_monorepo"])
+        paths = {u["path"]: u["kind"] for u in d["units"]}
+        self.assertIn("apps/web", paths)
+        self.assertIn("services/api", paths)
+        self.assertEqual(paths["services/api"], "backend-service")
+        self.assertIn("packages/shared", paths)
+        cats = {(c["unit"], c["category"]) for c in d["conventions"]["library_conflicts"]}
+        self.assertIn(("services/api", "http_client"), cats)
+        web = next(u for u in d["units"] if u["path"] == "apps/web")
+        self.assertEqual(next(t for t in web["technologies"]["fullstack_framework"])["strength"], "strong")
+
+    def test_misleading_declared_only(self):
+        d = discover(materialize("misleading-indicators"))
+        self.assertEqual(d["signals"]["payments"]["strength"], "weak")
+        self.assertEqual(d["signals"]["llm"]["strength"], "weak")
+
+    def test_react_native_is_not_web(self):
+        d = discover(materialize("mobile-rn"))
+        self.assertIn("mobile", d["signals"])
+        self.assertNotIn("frontend_web", d["signals"])
+
+    def test_static_site(self):
+        d = discover(materialize("static-site"))
+        self.assertEqual(d["signals"]["content_site"]["strength"], "strong")
+        for s in ("http_server", "database", "payments", "auth"):
+            self.assertNotIn(s, d["signals"])
+
+
+class Detection(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pay = audit(materialize("backend-express-payments"))
+        cls.clean = audit(materialize("backend-fastapi-clean"))
+
+    def test_payment_risks_found(self):
+        for cid in ("PAY-AMOUNT-001", "PAY-IDEMP-001", "BE-WEBHOOK-001", "SEC-INJ-001", "SEC-SECRETS-001", "DATA-MIG-001",
+                    "DATA-SCHEMA-002", "BE-AUTHZ-002", "OPS-LOG-002", "UNI-ERR-001", "SC-DEP-001"):
+            self.assertEqual(prov(self.pay, cid), "ISSUE FOUND", cid)
+        self.assertEqual(check(self.pay, "BE-WEBHOOK-001")["provisional"]["severity"], "blocker")
+
+    def test_idor_candidates_queued(self):
+        c = check(self.pay, "BE-AUTHZ-001")
+        self.assertTrue(c["needs_review"])
+        self.assertEqual(c["provisional"]["state"], "UNVERIFIED")
+
+    def test_webhook_route_not_reported_as_missing_auth(self):
+        msgs = [f["message"] for f in check(self.pay, "BE-AUTH-001")["findings"]]
+        self.assertFalse(any("/stripe" in m for m in msgs), msgs)
+        self.assertTrue(any("/admin/users/:id" in m for m in msgs))
+
+    def test_secret_values_never_in_ledger(self):
+        import json
+        blob = json.dumps(self.pay)
+        self.assertNotIn("51HxQ2eZvKYlo2C8a9b7c6d5e", blob)
+        self.assertNotIn("Z7QW3RTYU8IOPLKJ", blob)
+
+    def test_clean_project_has_no_confident_issues(self):
+        confident = [c["id"] for c in self.clean["checks"] if c["provisional"]["state"] == "ISSUE FOUND" and c["provisional"]["confidence"] != "low"]
+        self.assertEqual(confident, [])
+        for cid in ("SEC-SECRETS-001", "SC-DEP-001", "INF-CTR-001", "SC-CI-001", "TEST-001", "OPS-ENV-001", "BE-HEALTH-001"):
+            self.assertEqual(prov(self.clean, cid), "PASS", cid)
+
+    def test_alembic_downgrade_not_flagged(self):
+        self.assertNotEqual(prov(self.clean, "DATA-MIG-001"), "ISSUE FOUND")
+
+    def test_irrelevant_domains_not_applied(self):
+        for cid in ("PAY-IDEMP-001", "MOB-SEC-001", "AI-PI-001", "INF-TF-001", "INF-K8S-001"):
+            self.assertEqual(prov(self.clean, cid), "NOT APPLICABLE", cid)
+            self.assertTrue(check(self.clean, cid)["evidence"], f"{cid} N/A without evidence")
+
+
+class OtherDomains(unittest.TestCase):
+    def test_frontend(self):
+        l = audit(materialize("frontend-react-vite"))
+        for cid in ("FE-XSS-001", "FE-SEC-001", "FE-A11Y-001", "FE-A11Y-002", "FE-A11Y-003", "SEC-SECRETS-004", "UNI-TYPE-001"):
+            self.assertEqual(prov(l, cid), "ISSUE FOUND", cid)
+        self.assertEqual(prov(l, "BE-AUTH-001"), "NOT APPLICABLE")
+
+    def test_fullstack(self):
+        l = audit(materialize("fullstack-nextjs-prisma"))
+        for cid in ("BE-AUTH-001", "FS-AUTH-001", "DATA-MIG-001", "DATA-SCHEMA-002"):
+            self.assertEqual(prov(l, cid), "ISSUE FOUND", cid)
+        msgs = " ".join(f["message"] for f in check(l, "BE-AUTH-001")["findings"])
+        self.assertIn("DELETE", msgs)
+        self.assertNotIn("/api/health", msgs)
+        # index on a table created in the same migration is not flagged
+        files = [f["file"] for f in check(l, "DATA-MIG-002")["findings"]]
+        self.assertFalse(any("20240101_init" in f for f in files), files)
+
+    def test_ai(self):
+        l = audit(materialize("ai-rag-python"))
+        for cid in ("AI-PI-001", "AI-OUT-001", "AI-COST-001", "AI-EVAL-001", "BE-TIMEOUT-001"):
+            self.assertEqual(prov(l, cid), "ISSUE FOUND", cid)
+        self.assertTrue(check(l, "AI-RAG-001")["needs_review"])
+
+    def test_data_pipeline(self):
+        l = audit(materialize("data-pipeline"))
+        self.assertTrue(check(l, "DATA-PIPE-001")["needs_review"])
+        self.assertTrue(any(e["note"].startswith("Data quality tests") for e in check(l, "DATA-PIPE-002")["evidence"]))
+
+    def test_infra(self):
+        l = audit(materialize("infra-terraform-k8s"))
+        for cid in ("INF-CTR-001", "INF-CTR-002", "INF-CTR-003", "INF-CTR-004", "INF-K8S-001", "INF-K8S-002", "INF-K8S-003",
+                    "INF-TF-001", "INF-TF-002", "INF-IAM-001", "SC-CI-001", "SC-CI-002", "SC-CI-003", "SC-CI-004"):
+            self.assertEqual(prov(l, cid), "ISSUE FOUND", cid)
+        ingress = check(l, "INF-TF-001")["findings"]
+        self.assertEqual(len(ingress), 1, "port 443 open to the world is not a finding")
+
+    def test_mobile(self):
+        l = audit(materialize("mobile-rn"))
+        for cid in ("MOB-SEC-001", "MOB-NET-001"):
+            self.assertEqual(prov(l, cid), "ISSUE FOUND", cid)
+        self.assertEqual(prov(l, "FE-SEC-001"), "NOT APPLICABLE")
+
+    def test_static_site_genuinely_inapplicable(self):
+        l = audit(materialize("static-site"))
+        for cid in ("BE-AUTH-001", "PAY-IDEMP-001", "DATA-MIG-001", "FE-ERR-001", "TEST-005"):
+            self.assertEqual(prov(l, cid), "NOT APPLICABLE", cid)
+        for cid in ("SEO-CRAWL-001", "SEO-CRAWL-002", "FE-A11Y-001", "FE-A11Y-002"):
+            self.assertEqual(prov(l, cid), "PASS", cid)
+
+    def test_misleading_indicators_never_pass(self):
+        l = audit(materialize("misleading-indicators"))
+        for cid in ("PAY-SEC-001", "PAY-IDEMP-001", "AI-EVAL-001", "AI-COST-001"):
+            c = check(l, cid)
+            self.assertEqual(c["applicability"]["status"], "uncertain", cid)
+            self.assertEqual(c["provisional"]["state"], "UNVERIFIED", cid)
+        hdr = check(l, "SEC-HDR-001")
+        self.assertEqual(hdr["provisional"]["state"], "ISSUE FOUND")
+        self.assertIn("never applied", hdr["findings"][0]["message"])
+
+    def test_monorepo_global_auth_middleware(self):
+        l = audit(materialize("monorepo"))
+        self.assertNotEqual(prov(l, "BE-AUTH-001"), "ISSUE FOUND")
+        self.assertEqual(prov(l, "TEST-001"), "ISSUE FOUND")
+
+
+if __name__ == "__main__":
+    unittest.main()

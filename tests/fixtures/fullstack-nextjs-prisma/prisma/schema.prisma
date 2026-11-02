@@ -1,0 +1,18 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id       String    @id @default(cuid())
+  email    String    @unique
+  projects Project[]
+}
+
+model Project {
+  id      String @id @default(cuid())
+  name    String
+  budget  Float
+  ownerId String
+  owner   User   @relation(fields: [ownerId], references: [id])
+}

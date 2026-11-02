@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Engineering Guardian check definition",
+  "description": "One entry in checks/*.json -> checks[]. Enforced by `eg.py validate --catalog` and tests/test_catalog.py.",
+  "type": "object",
+  "required": ["id", "title", "category", "description", "applies", "requirement", "evidence_category", "evidence", "method", "acceptance", "severity", "references", "limitations", "status"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "pattern": "^[A-Z]+(-[A-Z0-9]+)*-[0-9]{3}$", "description": "Stable identifier; never reuse or renumber."},
+    "title": {"type": "string"},
+    "domain": {"type": "string", "description": "Defaults to the file's domain."},
+    "category": {"type": "string", "enum": ["security", "supply-chain", "reliability", "data-integrity", "performance", "maintainability", "operability", "testing", "accessibility", "seo", "compliance", "ai-safety"]},
+    "description": {"type": "string"},
+    "applies": {
+      "type": "object", "required": ["signals", "when"], "additionalProperties": false,
+      "properties": {
+        "signals": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Discovery signals; any strong signal => applies, only weak => uncertain, none => not applicable (with search evidence). 'any' = always."},
+        "when": {"type": "string", "description": "Human-readable applicability condition."},
+        "na_policy": {"type": "string", "enum": ["auto", "confirm"], "description": "confirm: a signal-based N/A must be confirmed by investigation for mandatory blocker/major checks."}
+      }
+    },
+    "requirement": {"type": "string", "enum": ["mandatory", "conditional", "recommended", "optional"]},
+    "evidence_category": {"type": "string", "enum": ["A", "B", "C"], "description": "A repository/config, B runtime, C external/operational."},
+    "evidence": {"type": "string", "description": "What evidence must be collected."},
+    "method": {"type": "string", "enum": ["detector", "detector+agent", "agent", "runtime", "external"]},
+    "detector": {"type": "string"},
+    "pass_on_clean": {"type": "boolean", "description": "A clean detector run within its stated scope satisfies the acceptance criterion."},
+    "acceptance": {"type": "string", "description": "Explicit acceptance criterion for PASS."},
+    "severity": {"type": "string", "enum": ["blocker", "major", "minor", "info"], "description": "Default severity if the check fails."},
+    "escalation": {"type": "string"},
+    "references": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^https://"}},
+    "limitations": {"type": "string"},
+    "status": {"type": "string", "enum": ["implemented", "agent-guided", "designed"], "description": "implemented = deterministic detector; agent-guided = evaluated by the agent with this definition; designed = interface/evidence defined, needs runtime or user evidence."}
+  }
+}

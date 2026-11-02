@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""Engineering Guardian deterministic toolkit (Python 3.9+, standard library only).
+
+Commands
+  discover  <repo>                 What is in this repository (stack, units, signals)
+  init      <repo>                 Create .engineering-guardian/ profile + baseline scaffolding
+  context   <repo>                 Detect drift between the stored profile and the repository
+  triage    <repo>                 Risk-classify current changes and scan changed files
+  checks                           List/show catalog checks (optionally only applicable ones)
+  scan      <repo>                 Detector-only quick scan (CI/pre-commit), exit code by severity
+  audit     <repo>                 Full evidence-gated audit -> ledger.json + review-queue.md
+  record    <ledger>               Add an agent/human/verifier judgement with evidence
+  verify    <ledger>               Final verification rules -> final states + challenge.md
+  report    <ledger>               Render the Markdown report
+  probe     headers|auth           Safe Part B runtime probes (loopback by default)
+  validate                         Validate the catalog and/or a ledger against schemas
+
+Audit-only commands never modify files outside their output directory.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from eg import audit as audit_mod  # noqa: E402
+from eg import catalog as catalog_mod  # noqa: E402
+from eg import discover as discover_mod  # noqa: E402
+from eg import ledger as ledger_mod  # noqa: E402
+from eg import probe as probe_mod  # noqa: E402
+from eg import profile as profile_mod  # noqa: E402
+from eg import report as report_mod  # noqa: E402
+from eg import schema as schema_mod  # noqa: E402
+from eg import triage as triage_mod  # noqa: E402
+from eg import verify as verify_mod  # noqa: E402
+from eg.util import read_json, skill_dir  # noqa: E402
+
+
+def _out(data, as_json: bool, text: str = "") -> None:
+    if as_json:
+        print(json.dumps(data, indent=2, default=str))
+    else:
+        print(text)
+
+
+def cmd_discover(a):
+    d = discover_mod.discover(a.repo)
+    _out(d, a.json, discover_mod.summarize(d))
+
+
+def cmd_init(a):
+    r = profile_mod.init(a.repo, force=a.force)
+    if a.json:
+        r = {k: v for k, v in r.items() if k != "discovery"}
+    print(json.dumps(r, indent=2) if a.json else
+          f"Wrote {', '.join(r['written'])} in {r['dir']}" + (f"\nKept existing (use --force to overwrite): {', '.join(r['skipped_existing'])}" if r["skipped_existing"] else "")
+          + "\n\n" + discover_mod.summarize(r["discovery"])
+          + (f"\n\nExisting instruction files (not modified): {', '.join(r['existing_instruction_files'])}" if r["existing_instruction_files"] else "")
+          + "\n\nSuggested snippet for CLAUDE.md/AGENTS.md (ask the developer before adding):\n" + r["instruction_snippet"])
+
+
+def cmd_context(a):
+    r = profile_mod.drift(a.repo, write=not a.dry_run)
+    if a.json or "error" in r:
+        print(json.dumps(r, indent=2))
+        return
+    if not r["baseline_review_needed"]:
+        print("Profile is current: no new technologies or signals since the last profile.")
+        return
+    for k in ("signals_added", "signals_strengthened", "signals_removed", "technologies_added", "technologies_removed", "newly_applicable_checks"):
+        if r[k]:
+            print(f"{k.replace('_', ' ')}: " + "; ".join(r[k]))
+    print("\nBaseline review needed: update PROFILE.md/BASELINE.md and record an ADR for significant changes.")
+
+
+def cmd_triage(a):
+    files = a.files.split(",") if a.files else None
+    t = triage_mod.triage(a.repo, files=files, base=a.base, staged=a.staged, run_detectors=not a.no_scan)
+    _out(t, a.json, triage_mod.summarize(t))
+
+
+def cmd_checks(a):
+    checks = catalog_mod.load_catalog()
+    if a.id:
+        c = next((x for x in checks if x["id"] == a.id), None)
+        print(json.dumps({k: v for k, v in (c or {}).items() if not k.startswith("_")}, indent=2) if c else f"Unknown check {a.id}")
+        return
+    disc = discover_mod.discover(a.repo) if a.applicable else None
+    rows = []
+    for c in checks:
+        if a.domain and c["domain"] != a.domain:
+            continue
+        if a.part and c["evidence_category"] != a.part:
+            continue
+        status = catalog_mod.evaluate_applicability(c, disc)["status"] if disc else ""
+        if disc and status == "not_applicable":
+            continue
+        rows.append((c, status))
+    if a.json:
+        print(json.dumps([{"id": c["id"], "title": c["title"], "domain": c["domain"], "severity": c["severity"], "requirement": c["requirement"],
+                           "part": c["evidence_category"], "status": c["status"], "applicability": s} for c, s in rows], indent=2))
+        return
+    for c, s in rows:
+        print(f"{c['id']:<16} {c['severity']:<8} {c['requirement']:<12} {c['evidence_category']}  {c['title']}" + (f"  [{s}]" if s and s != "applies" else ""))
+    print(f"\n{len(rows)} checks")
+
+
+def cmd_scan(a):
+    ledger = audit_mod.run_audit(a.repo, focus=a.focus, depth="standard", options={"online": a.online})
+    order = ["info", "minor", "major", "blocker"]
+    threshold = order.index(a.fail_on) if a.fail_on != "none" else 99
+    worst, lines = -1, []
+    for c in ledger["checks"]:
+        p = c["provisional"]
+        if p["state"] == "ISSUE FOUND" and p["confidence"] in ("high", "medium"):
+            sev = order.index(p["severity"])
+            worst = max(worst, sev)
+            for f in [x for x in c["findings"] if x["confidence"] in ("high", "medium")][:5]:
+                lines.append(f"{p['severity']:<8} {c['id']:<16} {f['file']}:{f['line']}  {f['message']}")
+    lines.sort(key=lambda l: -order.index(l.split()[0]))
+    if a.json:
+        print(json.dumps([{"id": c["id"], "provisional": c["provisional"], "findings": c["findings"]} for c in ledger["checks"]
+                          if c["provisional"]["state"] == "ISSUE FOUND"], indent=2))
+    else:
+        print("\n".join(lines) or "No medium/high-confidence detector findings.")
+        print("\nNote: scan is detector-only. It is not an audit and produces no PASS claims; run `audit` for an evidence-gated assessment.")
+    sys.exit(1 if worst >= threshold else 0)
+
+
+def cmd_audit(a):
+    root = os.path.abspath(a.repo)
+    out = a.out or os.path.join(root, ".engineering-guardian", "audits", "pending")
+    opts = {"online": a.online, "run_tests": a.run_tests or False}
+    ledger = audit_mod.run_audit(root, focus=a.focus, depth=a.depth, options=opts, out_dir=out)
+    final_out = out if a.out else os.path.join(root, ".engineering-guardian", "audits", ledger["audit"]["id"])
+    if not a.out:
+        os.replace(out, final_out)
+    counts = {}
+    for c in ledger["checks"]:
+        counts[c["provisional"]["state"]] = counts.get(c["provisional"]["state"], 0) + 1
+    queue = sum(1 for c in ledger["checks"] if c["needs_review"])
+    print(f"Ledger: {os.path.join(final_out, 'ledger.json')}\nReview queue: {os.path.join(final_out, 'review-queue.md')} ({queue} checks need judgement)")
+    print("Provisional: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+    print("Next: work the review queue with `record`, then `verify`, then `report`.")
+
+
+def cmd_record(a):
+    try:
+        c = ledger_mod.record(a.ledger, a.check, state=a.state, reasoning=a.reasoning or "", evidence_specs=a.evidence,
+                              evidence_kind=a.evidence_kind, severity=a.severity, confidence=a.confidence, by=a.by, verify=a.verify,
+                              dismiss=a.dismiss, severity_rationale=a.severity_rationale or "")
+    except ledger_mod.RecordError as e:
+        print(f"REJECTED: {e}", file=sys.stderr)
+        sys.exit(2)
+    blk = c["verification"] if a.verify else c["provisional"]
+    print(f"{c['id']}: {'verification' if a.verify else 'provisional'} = {blk['state']} (evidence items: {len(c['evidence'])})")
+
+
+def cmd_verify(a):
+    ledger = verify_mod.verify(a.ledger)
+    from collections import Counter
+    cnt = Counter(c["final"]["state"] for c in ledger["checks"])
+    print("Final: " + ", ".join(f"{k}={v}" for k, v in sorted(cnt.items())))
+    print(f"Verification notes: {len(ledger['verification_log'])}; challenge list: {os.path.join(os.path.dirname(os.path.abspath(a.ledger)), 'challenge.md')}")
+    d = report_mod.disposition(ledger)
+    print(f"Disposition: {d['label']} — {d['why']}")
+
+
+def cmd_report(a):
+    ledger = read_json(a.ledger)
+    md = report_mod.render(ledger)
+    out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.ledger)), "report.md")
+    with open(out, "w") as fh:
+        fh.write(md)
+    print(f"Report: {out}")
+    if a.print:
+        print(md)
+
+
+def cmd_probe(a):
+    try:
+        if a.kind == "headers":
+            r = probe_mod.probe_headers(a.base_url, a.paths.split(","), a.allow_host)
+            check = "SEC-HDR-002"
+        else:
+            if not a.ledger:
+                print("probe auth needs --ledger (route inventory comes from the audit)", file=sys.stderr)
+                sys.exit(2)
+            routes = read_json(a.ledger).get("artifacts", {}).get("routes", [])
+            r = probe_mod.probe_auth(a.base_url, routes, a.allow_host, limit=a.limit)
+            check = "BE-AUTH-002"
+    except probe_mod.ProbeRefused as e:
+        print(f"REFUSED: {e}", file=sys.stderr)
+        sys.exit(2)
+    print(json.dumps(r, indent=2))
+    if a.ledger:
+        probe_mod.record_probe(a.ledger, check, r)
+        print(f"Recorded as runtime evidence for {check} in {a.ledger}")
+
+
+def cmd_validate(a):
+    errors = []
+    if a.catalog or not a.ledger:
+        schema = schema_mod.load_schema("check.schema.json")
+        import glob
+        for f in sorted(glob.glob(os.path.join(skill_dir(), "checks", "*.json"))):
+            for c in read_json(f)["checks"]:
+                errors += [f"{os.path.basename(f)} {c.get('id')}: {e}" for e in schema_mod.validate(c, schema)]
+        errors += catalog_mod.validate_catalog(catalog_mod.load_catalog())
+        from eg.detectors import REGISTRY
+        for c in catalog_mod.load_catalog():
+            if c.get("detector") and c["detector"] not in REGISTRY:
+                errors.append(f"{c['id']}: detector '{c['detector']}' is not implemented")
+    if a.ledger:
+        errors += schema_mod.validate(read_json(a.ledger), schema_mod.load_schema("ledger.schema.json"))
+    print("\n".join(errors) if errors else "valid")
+    sys.exit(1 if errors else 0)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="eg.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def repo_cmd(name, fn, help_):
+        s = sub.add_parser(name, help=help_)
+        s.add_argument("repo", nargs="?", default=".")
+        s.add_argument("--json", action="store_true")
+        s.set_defaults(fn=fn)
+        return s
+
+    repo_cmd("discover", cmd_discover, "inspect the repository")
+    s = repo_cmd("init", cmd_init, "create .engineering-guardian scaffolding")
+    s.add_argument("--force", action="store_true", help="overwrite existing generated files")
+    s = repo_cmd("context", cmd_context, "detect profile drift")
+    s.add_argument("--dry-run", action="store_true", help="do not update profile.json")
+    s = repo_cmd("triage", cmd_triage, "risk-classify current changes")
+    s.add_argument("--base", help="compare against this git ref (e.g. origin/main)")
+    s.add_argument("--staged", action="store_true")
+    s.add_argument("--files", help="comma-separated paths instead of git diff")
+    s.add_argument("--no-scan", action="store_true", help="skip detectors on changed files")
+    s = repo_cmd("checks", cmd_checks, "list catalog checks")
+    s.add_argument("--applicable", action="store_true", help="only checks that apply to the repo")
+    s.add_argument("--domain")
+    s.add_argument("--part", choices=["A", "B", "C"])
+    s.add_argument("--id")
+    s = repo_cmd("scan", cmd_scan, "detector-only quick scan with exit code")
+    s.add_argument("--fail-on", default="blocker", choices=["blocker", "major", "minor", "info", "none"])
+    s.add_argument("--focus", default="all")
+    s.add_argument("--online", action="store_true")
+    s = repo_cmd("audit", cmd_audit, "evidence-gated audit")
+    s.add_argument("--focus", default="all", help="all | security | release | <domain>")
+    s.add_argument("--depth", default="standard", choices=["standard", "hard"])
+    s.add_argument("--out", help="output directory (default <repo>/.engineering-guardian/audits/<id>)")
+    s.add_argument("--online", action="store_true", help="allow advisory lookups (sends dependency names/versions to OSV/npm)")
+    s.add_argument("--run-tests", nargs="?", const="auto", help="execute discovered test commands (or the given command)")
+
+    s = sub.add_parser("record", help="record a judgement into a ledger")
+    s.add_argument("ledger")
+    s.add_argument("--check", required=True)
+    s.add_argument("--state", help="PASS | ISSUE | NA | UNVERIFIED | BLOCKED")
+    s.add_argument("--reasoning")
+    s.add_argument("--evidence", action="append", help="'path:line::note' (repeatable)")
+    s.add_argument("--evidence-kind", default="file", choices=["file", "command", "runtime", "user", "research"])
+    s.add_argument("--severity", choices=["blocker", "major", "minor", "info"])
+    s.add_argument("--severity-rationale")
+    s.add_argument("--confidence", choices=["high", "medium", "low"])
+    s.add_argument("--dismiss", action="append", help="'<finding id>::<reason>' (repeatable)")
+    s.add_argument("--verify", action="store_true", help="record as independent verification")
+    s.add_argument("--by", default="agent")
+    s.set_defaults(fn=cmd_record)
+
+    s = sub.add_parser("verify", help="apply final verification rules")
+    s.add_argument("ledger")
+    s.set_defaults(fn=cmd_verify)
+    s = sub.add_parser("report", help="render report.md")
+    s.add_argument("ledger")
+    s.add_argument("--out")
+    s.add_argument("--print", action="store_true")
+    s.set_defaults(fn=cmd_report)
+    s = sub.add_parser("probe", help="safe runtime probes (Part B)")
+    s.add_argument("kind", choices=["headers", "auth"])
+    s.add_argument("--base-url", required=True)
+    s.add_argument("--paths", default="/")
+    s.add_argument("--ledger")
+    s.add_argument("--allow-host", action="append", default=[])
+    s.add_argument("--limit", type=int, default=50)
+    s.set_defaults(fn=cmd_probe)
+    s = sub.add_parser("validate", help="validate catalog and/or ledger")
+    s.add_argument("--catalog", action="store_true")
+    s.add_argument("--ledger")
+    s.set_defaults(fn=cmd_validate)
+
+    a = p.parse_args(argv)
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()

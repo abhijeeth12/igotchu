@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Engineering Guardian audit ledger",
+  "description": "Evidence ledger written by `eg.py audit`, amended by `eg.py record`/`probe`, finalized by `eg.py verify`.",
+  "type": "object",
+  "required": ["schema_version", "audit", "discovery", "detectors", "checks", "verification_log"],
+  "properties": {
+    "schema_version": {"type": "string", "enum": ["1"]},
+    "audit": {
+      "type": "object",
+      "required": ["id", "started_at", "tool_version", "target", "git", "focus", "depth", "online", "run_tests", "mode"],
+      "properties": {
+        "focus": {"type": "string"},
+        "depth": {"type": "string", "enum": ["standard", "hard"]},
+        "online": {"type": "boolean"},
+        "run_tests": {"type": "boolean"}
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "requirement", "evidence_category", "catalog_severity", "acceptance", "applicability", "evidence", "findings", "provisional", "history"],
+        "properties": {
+          "applicability": {
+            "type": "object", "required": ["status", "reasoning", "by"],
+            "properties": {"status": {"type": "string", "enum": ["applies", "uncertain", "not_applicable"]}}
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object", "required": ["kind", "note", "source", "collected_at"],
+              "properties": {"kind": {"type": "string", "enum": ["file", "absence", "detector", "command", "runtime", "user", "research", "discovery"]}}
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {"type": "object", "required": ["check", "file", "line", "message", "confidence"],
+                      "properties": {"confidence": {"type": "string", "enum": ["high", "medium", "low"]}}}
+          },
+          "provisional": {"$ref": "#/$defs/disposition"},
+          "verification": {"type": ["object", "null"]},
+          "final": {
+            "type": ["object", "null"],
+            "properties": {
+              "state": {"type": "string", "enum": ["PASS", "ISSUE FOUND", "UNVERIFIED", "NOT APPLICABLE", "BLOCKED"]},
+              "severity": {"type": ["string", "null"], "enum": ["blocker", "major", "minor", "info", null]}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "disposition": {
+      "type": "object", "required": ["state", "reasoning", "by"],
+      "properties": {
+        "state": {"type": "string", "enum": ["PASS", "ISSUE FOUND", "UNVERIFIED", "NOT APPLICABLE", "BLOCKED"]},
+        "severity": {"type": ["string", "null"], "enum": ["blocker", "major", "minor", "info", null]},
+        "confidence": {"type": ["string", "null"], "enum": ["high", "medium", "low", null]}
+      }
+    }
+  }
+}

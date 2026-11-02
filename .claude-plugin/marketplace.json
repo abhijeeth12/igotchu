@@ -1,0 +1,13 @@
+{
+  "name": "engineering-guardian-marketplace",
+  "owner": { "name": "Engineering Guardian contributors" },
+  "metadata": { "description": "Engineering Guardian plugin for Claude Code" },
+  "plugins": [
+    {
+      "name": "engineering-guardian",
+      "source": "./",
+      "description": "Proactive engineering partner and evidence-gated production auditor.",
+      "version": "0.1.0"
+    }
+  ]
+}

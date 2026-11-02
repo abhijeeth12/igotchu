@@ -1,0 +1,4 @@
+{
+  "exclude": ["tests/fixtures/*", "evals/*"],
+  "hooks": {"risk_reminders": false}
+}

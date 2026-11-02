@@ -1,0 +1,327 @@
+{
+  "tool": "engineering-guardian",
+  "tool_version": "0.1.0",
+  "generated_at": "2026-10-31T20:22:03+00:00",
+  "root": "/Users/gurmeet/Developer/personal/prod_skill",
+  "git": {
+    "is_git": false
+  },
+  "file_count": 116,
+  "units": [
+    {
+      "path": ".",
+      "name": "prod_skill",
+      "manifests": [],
+      "lockfiles": [],
+      "languages": {
+        "Python": 24,
+        "Shell": 2
+      },
+      "package_managers": [],
+      "technologies": {},
+      "dependency_count": 0,
+      "source_files": 17,
+      "test_files": 7,
+      "signals": {
+        "webhooks": {
+          "strength": "strong",
+          "evidence": [
+            {
+              "kind": "file",
+              "note": "webhooks indicator in code",
+              "source": "discover",
+              "collected_at": "2026-10-31T20:22:03+00:00",
+              "ref": "skills/engineering-guardian/scripts/eg/detectors.py:810",
+              "excerpt": "@detector(\"webhooks\")"
+            },
+            {
+              "kind": "file",
+              "note": "webhooks indicator in code",
+              "source": "discover",
+              "collected_at": "2026-10-31T20:22:03+00:00",
+              "ref": "skills/engineering-guardian/scripts/eg/detectors.py:813",
+              "excerpt": "r\"svix|createHmac|hmac\\.new|compare_digest|timingSafeEqual|verifyWebhook|validate_request|X-Hub-Signature|x-hub-signature-256|\""
+            },
+            {
+              "kind": "file",
+              "note": "webhooks indicator in code",
+              "source": "discover",
+              "collected_at": "2026-10-31T20:22:03+00:00",
+              "ref": "skills/engineering-guardian/scripts/eg/detectors.py:821",
+              "excerpt": "res.na[\"BE-WEBHOOK-001\"] = \"No webhook handler files or webhook route paths found.\""
+            }
+          ]
+        },
+        "database": {
+          "strength": "weak",
+          "evidence": [
+            {
+              "kind": "file",
+              "note": "database env-var name only",
+              "source": "discover",
+              "collected_at": "2026-10-31T20:22:03+00:00",
+              "ref": "skills/engineering-guardian/scripts/eg/detectors.py:425"
+            },
+            {
+              "kind": "file",
+              "note": "database env-var name only",
+              "source": "discover",
+              "collected_at": "2026-10-31T20:22:03+00:00",
+              "ref": "skills/engineering-guardian/scripts/eg/discover.py:239"
+            }
+          ]
+        },
+        "multitenant": {
+          "strength": "weak",
+          "evidence": [
+            {
+              "kind": "file",
+              "note": "tenant identifier in code only",
+              "source": "discover",
+              "collected_at": "2026-10-31T20:22:03+00:00",
+              "ref": "skills/engineering-guardian/scripts/eg/discover.py:259"
+            },
+            {
+              "kind": "file",
+              "note": "tenant identifier in code only",
+              "source": "discover",
+              "collected_at": "2026-10-31T20:22:03+00:00",
+              "ref": "skills/engineering-guardian/scripts/eg/discover.py:294"
+            }
+          ]
+        },
+        "has_tests": {
+          "strength": "strong",
+          "evidence": [
+            {
+              "kind": "discovery",
+              "note": "7 test files",
+              "source": "discover",
+              "collected_at": "2026-10-31T20:22:03+00:00"
+            }
+          ]
+        },
+        "code": {
+          "strength": "strong",
+          "evidence": [
+            {
+              "kind": "discovery",
+              "note": "17 source files",
+              "source": "discover",
+              "collected_at": "2026-10-31T20:22:03+00:00"
+            }
+          ]
+        }
+      },
+      "commands": {
+        "test": "make test",
+        "lint": "make check"
+      },
+      "kind": "unclassified"
+    }
+  ],
+  "repo_signals": {
+    "ci": {
+      "strength": "strong",
+      "evidence": [
+        {
+          "kind": "file",
+          "note": "GitHub Actions",
+          "source": "discover",
+          "collected_at": "2026-10-31T20:22:03+00:00",
+          "ref": ".github/workflows/test.yml:1"
+        }
+      ]
+    },
+    "github_actions": {
+      "strength": "strong",
+      "evidence": [
+        {
+          "kind": "file",
+          "note": "GitHub Actions",
+          "source": "discover",
+          "collected_at": "2026-10-31T20:22:03+00:00",
+          "ref": ".github/workflows/test.yml:1"
+        }
+      ]
+    }
+  },
+  "signals": {
+    "webhooks": {
+      "strength": "strong",
+      "evidence": [
+        {
+          "kind": "file",
+          "note": "webhooks indicator in code",
+          "source": "discover",
+          "collected_at": "2026-10-31T20:22:03+00:00",
+          "ref": "skills/engineering-guardian/scripts/eg/detectors.py:810",
+          "excerpt": "@detector(\"webhooks\")"
+        },
+        {
+          "kind": "file",
+          "note": "webhooks indicator in code",
+          "source": "discover",
+          "collected_at": "2026-10-31T20:22:03+00:00",
+          "ref": "skills/engineering-guardian/scripts/eg/detectors.py:813",
+          "excerpt": "r\"svix|createHmac|hmac\\.new|compare_digest|timingSafeEqual|verifyWebhook|validate_request|X-Hub-Signature|x-hub-signature-256|\""
+        },
+        {
+          "kind": "file",
+          "note": "webhooks indicator in code",
+          "source": "discover",
+          "collected_at": "2026-10-31T20:22:03+00:00",
+          "ref": "skills/engineering-guardian/scripts/eg/detectors.py:821",
+          "excerpt": "res.na[\"BE-WEBHOOK-001\"] = \"No webhook handler files or webhook route paths found.\""
+        }
+      ]
+    },
+    "database": {
+      "strength": "weak",
+      "evidence": [
+        {
+          "kind": "file",
+          "note": "database env-var name only",
+          "source": "discover",
+          "collected_at": "2026-10-31T20:22:03+00:00",
+          "ref": "skills/engineering-guardian/scripts/eg/detectors.py:425"
+        },
+        {
+          "kind": "file",
+          "note": "database env-var name only",
+          "source": "discover",
+          "collected_at": "2026-10-31T20:22:03+00:00",
+          "ref": "skills/engineering-guardian/scripts/eg/discover.py:239"
+        }
+      ]
+    },
+    "multitenant": {
+      "strength": "weak",
+      "evidence": [
+        {
+          "kind": "file",
+          "note": "tenant identifier in code only",
+          "source": "discover",
+          "collected_at": "2026-10-31T20:22:03+00:00",
+          "ref": "skills/engineering-guardian/scripts/eg/discover.py:259"
+        },
+        {
+          "kind": "file",
+          "note": "tenant identifier in code only",
+          "source": "discover",
+          "collected_at": "2026-10-31T20:22:03+00:00",
+          "ref": "skills/engineering-guardian/scripts/eg/discover.py:294"
+        }
+      ]
+    },
+    "has_tests": {
+      "strength": "strong",
+      "evidence": [
+        {
+          "kind": "discovery",
+          "note": "7 test files",
+          "source": "discover",
+          "collected_at": "2026-10-31T20:22:03+00:00"
+        }
+      ]
+    },
+    "code": {
+      "strength": "strong",
+      "evidence": [
+        {
+          "kind": "discovery",
+          "note": "17 source files",
+          "source": "discover",
+          "collected_at": "2026-10-31T20:22:03+00:00"
+        }
+      ]
+    },
+    "ci": {
+      "strength": "strong",
+      "evidence": [
+        {
+          "kind": "file",
+          "note": "GitHub Actions",
+          "source": "discover",
+          "collected_at": "2026-10-31T20:22:03+00:00",
+          "ref": ".github/workflows/test.yml:1"
+        }
+      ]
+    },
+    "github_actions": {
+      "strength": "strong",
+      "evidence": [
+        {
+          "kind": "file",
+          "note": "GitHub Actions",
+          "source": "discover",
+          "collected_at": "2026-10-31T20:22:03+00:00",
+          "ref": ".github/workflows/test.yml:1"
+        }
+      ]
+    }
+  },
+  "signals_not_found": {
+    "http_server": "backend framework dependencies, server construction calls (express(), FastAPI(), Flask(), createServer, ListenAndServe, gin.Default), route files (app/**/route.*, pages/api/**)",
+    "frontend_web": "frontend/full-stack framework dependencies, index.html entry points, .jsx/.tsx/.vue/.svelte/.astro files",
+    "migrations": "prisma/migrations, migrations/, alembic/versions, db/migrate, supabase/migrations, drizzle/, Flyway V*__*.sql, Django migrations",
+    "auth": "auth libraries, JWT/session usage, login routes, auth middleware/decorators, password hashing",
+    "payments": "payment SDK dependencies (stripe, razorpay, paypal, braintree, adyen, square, paddle, mollie, lemonsqueezy), provider API hosts in source, provider env-var names",
+    "background_jobs": "queue/scheduler dependencies (bull, bullmq, celery, rq, sidekiq, kafka, sqs, rabbitmq, inngest, cron libs), worker entry points",
+    "cache": "cache client dependencies (redis, ioredis, memcached, lru-cache), cache decorators",
+    "file_upload": "upload middleware (multer, formidable, busboy, python-multipart, UploadFile), object storage SDKs, presigned URL calls",
+    "llm": "LLM SDKs/frameworks (openai, anthropic, google-genai, langchain, llamaindex, litellm, ai sdk), provider API hosts, provider env-var names",
+    "rag": "vector database clients (pinecone, chroma, qdrant, weaviate, pgvector, faiss), embeddings calls",
+    "llm_tools": "tool/function-calling usage (tools=, tool_choice, bind_tools, @tool, MCP SDK)",
+    "ml": "ML training libraries (torch, tensorflow, scikit-learn, xgboost, transformers), training scripts, notebooks",
+    "mobile": "react-native/expo/flutter/capacitor dependencies, AndroidManifest.xml, *.xcodeproj, Info.plist, pubspec.yaml",
+    "docker": "Dockerfile/Containerfile, docker-compose files",
+    "kubernetes": "YAML manifests with apiVersion+kind (Deployment, StatefulSet, Pod, Job, CronJob, DaemonSet), Helm charts, kustomization.yaml",
+    "terraform": "*.tf files, Terraform lock files",
+    "data_pipeline": "Airflow/Dagster/Prefect/dbt/Spark dependencies, dags/ folders, dbt_project.yml",
+    "content_site": "static site generators, CMS SDKs, content directories (content/, posts/, *.mdx)",
+    "pii": "personal-data fields in schemas/models (email, phone, address, date_of_birth, national id numbers)",
+    "cookies_session": "session middleware, Set-Cookie calls (res.cookie, set_cookie, cookies().set)",
+    "jwt": "JWT libraries and sign/verify/decode calls",
+    "password_auth": "password hashing libraries, password fields in models",
+    "service": "a long-running HTTP server or background worker",
+    "deploy_config": "Dockerfile, Procfile, fly.toml, vercel.json, netlify.toml, render.yaml, app.yaml, serverless.yml, Kubernetes/Helm, railway.json, cdk.json",
+    "library": "a package published for reuse (package.json exports/main without an app framework, Python build backend without app framework)",
+    "spa": "client-side component frameworks (React, Vue, Svelte, Angular, Solid) or full-stack frameworks rendering components",
+    "e2e_tests": "Playwright/Cypress/Selenium dependencies or e2e directories"
+  },
+  "monorepo": {
+    "is_monorepo": false,
+    "markers": [],
+    "units": [
+      "."
+    ]
+  },
+  "conventions": {
+    "library_conflicts": [],
+    "naming": {
+      "file_name_styles": {
+        "snake_case": 3,
+        "lowercase": 12
+      }
+    }
+  },
+  "ci": [
+    "GitHub Actions"
+  ],
+  "instruction_files": [],
+  "docs": [
+    "README.md",
+    "docs/architecture.md",
+    "docs/audit-methodology.md",
+    "docs/checklist.md",
+    "docs/compatibility.md",
+    "docs/extending.md",
+    "docs/knowledge-taxonomy.md",
+    "docs/limitations-and-roadmap.md",
+    "docs/testing-results.md",
+    "docs/usage.md",
+    "docs/research/ecosystem-and-standards.md",
+    "docs/research/platforms.md"
+  ]
+}
