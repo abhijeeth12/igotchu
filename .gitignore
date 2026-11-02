@@ -2,5 +2,8 @@ __pycache__/
 *.pyc
 .env
 .env.*
+# Test projects need their (placeholder-only) env files; fake secrets are injected at test time.
+!tests/fixtures/**/.env
+!tests/fixtures/**/.env.*
 evals/results/
 .engineering-guardian/audits/
