@@ -5,7 +5,7 @@ Everything below was actually executed; numbers are copied from command output.
 
 ## 1. Deterministic suite — `python3 -m unittest discover -s tests`
 
-**77 tests, 77 passed** (≈34 s). Coverage by file:
+**78 tests, 78 passed** (≈27 s; also with `PYTHONWARNINGS=error::DeprecationWarning`). Coverage by file:
 
 | File | What it proves |
 |---|---|
@@ -13,7 +13,7 @@ Everything below was actually executed; numbers are copied from command output.
 | test_evidence_model.py (21) | PASS/ISSUE/NA without evidence rejected; evidence must point to existing lines; excerpt captured from the file, not the agent; agent PASS contradicted by detector findings → ISSUE; dismissed findings allow PASS; Part C cannot pass on repository evidence; low-confidence issues become suspected; BLOCKED/UNVERIFIED never count as pass; signal-based N/A on mandatory high-impact checks needs confirmation; stale evidence rejected after file change; hard-mode independent verification; challenge list omits original reasoning; accepted trade-offs stay visible and blockers need release override; **audit/verify/report leave the target tree byte-identical (also with git)**; tracked .env detected; report sections; ledger schema |
 | test_workflows.py (11) | Triage proportionality (docs → skip, small UI → light, payment code → high with quick findings, destructive migration → critical); init writes only `.engineering-guardian/`, never overwrites edits, reports but does not modify CLAUDE.md; drift detection after adding Stripe → newly applicable PAY checks; Part B probes against a local server (EXPOSED vs protected vs redirect), header probe, refusal of non-loopback hosts, runtime evidence recorded |
 | test_false_positives.py (10) | Regressions from dogfooding (sink names in strings/regex definitions, framework names in docs, webhook mentions, commented intentional ignores, doc code examples, unittest in CI, redaction forms) **and** guards that real sinks/webhooks/swallowed errors are still found |
-| test_skill_package.py (11) | Agent Skills spec frontmatter (only spec keys, name = folder, description ≤1024, <500 lines/<3.5k words), all links resolve and every reference file is reachable, domain-file section structure, every check ID cited in the knowledge base exists, catalog valid (≥150 checks, A/B/C present), scripts stdlib-only, plugin manifests, 12 thin command wrappers whose `@` includes resolve, hook silent unless opted in, `claude plugin validate --strict` passes, repository contains no high-confidence secrets |
+| test_skill_package.py (12) | No inline regex flags mid-pattern (Python 3.11+ compatibility); Agent Skills spec frontmatter (only spec keys, name = folder, description ≤1024, <500 lines/<3.5k words), all links resolve and every reference file is reachable, domain-file section structure, every check ID cited in the knowledge base exists, catalog valid (≥150 checks, A/B/C present), scripts stdlib-only, plugin manifests, 12 thin command wrappers whose `@` includes resolve, hook silent unless opted in, `claude plugin validate --strict` passes, repository contains no high-confidence secrets |
 | test_docs.py (2) | generated master checklist in sync with catalog; doc links resolve |
 
 ## 2. Plugin validation — `claude plugin validate . --strict`
@@ -108,4 +108,12 @@ are placed in the review queue up front instead of surfacing only after the firs
   docs; see compatibility.md).
 - gitleaks / osv-scanner integrations (binaries not installed) — their detectors report BLOCKED;
   output parsing follows the tools' documented JSON formats but was not exercised.
-- Python 3.12 runs only in the provided CI workflow (not executed locally).
+- Python 3.12 runs only in GitHub Actions (not available locally).
+
+## 8. Defect found by CI (Python 3.12)
+
+The first CI run failed on Python 3.12 at import time: three regexes used inline flags (`(?i)`, `(?m)`)
+after the start of the pattern, which Python 3.9 tolerates with a DeprecationWarning but 3.11+ rejects.
+Fixed; CI now runs the suite with `PYTHONWARNINGS=error::DeprecationWarning`, and
+`test_no_inline_regex_flags_mid_pattern` scans every string literal in the toolkit so this cannot
+regress even when only Python 3.9 is available.

@@ -15,5 +15,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python3 skills/engineering-guardian/scripts/eg.py validate --catalog
       - run: python3 -m unittest discover -s tests
+        env:
+          PYTHONWARNINGS: error::DeprecationWarning
       - name: Dogfood scan (fails on blocker findings)
         run: python3 skills/engineering-guardian/scripts/eg.py scan . --fail-on blocker

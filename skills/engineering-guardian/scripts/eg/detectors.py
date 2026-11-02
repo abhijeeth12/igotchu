@@ -168,7 +168,7 @@ RULES = [
     ("SEC-TLS-001", JS_EXT, r"rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED['\"]?\s*\]?\s*=\s*['\"]?0", "high", "TLS certificate verification disabled", None),
     ("SEC-TLS-001", (".go",), r"InsecureSkipVerify\s*:\s*true", "high", "TLS certificate verification disabled", None),
     # Crypto / randomness
-    ("SEC-CRYPTO-001", JS_EXT, r"(?i)Math\.random\(\).*\b(?:token|secret|password|otp|nonce|salt|apikey|api_key|reset|invite|session)\b|(?i)\b(?:token|secret|password|otp|nonce|salt|reset|invite|session)\w*\s*[:=][^;\n]*Math\.random\(\)", "medium", "Math.random used for a security-sensitive value", None),
+    ("SEC-CRYPTO-001", JS_EXT, r"(?i)Math\.random\(\).*\b(?:token|secret|password|otp|nonce|salt|apikey|api_key|reset|invite|session)\b|\b(?:token|secret|password|otp|nonce|salt|reset|invite|session)\w*\s*[:=][^;\n]*Math\.random\(\)", "medium", "Math.random used for a security-sensitive value", None),
     ("SEC-CRYPTO-001", PY_EXT, r"(?i)\b(?:token|secret|password|otp|nonce|salt|reset|invite|session)\w*\s*=.*\brandom\.(?:random|randint|choice|choices|getrandbits)\(", "medium", "random module used for a security-sensitive value (use secrets)", None),
     ("SEC-CRYPTO-001", JS_EXT + PY_EXT, r"(?i)(?:createHash\(\s*['\"](?:md5|sha1)['\"]|hashlib\.(?:md5|sha1)\().*(?:token|sign|secret|hmac|auth)", "medium", "MD5/SHA1 used for a security purpose", None),
     ("SEC-CRYPTO-001", JS_EXT + PY_EXT + (".go", ".java"), r"(?i)aes-\d+-ecb|MODE_ECB|AES/ECB", "high", "ECB block cipher mode", None),
@@ -371,7 +371,7 @@ def d_envfiles(ctx: Ctx, res: Result) -> None:
     templates = [f for f in envs if re.search(r"\.(example|sample|template|dist|defaults)$", f)]
     real = [f for f in envs if f not in templates]
     gi = ctx.repo.read(".gitignore") or ""
-    covered = bool(re.search(r"(?m)^\s*/?\*?\.env[\w.*]*\s*$|(?m)^\s*\.env\*?\s*$", gi))
+    covered = bool(re.search(r"(?m)^\s*/?\*?\.env[\w.*]*\s*$|^\s*\.env\*?\s*$", gi))
     if ctx.repo.tracked is not None:
         for f in real:
             if f in ctx.repo.tracked:
@@ -1241,7 +1241,7 @@ def d_env_docs(ctx: Ctx, res: Result) -> None:
     if not refs:
         res.na["OPS-ENV-001"] = "Code reads no application-specific environment variables (process.env/os.environ/getenv/import.meta.env/BaseSettings searched)."
         return
-    doc_files = [f for f in ctx.repo.files if re.search(r"\.env\.(example|sample|template|dist|defaults)$|(?i)readme|^docs/|\.md$|docker-compose|compose\.ya?ml|values\.ya?ml|fly\.toml|render\.yaml|app\.json|vercel\.json|serverless\.ya?ml|\.github/workflows/|k8s|helm|deploy|turbo\.json|env\.(?:t|j)s$|config\.py$|settings\.py$", f)]
+    doc_files = [f for f in ctx.repo.files if re.search(r"(?i)\.env\.(example|sample|template|dist|defaults)$|readme|^docs/|\.md$|docker-compose|compose\.ya?ml|values\.ya?ml|fly\.toml|render\.yaml|app\.json|vercel\.json|serverless\.ya?ml|\.github/workflows/|k8s|helm|deploy|turbo\.json|env\.(?:t|j)s$|config\.py$|settings\.py$", f)]
     corpus = "\n".join((ctx.repo.read(f) or "") for f in doc_files if f not in {r[0] for r in refs.values()} or f.endswith((".md", ".example", ".sample", ".template")))
     missing = [n for n in sorted(refs) if not re.search(rf"\b{re.escape(n)}\b", corpus)]
     for n in missing[:25]:

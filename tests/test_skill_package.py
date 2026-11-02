@@ -85,6 +85,24 @@ class CoreSkillSpec(unittest.TestCase):
                 self.assertTrue(root in allowed or root == "", f"{f}: non-stdlib import {m.group(1)}")
 
 
+    def test_no_inline_regex_flags_mid_pattern(self):
+        """Python 3.11+ rejects (?i)/(?m) after the start of a pattern; 3.9 only warns."""
+        import ast
+        import tokenize
+        bad = []
+        for f in glob.glob(os.path.join(SKILL, "scripts/**/*.py"), recursive=True) + [os.path.join(ROOT, "hooks", "risk_reminder.py")]:
+            with open(f, "rb") as fh:
+                for tok in tokenize.tokenize(fh.readline):
+                    if tok.type == tokenize.STRING:
+                        try:
+                            val = ast.literal_eval(tok.string)
+                        except (ValueError, SyntaxError):
+                            continue
+                        if isinstance(val, str) and any(m.start() > 0 for m in re.finditer(r"\(\?[aiLmsux]+\)", val)):
+                            bad.append(f"{os.path.relpath(f, ROOT)}:{tok.start[0]}")
+        self.assertEqual(bad, [])
+
+
 class ClaudeCodePlugin(unittest.TestCase):
     def test_manifest(self):
         p = load(os.path.join(ROOT, ".claude-plugin/plugin.json"))
