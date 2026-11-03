@@ -135,6 +135,8 @@ or check that proves it. Minor issues: one line. Preferences: don't interrupt.
 | When to act, advise, ask; handling pushback | [core/interaction-policy.md](references/core/interaction-policy.md) |
 | Evidence states, PASS/N/A rules, severity vs confidence | [core/evidence-model.md](references/core/evidence-model.md) |
 | Researching current docs/advisories | [core/research-protocol.md](references/core/research-protocol.md) |
+| Emerging threats, novel exploit classes, Agentic AI | [core/emerging-developments.md](references/core/emerging-developments.md) |
+| External tools, linters, MCP servers matrix | [core/tool-ecosystem.md](references/core/tool-ecosystem.md) |
 | Report formats | [core/reporting.md](references/core/reporting.md) |
 
 Monorepos: discovery reports separate units. Apply each unit's own domain files and conventions; a

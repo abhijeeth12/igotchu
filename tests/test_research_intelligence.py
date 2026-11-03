@@ -1,0 +1,179 @@
+"""Comprehensive unit tests for Upgraded Research Intelligence (scripts/eg/research.py)."""
+import os
+import shutil
+import tempfile
+import unittest
+
+from helpers import ROOT, read, load
+from eg.research import (
+    reconstruct_components,
+    list_sources,
+    get_source,
+    horizon_scan,
+    record_contradiction,
+    list_contradictions,
+    generate_research_plan,
+    init_audit_research,
+    verify_research_completeness,
+    SOURCE_REGISTRY,
+    EMERGING_THREATS_CATALOG,
+    record_research,
+)
+
+
+class TestResearchIntelligence(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp(prefix="eg-test-res-intel-")
+        self.fixture_dir = os.path.join(ROOT, "tests", "fixtures", "backend-express-payments")
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+        fixture_eg = os.path.join(self.fixture_dir, ".engineering-guardian")
+        shutil.rmtree(fixture_eg, ignore_errors=True)
+
+    def test_source_registry_integrity(self):
+        self.assertGreaterEqual(len(SOURCE_REGISTRY), 10)
+        # Check specific authoritative sources
+        asvs = get_source("OWASP-ASVS")
+        self.assertIsNotNone(asvs)
+        self.assertEqual(asvs["category"], "standards")
+        self.assertEqual(asvs["authority"], "tier-1-authoritative")
+
+        kev = get_source("CISA-KEV")
+        self.assertIsNotNone(kev)
+        self.assertEqual(kev["category"], "vulnerability-intelligence")
+
+        # Query by category
+        ai_sources = list_sources(category="ai-security")
+        self.assertGreaterEqual(len(ai_sources), 2)
+        ai_ids = [s["id"] for s in ai_sources]
+        self.assertIn("OWASP-LLM", ai_ids)
+        self.assertIn("OWASP-AGENTIC", ai_ids)
+
+        # Keyword search
+        wcag_search = list_sources(search="accessibility")
+        self.assertTrue(any(s["id"] == "W3C-WCAG" for s in wcag_search))
+
+    def test_reconstruct_components(self):
+        comps = reconstruct_components(self.fixture_dir)
+        self.assertIn("tech_stack", comps)
+        self.assertIn("components", comps)
+        self.assertIn("summary", comps)
+
+        # Check routes extracted
+        routes = comps["components"]["entrypoints"]
+        self.assertGreaterEqual(len(routes), 3)
+        route_names = [r["name"] for r in routes]
+        self.assertTrue(any("DELETE /admin/users/:id" in n for n in route_names))
+
+        # Check persistence schemas
+        persistence = comps["components"]["persistence"]
+        self.assertGreaterEqual(len(persistence), 1)
+
+    def test_horizon_scan(self):
+        threats = horizon_scan(self.fixture_dir)
+        self.assertGreaterEqual(len(threats), 2)
+        threat_classes = [t["threat_class"] for t in threats]
+        # Concurrency race on pg, payment tampering on stripe, jwt confusion on jsonwebtoken
+        self.assertTrue(
+            "concurrency-lost-update" in threat_classes or
+            "payment-tampering-replay" in threat_classes or
+            "jwt-algorithm-confusion" in threat_classes
+        )
+
+    def test_contradiction_register(self):
+        sources = [
+            {"source": "Framework Doc", "claim": "Use default cookie settings for ease"},
+            {"source": "OWASP ASVS", "claim": "Mandate SameSite=Strict and Secure flags"},
+        ]
+        item = record_contradiction(
+            self.temp_dir,
+            topic="Cookie Security Flags",
+            component="session-auth",
+            sources=sources,
+            divergence_summary="Framework defaults leave SameSite=Lax while standard mandates Strict for mutating endpoints.",
+            resolution_state="resolved",
+            resolution_rationale="Applied SameSite=Strict to all mutating state routes.",
+        )
+        self.assertEqual(item["id"], "CON-001")
+        self.assertEqual(item["resolution_state"], "resolved")
+
+        all_c = list_contradictions(self.temp_dir)
+        self.assertEqual(len(all_c), 1)
+        self.assertEqual(all_c[0]["topic"], "Cookie Security Flags")
+
+    def test_generate_research_plan(self):
+        plan = generate_research_plan(self.fixture_dir, focus="security", depth="hard")
+        self.assertEqual(plan["focus"], "security")
+        self.assertEqual(plan["depth"], "hard")
+        self.assertIn("tasks", plan)
+        self.assertEqual(len(plan["tasks"]), 8)
+
+        roles = [t["role"] for t in plan["tasks"]]
+        self.assertIn("repo-analyst", roles)
+        self.assertIn("standards-researcher", roles)
+        self.assertIn("security-researcher", roles)
+        self.assertIn("technology-researcher", roles)
+        self.assertIn("reliability-researcher", roles)
+        self.assertIn("emerging-researcher", roles)
+        self.assertIn("incident-researcher", roles)
+        self.assertIn("independent-verifier", roles)
+
+    def test_init_audit_research_workspace(self):
+        audit_dir = os.path.join(self.temp_dir, "audits", "test-audit-001")
+        rdir = init_audit_research(audit_dir, self.fixture_dir, focus="security", depth="hard")
+        self.assertTrue(os.path.exists(rdir))
+
+        # Check required research files generated
+        for fname in [
+            "research-plan.md",
+            "research-questions.json",
+            "architecture-map.md",
+            "component-inventory.json",
+            "source-registry.json",
+            "emerging-developments.json",
+            "contradiction-register.md",
+            "tool-integration-matrix.md",
+        ]:
+            path = os.path.join(rdir, fname)
+            self.assertTrue(os.path.exists(path), f"Missing {fname}")
+            self.assertGreater(os.path.getsize(path), 0, f"Empty {fname}")
+
+    def test_verify_research_completeness_and_gap_closure(self):
+        audit_dir = os.path.join(self.temp_dir, "audits", "test-audit-002")
+        init_audit_research(audit_dir, self.fixture_dir)
+
+        # Before research is recorded: gaps should be identified
+        res_before = verify_research_completeness(audit_dir, self.fixture_dir)
+        self.assertEqual(res_before["status"], "GAPS_IDENTIFIED")
+        self.assertFalse(res_before["complete"])
+        self.assertGreater(len(res_before["gaps"]), 0)
+
+        # Record research for components
+        record_research(
+            self.fixture_dir,
+            component="entrypoints",
+            topic="Route Authentication",
+            questions=["Do all non-public routes enforce token auth?"],
+            sources=[{"url": "https://owasp.org/API-Security", "title": "OWASP API"}],
+            findings="Verified admin routes require role checks.",
+            applicability="Applies to Express routes.",
+        )
+        record_research(
+            self.fixture_dir,
+            component="external_integrations",
+            topic="Stripe Webhook Verification",
+            questions=["Are webhook signatures validated with timestamp?"],
+            sources=[{"url": "https://docs.stripe.com/webhooks", "title": "Stripe Webhooks"}],
+            findings="Signature check implemented on raw request body.",
+            applicability="Applies to stripe webhooks handler.",
+        )
+
+        res_after = verify_research_completeness(audit_dir, self.fixture_dir)
+        self.assertEqual(res_after["status"], "COMPLETE")
+        self.assertTrue(res_after["complete"])
+        self.assertEqual(len(res_after["gaps"]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

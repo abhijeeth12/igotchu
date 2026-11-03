@@ -288,6 +288,70 @@ def cmd_export(a):
         sys.exit(2)
 
 
+def cmd_research_plan(a):
+    repo = a.repo or "."
+    plan = research_mod.generate_research_plan(repo, focus=a.focus, depth=a.depth)
+    if a.init_audit_dir:
+        rdir = research_mod.init_audit_research(a.init_audit_dir, repo, focus=a.focus, depth=a.depth)
+        print(f"Initialized audit research workspace: {rdir}")
+    if a.json:
+        print(json.dumps(plan, indent=2))
+    else:
+        print(f"### Multi-Agent Research Plan (Focus: {a.focus}, Depth: {a.depth})")
+        print(f"Components: {plan['component_summary']['entrypoints']} routes, {plan['component_summary']['persistence']} schema files")
+        print(f"Emerging Threat Vectors: {plan['emerging_threats_count']}")
+        print(f"\nSpecialist Assignments ({len(plan['tasks'])} tasks):")
+        for t in plan["tasks"]:
+            print(f"  - [{t['role']}]: {t['objective']} -> {t['deliverable']}")
+
+
+def cmd_horizon_scan(a):
+    repo = a.repo or "."
+    threats = research_mod.horizon_scan(repo)
+    if a.json:
+        print(json.dumps(threats, indent=2))
+    else:
+        print(f"### Emerging Threats & Horizon Scan ({len(threats)} Applicable Threat Classes)")
+        print()
+        for t in threats:
+            matched = ", ".join(t.get("matched_technologies", [])) or "general architecture"
+            print(f"[{t['id']}] {t['title']} (Domain: {', '.join(t['domains'])})")
+            print(f"  Matched Tech: {matched}")
+            print(f"  Scenario: {t['scenario']}")
+            print(f"  Mitigation: {t['mitigation']}")
+            print()
+
+
+def cmd_sources(a):
+    sources = research_mod.list_sources(category=a.category, search=a.search)
+    if a.json:
+        print(json.dumps(sources, indent=2))
+    else:
+        print(f"### Authoritative Source Registry ({len(sources)} Sources)")
+        print()
+        for s in sources:
+            print(f"[{s['id']}] {s['name']} ({s['category']}) - {s['authority']}")
+            print(f"  URL: {s['url']}")
+            print(f"  Guidance: {s['guidance']}")
+            print()
+
+
+def cmd_research_verify(a):
+    repo = a.repo or "."
+    res = research_mod.verify_research_completeness(a.audit_dir, repo)
+    if a.json:
+        print(json.dumps(res, indent=2))
+    else:
+        status = res["status"]
+        print(f"Research Completeness Status: [{status}]")
+        print(f"Researched Components: {res['researched_components_count']}, Total Entries: {res['total_research_entries']}")
+        if res["gaps"]:
+            print("\nIdentified Research Gaps (Must be closed before audit release):")
+            for g in res["gaps"]:
+                print(f"  - {g}")
+        print(f"\nRecommendation: {res['recommendation']}")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="eg.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -394,6 +458,31 @@ def main(argv=None):
     s.add_argument("--format", default="sarif", choices=["sarif"])
     s.add_argument("--out", help="output file path")
     s.set_defaults(fn=cmd_export)
+
+    s = sub.add_parser("research-plan", help="generate multi-agent research plan and component inventory")
+    s.add_argument("repo", nargs="?", default=".")
+    s.add_argument("--focus", default="all", help="all | security | release | <domain>")
+    s.add_argument("--depth", default="standard", choices=["standard", "hard"])
+    s.add_argument("--init-audit-dir", help="initialize full research workspace under specified directory")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_research_plan)
+
+    s = sub.add_parser("horizon-scan", help="scan for emerging threats, novel exploit classes, and agentic AI hazards")
+    s.add_argument("repo", nargs="?", default=".")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_horizon_scan)
+
+    s = sub.add_parser("sources", help="query curated authoritative standards and threat intelligence sources")
+    s.add_argument("--category", help="standards | ai-security | vulnerability-intelligence | threat-intelligence | supply-chain | cloud-infra | reliability")
+    s.add_argument("--search", help="keyword search across name, guidance, or domain")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_sources)
+
+    s = sub.add_parser("research-verify", help="verify research completeness, coverage, and gap closure")
+    s.add_argument("audit_dir", help="audit workspace directory containing research subfolder")
+    s.add_argument("repo", nargs="?", default=".")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_research_verify)
 
     # Convenience scan aliases
     s = repo_cmd("full-scan", cmd_audit, "alias to full standard audit")

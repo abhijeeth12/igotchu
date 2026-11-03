@@ -19,13 +19,21 @@ applying them requires the developer to switch to a fixing task explicitly.
    services or write to a DB) and whether online advisory lookup is allowed (it sends dependency names
    and versions to OSV/npm). Defaults: neither.
 
-2. **Project Reconnaissance & Mandatory Research.**
-   - Run stack discovery: `python3 SKILL_DIR/scripts/eg.py discover <repo>`
-   - Inspect `.engineering-guardian/research.json` or perform fresh targeted research on exact framework
-     versions, database constraints, and cloud providers:
+2. **Project Reconnaissance & Mandatory Multi-Stage Research.**
+   - Reconstruct architecture, components, and research plan:
+     `python3 SKILL_DIR/scripts/eg.py research-plan <repo> --focus <F> --depth <D> --init-audit-dir <out_dir>`
+     Initializes `<out_dir>/research/`: `research-plan.md`, `architecture-map.md`, `component-inventory.json`,
+     `source-registry.json`, `contradiction-register.md`, `tool-integration-matrix.md`.
+   - Scan for applicable emerging threats, novel exploit classes, and Agentic AI hazards:
+     `python3 SKILL_DIR/scripts/eg.py horizon-scan <repo>`
+   - Query authoritative primary standards (NIST, OWASP, W3C, CISA):
+     `python3 SKILL_DIR/scripts/eg.py sources --category <standards|ai-security|vulnerability-intelligence>`
+   - Inspect `.engineering-guardian/research.json` and perform fresh targeted research across the 7 layers
+     (General, Industry, Stack, Feature, Version, Emerging, Incidents):
      `python3 SKILL_DIR/scripts/eg.py research <repo> --freshness`
-   - Record newly discovered standards, advisories, or framework pitfalls:
-     `python3 SKILL_DIR/scripts/eg.py research <repo> --component <C> --topic <T> --findings "..." --source-url "..."`
+     Record findings: `python3 SKILL_DIR/scripts/eg.py research <repo> --component <C> --topic <T> --findings "..." --source-url "..."`
+   - Audit research completeness & close bidirectional gaps before proceeding:
+     `python3 SKILL_DIR/scripts/eg.py research-verify <out_dir> <repo>`
 
 3. **Run the deterministic stage.**
    `python3 SKILL_DIR/scripts/eg.py audit <repo> [--focus F] [--depth D] [--run-tests] [--online] [--out DIR]`
