@@ -203,7 +203,7 @@ class Repo:
 def load_config(root: str) -> Dict:
     path = os.path.join(root, ".engineering-guardian", "config.json")
     try:
-        with open(path) as fh:
+        with open(path, encoding="utf-8") as fh:
             return json.load(fh)
     except (OSError, ValueError):
         return {}
@@ -294,14 +294,14 @@ def find_all(repo: Repo, files: Iterable[str], pattern: re.Pattern, limit: int =
 def write_json(path: str, data) -> None:
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     tmp = path + ".tmp"
-    with open(tmp, "w") as fh:
+    with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2, sort_keys=False)
         fh.write("\n")
     os.replace(tmp, path)
 
 
 def read_json(path: str):
-    with open(path) as fh:
+    with open(path, encoding="utf-8") as fh:
         return json.load(fh)
 
 

@@ -2,15 +2,296 @@
   "domain": "payments",
   "description": "Payments, commerce and other money-moving or business-critical flows.",
   "checks": [
-    {"id": "PAY-IDEMP-001", "title": "Payment provider writes use idempotency keys", "category": "data-integrity", "description": "Retries of create-charge/refund calls without idempotency keys can double-charge or double-refund.", "applies": {"signals": ["payments"], "when": "The system creates charges, payment intents, refunds or payouts."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Provider create/refund call sites and their idempotency key derivation.", "method": "detector+agent", "detector": "payments", "acceptance": "Every money-moving provider call passes an idempotency key derived from a stable business identifier (not a fresh random value per retry).", "severity": "blocker", "references": ["https://docs.stripe.com/api/idempotent_requests"], "limitations": "SDK-specific detection (Stripe, Razorpay, PayPal shapes); random-per-call keys must be caught by review.", "status": "implemented"},
-    {"id": "PAY-AMOUNT-001", "title": "Amounts and prices are computed server-side", "category": "security", "description": "Clients can tamper with any amount, currency or price they send.", "applies": {"signals": ["payments"], "when": "The system charges customers."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Where charge amounts originate (request body vs server-side catalog/order).", "method": "detector+agent", "detector": "payments", "acceptance": "Charge amount/currency are derived from server-side records; client-supplied amounts are ignored or only used for display checks.", "severity": "blocker", "references": ["https://docs.stripe.com/payments/accept-a-payment"], "limitations": "Data flow traced heuristically.", "status": "implemented"},
-    {"id": "PAY-STATE-001", "title": "Payment lifecycle is an explicit, persisted state machine", "category": "data-integrity", "description": "Pending, authorized, captured, failed, refunded and disputed states with guarded transitions prevent fulfilment of unpaid orders.", "applies": {"signals": ["payments"], "when": "Orders/subscriptions depend on payment status."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Order/payment status fields and transition logic driven by verified provider events.", "method": "agent", "acceptance": "Fulfilment happens only on verified success events; transitions are validated and idempotent.", "severity": "blocker", "references": ["https://docs.stripe.com/payments/paymentintents/lifecycle"], "limitations": "Judgement-based.", "status": "agent-guided"},
-    {"id": "PAY-RECON-001", "title": "Payments are reconciled with the provider", "category": "data-integrity", "description": "Missed webhooks and timeouts leave local state wrong; periodic reconciliation detects drift.", "applies": {"signals": ["payments"], "when": "The system records payments locally."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Reconciliation job or report against provider records; handling of 'unknown' outcomes after timeouts.", "method": "agent", "acceptance": "A scheduled reconciliation exists and timeouts resolve via provider lookup rather than assumption.", "severity": "major", "references": ["https://docs.stripe.com/reports/payout-reconciliation"], "limitations": "Judgement-based.", "status": "agent-guided"},
-    {"id": "PAY-MONEY-001", "title": "Money arithmetic uses exact representations", "category": "data-integrity", "description": "Floats in price calculations cause off-by-a-cent errors; currency exponent and rounding rules must be explicit.", "applies": {"signals": ["payments"], "when": "Prices or totals are calculated."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Money fields/types and arithmetic (see also DATA-SCHEMA-002).", "method": "detector+agent", "detector": "schema", "acceptance": "Integer minor units or decimal types throughout; currency-aware rounding.", "severity": "major", "references": ["https://docs.stripe.com/currencies"], "limitations": "Name-based.", "status": "implemented"},
-    {"id": "PAY-SEC-001", "title": "Raw card data never touches the application", "category": "compliance", "description": "Handling PAN/CVV puts the system in full PCI DSS scope; use provider-hosted fields or tokens.", "applies": {"signals": ["payments"], "when": "The system takes card payments."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Card number/CVV fields in server code, forms or schemas.", "method": "detector", "detector": "payments", "pass_on_clean": true, "acceptance": "No server-side handling or storage of card numbers/CVV; tokenized provider elements are used.", "severity": "blocker", "references": ["https://www.pcisecuritystandards.org/"], "limitations": "Name-based.", "status": "implemented"},
-    {"id": "PAY-REFUND-001", "title": "Refunds and cancellations are idempotent, authorized and audited", "category": "data-integrity", "description": "Refund endpoints are high-value targets and frequent duplicate sources.", "applies": {"signals": ["payments"], "when": "The system issues refunds or cancellations.", "na_policy": "confirm"}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Refund flows, their authorization and audit records.", "method": "agent", "acceptance": "Refunds require privileged authorization, cannot exceed captured amount, are idempotent and audited.", "severity": "major", "references": ["https://docs.stripe.com/refunds"], "limitations": "Policies (who may refund, limits) are business decisions — ask.", "status": "agent-guided"},
-    {"id": "PAY-INV-001", "title": "Inventory/stock reservation is atomic", "category": "data-integrity", "description": "Concurrent checkouts oversell without atomic decrement or reservation.", "applies": {"signals": ["payments"], "when": "Limited stock, seats or quotas are sold.", "na_policy": "confirm"}, "requirement": "conditional", "evidence_category": "A", "evidence": "Stock decrement/reservation logic.", "method": "agent", "acceptance": "Atomic conditional decrement or reservation with expiry; release on payment failure.", "severity": "major", "references": ["https://www.postgresql.org/docs/current/explicit-locking.html"], "limitations": "Judgement-based.", "status": "agent-guided"},
-    {"id": "PAY-TEST-001", "title": "Failure paths of payment flows are tested", "category": "testing", "description": "Declines, duplicate submissions, out-of-order/duplicate webhooks and provider timeouts must be tested.", "applies": {"signals": ["payments"], "when": "The system processes payments."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Tests covering failure scenarios (names/assertions).", "method": "agent", "acceptance": "Tests exist for decline, duplicate request, duplicate webhook, out-of-order webhook and timeout.", "severity": "major", "references": ["https://docs.stripe.com/testing"], "limitations": "Test existence ≠ passing (TEST-003).", "status": "agent-guided"},
-    {"id": "PAY-LEDGER-001", "title": "Balances are derived from an append-only ledger", "category": "data-integrity", "description": "Wallets, credits, balances and payouts updated in place lose history and drift; double-entry, append-only entries make every balance explainable and reconcilable.", "applies": {"signals": ["payments"], "when": "The system stores balances, credits, wallets or payouts.", "na_policy": "confirm"}, "requirement": "conditional", "evidence_category": "A", "evidence": "Balance storage model; whether balance changes write immutable entries with references to their cause.", "method": "agent", "acceptance": "Every balance change is an immutable entry (amount, currency, cause, idempotency reference); balances are computed or reconciled from entries.", "severity": "major", "references": ["https://docs.stripe.com/reports/balance"], "limitations": "Not applicable when the provider is the only system of record for money.", "status": "agent-guided"}
+    {
+      "id": "PAY-IDEMP-001",
+      "title": "Payment provider writes use idempotency keys",
+      "category": "data-integrity",
+      "description": "Retries of create-charge/refund calls without idempotency keys can double-charge or double-refund.",
+      "applies": {
+        "signals": [
+          "payments"
+        ],
+        "when": "The system creates charges, payment intents, refunds or payouts."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Provider create/refund call sites and their idempotency key derivation.",
+      "method": "detector+agent",
+      "detector": "payments",
+      "acceptance": "Every money-moving provider call passes an idempotency key derived from a stable business identifier (not a fresh random value per retry).",
+      "severity": "blocker",
+      "references": [
+        "https://docs.stripe.com/api/idempotent_requests"
+      ],
+      "limitations": "SDK-specific detection (Stripe, Razorpay, PayPal shapes); random-per-call keys must be caught by review.",
+      "status": "implemented"
+    },
+    {
+      "id": "PAY-AMOUNT-001",
+      "title": "Amounts and prices are computed server-side",
+      "category": "security",
+      "description": "Clients can tamper with any amount, currency or price they send.",
+      "applies": {
+        "signals": [
+          "payments"
+        ],
+        "when": "The system charges customers."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Where charge amounts originate (request body vs server-side catalog/order).",
+      "method": "detector+agent",
+      "detector": "payments",
+      "acceptance": "Charge amount/currency are derived from server-side records; client-supplied amounts are ignored or only used for display checks.",
+      "severity": "blocker",
+      "references": [
+        "https://docs.stripe.com/payments/accept-a-payment"
+      ],
+      "limitations": "Data flow traced heuristically.",
+      "status": "implemented"
+    },
+    {
+      "id": "PAY-STATE-001",
+      "title": "Payment lifecycle is an explicit, persisted state machine",
+      "category": "data-integrity",
+      "description": "Pending, authorized, captured, failed, refunded and disputed states with guarded transitions prevent fulfilment of unpaid orders.",
+      "applies": {
+        "signals": [
+          "payments"
+        ],
+        "when": "Orders/subscriptions depend on payment status."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Order/payment status fields and transition logic driven by verified provider events.",
+      "method": "agent",
+      "acceptance": "Fulfilment happens only on verified success events; transitions are validated and idempotent.",
+      "severity": "blocker",
+      "references": [
+        "https://docs.stripe.com/payments/paymentintents/lifecycle"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "PAY-RECON-001",
+      "title": "Payments are reconciled with the provider",
+      "category": "data-integrity",
+      "description": "Missed webhooks and timeouts leave local state wrong; periodic reconciliation detects drift.",
+      "applies": {
+        "signals": [
+          "payments"
+        ],
+        "when": "The system records payments locally."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Reconciliation job or report against provider records; handling of 'unknown' outcomes after timeouts.",
+      "method": "agent",
+      "acceptance": "A scheduled reconciliation exists and timeouts resolve via provider lookup rather than assumption.",
+      "severity": "major",
+      "references": [
+        "https://docs.stripe.com/reports/payout-reconciliation"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "PAY-MONEY-001",
+      "title": "Money arithmetic uses exact representations",
+      "category": "data-integrity",
+      "description": "Floats in price calculations cause off-by-a-cent errors; currency exponent and rounding rules must be explicit.",
+      "applies": {
+        "signals": [
+          "payments"
+        ],
+        "when": "Prices or totals are calculated."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Money fields/types and arithmetic (see also DATA-SCHEMA-002).",
+      "method": "detector+agent",
+      "detector": "schema",
+      "acceptance": "Integer minor units or decimal types throughout; currency-aware rounding.",
+      "severity": "major",
+      "references": [
+        "https://docs.stripe.com/currencies"
+      ],
+      "limitations": "Name-based.",
+      "status": "implemented"
+    },
+    {
+      "id": "PAY-SEC-001",
+      "title": "Raw card data never touches the application",
+      "category": "compliance",
+      "description": "Handling PAN/CVV puts the system in full PCI DSS scope; use provider-hosted fields or tokens.",
+      "applies": {
+        "signals": [
+          "payments"
+        ],
+        "when": "The system takes card payments."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Card number/CVV fields in server code, forms or schemas.",
+      "method": "detector",
+      "detector": "payments",
+      "pass_on_clean": true,
+      "acceptance": "No server-side handling or storage of card numbers/CVV; tokenized provider elements are used.",
+      "severity": "blocker",
+      "references": [
+        "https://www.pcisecuritystandards.org/"
+      ],
+      "limitations": "Name-based.",
+      "status": "implemented"
+    },
+    {
+      "id": "PAY-REFUND-001",
+      "title": "Refunds and cancellations are idempotent, authorized and audited",
+      "category": "data-integrity",
+      "description": "Refund endpoints are high-value targets and frequent duplicate sources.",
+      "applies": {
+        "signals": [
+          "payments"
+        ],
+        "when": "The system issues refunds or cancellations.",
+        "na_policy": "confirm"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Refund flows, their authorization and audit records.",
+      "method": "agent",
+      "acceptance": "Refunds require privileged authorization, cannot exceed captured amount, are idempotent and audited.",
+      "severity": "major",
+      "references": [
+        "https://docs.stripe.com/refunds"
+      ],
+      "limitations": "Policies (who may refund, limits) are business decisions \u2014 ask.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "PAY-INV-001",
+      "title": "Inventory/stock reservation is atomic",
+      "category": "data-integrity",
+      "description": "Concurrent checkouts oversell without atomic decrement or reservation.",
+      "applies": {
+        "signals": [
+          "payments"
+        ],
+        "when": "Limited stock, seats or quotas are sold.",
+        "na_policy": "confirm"
+      },
+      "requirement": "conditional",
+      "evidence_category": "A",
+      "evidence": "Stock decrement/reservation logic.",
+      "method": "agent",
+      "acceptance": "Atomic conditional decrement or reservation with expiry; release on payment failure.",
+      "severity": "major",
+      "references": [
+        "https://www.postgresql.org/docs/current/explicit-locking.html"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "PAY-TEST-001",
+      "title": "Failure paths of payment flows are tested",
+      "category": "testing",
+      "description": "Declines, duplicate submissions, out-of-order/duplicate webhooks and provider timeouts must be tested.",
+      "applies": {
+        "signals": [
+          "payments"
+        ],
+        "when": "The system processes payments."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Tests covering failure scenarios (names/assertions).",
+      "method": "agent",
+      "acceptance": "Tests exist for decline, duplicate request, duplicate webhook, out-of-order webhook and timeout.",
+      "severity": "major",
+      "references": [
+        "https://docs.stripe.com/testing"
+      ],
+      "limitations": "Test existence \u2260 passing (TEST-003).",
+      "status": "agent-guided"
+    },
+    {
+      "id": "PAY-LEDGER-001",
+      "title": "Balances are derived from an append-only ledger",
+      "category": "data-integrity",
+      "description": "Wallets, credits, balances and payouts updated in place lose history and drift; double-entry, append-only entries make every balance explainable and reconcilable.",
+      "applies": {
+        "signals": [
+          "payments"
+        ],
+        "when": "The system stores balances, credits, wallets or payouts.",
+        "na_policy": "confirm"
+      },
+      "requirement": "conditional",
+      "evidence_category": "A",
+      "evidence": "Balance storage model; whether balance changes write immutable entries with references to their cause.",
+      "method": "agent",
+      "acceptance": "Every balance change is an immutable entry (amount, currency, cause, idempotency reference); balances are computed or reconciled from entries.",
+      "severity": "major",
+      "references": [
+        "https://docs.stripe.com/reports/balance"
+      ],
+      "limitations": "Not applicable when the provider is the only system of record for money.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "PAY-TIME-001",
+      "title": "Payment webhook signature verification enforces timestamp tolerance against replay attacks",
+      "domain": "payments",
+      "category": "security",
+      "description": "Webhook signature verification must inspect the event timestamp to prevent attackers from replaying previously captured valid webhook requests.",
+      "applies": {
+        "signals": [
+          "payments",
+          "webhooks"
+        ],
+        "when": "The application processes payment provider webhooks (Stripe, Razorpay, PayPal, Adyen).",
+        "na_policy": "confirm"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Webhook signature validation calls, timestamp header parsing, and tolerance window parameters.",
+      "method": "detector+agent",
+      "detector": "webhooks",
+      "acceptance": "Webhook signature verification validates event timestamps against current system time with a strict tolerance window (e.g. <= 300 seconds) to prevent replay attacks.",
+      "severity": "blocker",
+      "references": [
+        "https://docs.stripe.com/webhooks/signatures#prevent-replay-attacks"
+      ],
+      "limitations": "Standard SDK helpers like Stripe constructEvent check timestamps automatically unless bypassed.",
+      "status": "implemented"
+    },
+    {
+      "id": "PAY-PREC-001",
+      "title": "Monetary arithmetic uses minor units (cents/integers) or arbitrary-precision decimals without floating-point drift",
+      "domain": "payments",
+      "category": "data-integrity",
+      "description": "Standard binary floating-point math (e.g. 0.1 + 0.2 = 0.30000000000000004) causes fractional penny rounding errors and financial discrepancies.",
+      "applies": {
+        "signals": [
+          "payments"
+        ],
+        "when": "The application calculates prices, taxes, discounts, or fee splits.",
+        "na_policy": "auto"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Financial calculation routines, price multiplication/division, and data types used for monetary calculations.",
+      "method": "detector+agent",
+      "detector": "payments",
+      "acceptance": "Money values are calculated in integer minor currency units (cents, paise) or using exact decimal libraries (Decimal in Python, Dinero.js, bignumber.js in JS); IEEE 754 float arithmetic is forbidden.",
+      "severity": "blocker",
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/Financial_Application_Security_Cheat_Sheet.html"
+      ],
+      "limitations": "Floating point numbers may appear in display formatters; calculation code must remain exact.",
+      "status": "implemented"
+    }
   ]
 }

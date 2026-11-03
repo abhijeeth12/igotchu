@@ -19,7 +19,7 @@ def load_catalog(path: Optional[str] = None) -> List[Dict]:
     base = path or os.path.join(skill_dir(), "checks")
     checks = []
     for f in sorted(glob.glob(os.path.join(base, "*.json"))):
-        with open(f) as fh:
+        with open(f, encoding="utf-8") as fh:
             data = json.load(fh)
         for c in data["checks"]:
             c.setdefault("domain", data["domain"])

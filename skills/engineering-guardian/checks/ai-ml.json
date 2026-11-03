@@ -2,91 +2,378 @@
   "domain": "ai-ml",
   "description": "LLM applications, agents, RAG and ML training/serving.",
   "checks": [
-    {"id": "AI-PI-001", "title": "Untrusted content is separated from instructions (prompt injection)", "category": "ai-safety",
-     "description": "User input and retrieved documents can carry instructions; they must not be concatenated into system prompts, and model authority must be limited accordingly.",
-     "applies": {"signals": ["llm"], "when": "The application calls an LLM."},
-     "requirement": "mandatory", "evidence_category": "A", "evidence": "Prompt construction sites; whether untrusted text enters system/developer messages; tool permissions available to the model.",
-     "method": "detector+agent", "detector": "llm",
-     "acceptance": "Untrusted text is placed in user/data roles with delimiters; system prompts are constant or built from trusted values; high-impact actions do not rely on the model obeying instructions.",
-     "severity": "major", "escalation": "Blocker when the model can call tools with side effects or access other users' data.",
-     "references": ["https://genai.owasp.org/llmrisk/llm01-prompt-injection/", "https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html"],
-     "limitations": "Prompt injection cannot be fully prevented by prompt design; impact limitation is the real control.", "status": "implemented"},
-    {"id": "AI-OUT-001", "title": "Model output is treated as untrusted", "category": "ai-safety",
-     "description": "Model output flowing into eval, shell, SQL, HTML or URLs is an injection sink.",
-     "applies": {"signals": ["llm"], "when": "The application calls an LLM."},
-     "requirement": "mandatory", "evidence_category": "A", "evidence": "Flows from completion results into dangerous sinks; output schema validation.",
-     "method": "detector+agent", "detector": "llm",
-     "acceptance": "Output is validated against a schema and encoded/parameterized before use in any interpreter or renderer.",
-     "severity": "major", "escalation": "Blocker when output reaches code execution or raw SQL.",
-     "references": ["https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/"], "limitations": "Data flow traced heuristically.", "status": "implemented"},
-    {"id": "AI-TOOL-001", "title": "Agent tool use is least-privilege with approval for high-impact actions", "category": "ai-safety",
-     "description": "Models with tools need scoped credentials, allow-listed actions, and human confirmation for destructive or financial operations.",
-     "applies": {"signals": ["llm_tools"], "when": "The model can call tools/functions."},
-     "requirement": "mandatory", "evidence_category": "A", "evidence": "Tool definitions, their credentials and confirmation steps.",
-     "method": "agent", "acceptance": "Each tool's blast radius is bounded; destructive tools require confirmation; tools execute with the end-user's permissions.",
-     "severity": "major", "escalation": "Blocker when tools can move money, delete data or act across users.",
-     "references": ["https://genai.owasp.org/llmrisk/llm062025-excessive-agency/"], "limitations": "Judgement-based.", "status": "agent-guided"},
-    {"id": "AI-COST-001", "title": "Model usage is bounded (tokens, input size, rate, spend)", "category": "reliability",
-     "description": "Unbounded prompts/outputs and unthrottled endpoints create cost and latency incidents.",
-     "applies": {"signals": ["llm"], "when": "The application calls an LLM."},
-     "requirement": "mandatory", "evidence_category": "A", "evidence": "max_tokens/max_output_tokens settings, input truncation, per-user rate limits, spend alerts.",
-     "method": "detector+agent", "detector": "llm",
-     "acceptance": "Calls set output limits; inputs are size-bounded; user-facing endpoints are rate-limited.",
-     "severity": "major", "references": ["https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/"],
-     "limitations": "Provider-side spend limits are Part C.", "status": "implemented"},
-    {"id": "AI-REL-001", "title": "Model calls handle timeouts, rate limits and provider failure", "category": "reliability",
-     "description": "LLM APIs are slow and rate-limited; the product needs timeouts, bounded retries and a defined fallback.",
-     "applies": {"signals": ["llm"], "when": "The application calls an LLM."},
-     "requirement": "mandatory", "evidence_category": "A", "evidence": "Client timeout/retry configuration and failure handling at call sites.",
-     "method": "agent", "acceptance": "Timeouts and bounded retries are configured; failures produce a defined user-facing outcome.",
-     "severity": "major", "references": ["https://sre.google/sre-book/addressing-cascading-failures/"],
-     "limitations": "Fallback behaviour is a product decision — ask.", "status": "agent-guided"},
-    {"id": "AI-EVAL-001", "title": "Prompts and model behaviour have an evaluation suite", "category": "testing",
-     "description": "Prompt or model changes need regression evaluation on representative and adversarial cases.",
-     "applies": {"signals": ["llm", "ml"], "when": "Model output affects user-facing behaviour."},
-     "requirement": "recommended", "evidence_category": "A", "evidence": "Eval datasets/config (promptfoo, ragas, deepeval, custom harness) and how they are run.",
-     "method": "detector+agent", "detector": "llm",
-     "acceptance": "An eval suite exists, covers critical tasks and failure cases, and runs before prompt/model changes ship.",
-     "severity": "major", "escalation": "Minor for internal low-stakes tools.",
-     "references": ["https://www.nist.gov/itl/ai-risk-management-framework"], "limitations": "Presence is not quality.", "status": "implemented"},
-    {"id": "AI-VER-001", "title": "Model identifiers and prompts are versioned", "category": "maintainability",
-     "description": "Floating model aliases and inline prompts make behaviour change silently.",
-     "applies": {"signals": ["llm"], "when": "The application calls an LLM."},
-     "requirement": "recommended", "evidence_category": "A", "evidence": "Model id configuration and prompt storage.",
-     "method": "agent", "acceptance": "Model ids are pinned/configured centrally; prompts are versioned with code or a registry.",
-     "severity": "minor", "references": ["https://www.nist.gov/itl/ai-risk-management-framework"], "limitations": "Judgement-based.", "status": "agent-guided"},
-    {"id": "AI-PRIV-001", "title": "Data sent to model providers is reviewed", "category": "compliance",
-     "description": "Personal or confidential data sent to third-party models needs a lawful basis, provider terms review and minimization.",
-     "applies": {"signals": ["llm"], "when": "Prompts may include personal/confidential data.", "na_policy": "confirm"},
-     "requirement": "conditional", "evidence_category": "C", "evidence": "Data classification of prompt contents; provider data-retention terms; redaction steps.",
-     "method": "external", "acceptance": "Sensitive fields are minimized/redacted and provider terms are approved.",
-     "severity": "major", "references": ["https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/"],
-     "limitations": "Business/legal decision — ask.", "status": "designed"},
-    {"id": "AI-RAG-001", "title": "Retrieval respects access control and is evaluated", "category": "ai-safety",
-     "description": "RAG must not retrieve documents the user cannot access; retrieval quality needs measurement.",
-     "applies": {"signals": ["rag"], "when": "Retrieval-augmented generation is used."},
-     "requirement": "mandatory", "evidence_category": "A", "evidence": "Retrieval filters (user/tenant), index partitioning, retrieval eval metrics.",
-     "method": "agent", "acceptance": "Retrieval queries are filtered by the caller's permissions; retrieval quality is measured.",
-     "severity": "major", "escalation": "Blocker for multi-tenant document stores without filtering.",
-     "references": ["https://genai.owasp.org/llmrisk/llm082025-vector-and-embedding-weaknesses/"], "limitations": "Requires reading retrieval code.", "status": "agent-guided"},
-    {"id": "AI-MON-001", "title": "Production AI quality, cost and drift are monitored", "category": "operability",
-     "description": "Track latency, cost, error/refusal rates, user feedback and drift after launch.",
-     "applies": {"signals": ["llm", "ml"], "when": "Model-backed features are in production.", "na_policy": "confirm"},
-     "requirement": "recommended", "evidence_category": "C", "evidence": "Dashboards/alerts exported by the team.",
-     "method": "external", "acceptance": "Quality and cost signals are monitored with alert thresholds.",
-     "severity": "minor", "references": ["https://opentelemetry.io/docs/specs/semconv/gen-ai/"], "limitations": "Requires external evidence.", "status": "designed"},
-    {"id": "AI-ML-001", "title": "Training is reproducible", "category": "maintainability",
-     "description": "Seeds, data versions, code version and environment must be recorded to reproduce a model.",
-     "applies": {"signals": ["ml"], "when": "Models are trained in this repository.", "na_policy": "confirm"},
-     "requirement": "recommended", "evidence_category": "A", "evidence": "Seed setting, data versioning (DVC/lakeFS/hashes), experiment tracking, pinned environment.",
-     "method": "agent", "acceptance": "A trained artifact can be traced to code commit, data version, config and environment.",
-     "severity": "minor", "escalation": "Major for regulated or high-stakes models.",
-     "references": ["https://mlflow.org/docs/latest/"], "limitations": "Judgement-based.", "status": "agent-guided"},
-    {"id": "AI-ML-002", "title": "Evaluation data is isolated from training data", "category": "testing",
-     "description": "Leakage between train and eval sets inflates metrics; lineage must be known.",
-     "applies": {"signals": ["ml"], "when": "Models are trained or fine-tuned here.", "na_policy": "confirm"},
-     "requirement": "mandatory", "evidence_category": "A", "evidence": "Split logic, dedupe across splits, dataset lineage.",
-     "method": "agent", "acceptance": "Splits are deterministic and leakage-checked (including temporal/entity leakage).",
-     "severity": "major", "references": ["https://developers.google.com/machine-learning/crash-course/overfitting/dividing-datasets"], "limitations": "Judgement-based.", "status": "agent-guided"}
+    {
+      "id": "AI-PI-001",
+      "title": "Untrusted content is separated from instructions (prompt injection)",
+      "category": "ai-safety",
+      "description": "User input and retrieved documents can carry instructions; they must not be concatenated into system prompts, and model authority must be limited accordingly.",
+      "applies": {
+        "signals": [
+          "llm"
+        ],
+        "when": "The application calls an LLM."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Prompt construction sites; whether untrusted text enters system/developer messages; tool permissions available to the model.",
+      "method": "detector+agent",
+      "detector": "llm",
+      "acceptance": "Untrusted text is placed in user/data roles with delimiters; system prompts are constant or built from trusted values; high-impact actions do not rely on the model obeying instructions.",
+      "severity": "major",
+      "escalation": "Blocker when the model can call tools with side effects or access other users' data.",
+      "references": [
+        "https://genai.owasp.org/llmrisk/llm01-prompt-injection/",
+        "https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html"
+      ],
+      "limitations": "Prompt injection cannot be fully prevented by prompt design; impact limitation is the real control.",
+      "status": "implemented"
+    },
+    {
+      "id": "AI-OUT-001",
+      "title": "Model output is treated as untrusted",
+      "category": "ai-safety",
+      "description": "Model output flowing into eval, shell, SQL, HTML or URLs is an injection sink.",
+      "applies": {
+        "signals": [
+          "llm"
+        ],
+        "when": "The application calls an LLM."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Flows from completion results into dangerous sinks; output schema validation.",
+      "method": "detector+agent",
+      "detector": "llm",
+      "acceptance": "Output is validated against a schema and encoded/parameterized before use in any interpreter or renderer.",
+      "severity": "major",
+      "escalation": "Blocker when output reaches code execution or raw SQL.",
+      "references": [
+        "https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/"
+      ],
+      "limitations": "Data flow traced heuristically.",
+      "status": "implemented"
+    },
+    {
+      "id": "AI-TOOL-001",
+      "title": "Agent tool use is least-privilege with approval for high-impact actions",
+      "category": "ai-safety",
+      "description": "Models with tools need scoped credentials, allow-listed actions, and human confirmation for destructive or financial operations.",
+      "applies": {
+        "signals": [
+          "llm_tools"
+        ],
+        "when": "The model can call tools/functions."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Tool definitions, their credentials and confirmation steps.",
+      "method": "agent",
+      "acceptance": "Each tool's blast radius is bounded; destructive tools require confirmation; tools execute with the end-user's permissions.",
+      "severity": "major",
+      "escalation": "Blocker when tools can move money, delete data or act across users.",
+      "references": [
+        "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "AI-COST-001",
+      "title": "Model usage is bounded (tokens, input size, rate, spend)",
+      "category": "reliability",
+      "description": "Unbounded prompts/outputs and unthrottled endpoints create cost and latency incidents.",
+      "applies": {
+        "signals": [
+          "llm"
+        ],
+        "when": "The application calls an LLM."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "max_tokens/max_output_tokens settings, input truncation, per-user rate limits, spend alerts.",
+      "method": "detector+agent",
+      "detector": "llm",
+      "acceptance": "Calls set output limits; inputs are size-bounded; user-facing endpoints are rate-limited.",
+      "severity": "major",
+      "references": [
+        "https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/"
+      ],
+      "limitations": "Provider-side spend limits are Part C.",
+      "status": "implemented"
+    },
+    {
+      "id": "AI-REL-001",
+      "title": "Model calls handle timeouts, rate limits and provider failure",
+      "category": "reliability",
+      "description": "LLM APIs are slow and rate-limited; the product needs timeouts, bounded retries and a defined fallback.",
+      "applies": {
+        "signals": [
+          "llm"
+        ],
+        "when": "The application calls an LLM."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Client timeout/retry configuration and failure handling at call sites.",
+      "method": "agent",
+      "acceptance": "Timeouts and bounded retries are configured; failures produce a defined user-facing outcome.",
+      "severity": "major",
+      "references": [
+        "https://sre.google/sre-book/addressing-cascading-failures/"
+      ],
+      "limitations": "Fallback behaviour is a product decision \u2014 ask.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "AI-EVAL-001",
+      "title": "Prompts and model behaviour have an evaluation suite",
+      "category": "testing",
+      "description": "Prompt or model changes need regression evaluation on representative and adversarial cases.",
+      "applies": {
+        "signals": [
+          "llm",
+          "ml"
+        ],
+        "when": "Model output affects user-facing behaviour."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Eval datasets/config (promptfoo, ragas, deepeval, custom harness) and how they are run.",
+      "method": "detector+agent",
+      "detector": "llm",
+      "acceptance": "An eval suite exists, covers critical tasks and failure cases, and runs before prompt/model changes ship.",
+      "severity": "major",
+      "escalation": "Minor for internal low-stakes tools.",
+      "references": [
+        "https://www.nist.gov/itl/ai-risk-management-framework"
+      ],
+      "limitations": "Presence is not quality.",
+      "status": "implemented"
+    },
+    {
+      "id": "AI-VER-001",
+      "title": "Model identifiers and prompts are versioned",
+      "category": "maintainability",
+      "description": "Floating model aliases and inline prompts make behaviour change silently.",
+      "applies": {
+        "signals": [
+          "llm"
+        ],
+        "when": "The application calls an LLM."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Model id configuration and prompt storage.",
+      "method": "agent",
+      "acceptance": "Model ids are pinned/configured centrally; prompts are versioned with code or a registry.",
+      "severity": "minor",
+      "references": [
+        "https://www.nist.gov/itl/ai-risk-management-framework"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "AI-PRIV-001",
+      "title": "Data sent to model providers is reviewed",
+      "category": "compliance",
+      "description": "Personal or confidential data sent to third-party models needs a lawful basis, provider terms review and minimization.",
+      "applies": {
+        "signals": [
+          "llm"
+        ],
+        "when": "Prompts may include personal/confidential data.",
+        "na_policy": "confirm"
+      },
+      "requirement": "conditional",
+      "evidence_category": "C",
+      "evidence": "Data classification of prompt contents; provider data-retention terms; redaction steps.",
+      "method": "external",
+      "acceptance": "Sensitive fields are minimized/redacted and provider terms are approved.",
+      "severity": "major",
+      "references": [
+        "https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/"
+      ],
+      "limitations": "Business/legal decision \u2014 ask.",
+      "status": "designed"
+    },
+    {
+      "id": "AI-RAG-001",
+      "title": "Retrieval respects access control and is evaluated",
+      "category": "ai-safety",
+      "description": "RAG must not retrieve documents the user cannot access; retrieval quality needs measurement.",
+      "applies": {
+        "signals": [
+          "rag"
+        ],
+        "when": "Retrieval-augmented generation is used."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Retrieval filters (user/tenant), index partitioning, retrieval eval metrics.",
+      "method": "agent",
+      "acceptance": "Retrieval queries are filtered by the caller's permissions; retrieval quality is measured.",
+      "severity": "major",
+      "escalation": "Blocker for multi-tenant document stores without filtering.",
+      "references": [
+        "https://genai.owasp.org/llmrisk/llm082025-vector-and-embedding-weaknesses/"
+      ],
+      "limitations": "Requires reading retrieval code.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "AI-MON-001",
+      "title": "Production AI quality, cost and drift are monitored",
+      "category": "operability",
+      "description": "Track latency, cost, error/refusal rates, user feedback and drift after launch.",
+      "applies": {
+        "signals": [
+          "llm",
+          "ml"
+        ],
+        "when": "Model-backed features are in production.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "C",
+      "evidence": "Dashboards/alerts exported by the team.",
+      "method": "external",
+      "acceptance": "Quality and cost signals are monitored with alert thresholds.",
+      "severity": "minor",
+      "references": [
+        "https://opentelemetry.io/docs/specs/semconv/gen-ai/"
+      ],
+      "limitations": "Requires external evidence.",
+      "status": "designed"
+    },
+    {
+      "id": "AI-ML-001",
+      "title": "Training is reproducible",
+      "category": "maintainability",
+      "description": "Seeds, data versions, code version and environment must be recorded to reproduce a model.",
+      "applies": {
+        "signals": [
+          "ml"
+        ],
+        "when": "Models are trained in this repository.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Seed setting, data versioning (DVC/lakeFS/hashes), experiment tracking, pinned environment.",
+      "method": "agent",
+      "acceptance": "A trained artifact can be traced to code commit, data version, config and environment.",
+      "severity": "minor",
+      "escalation": "Major for regulated or high-stakes models.",
+      "references": [
+        "https://mlflow.org/docs/latest/"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "AI-ML-002",
+      "title": "Evaluation data is isolated from training data",
+      "category": "testing",
+      "description": "Leakage between train and eval sets inflates metrics; lineage must be known.",
+      "applies": {
+        "signals": [
+          "ml"
+        ],
+        "when": "Models are trained or fine-tuned here.",
+        "na_policy": "confirm"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Split logic, dedupe across splits, dataset lineage.",
+      "method": "agent",
+      "acceptance": "Splits are deterministic and leakage-checked (including temporal/entity leakage).",
+      "severity": "major",
+      "references": [
+        "https://developers.google.com/machine-learning/crash-course/overfitting/dividing-datasets"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "AI-LOOP-001",
+      "title": "Autonomous agent loops enforce bounded iterations and circuit breakers",
+      "domain": "ai-ml",
+      "category": "ai-safety",
+      "description": "Agent execution loops must enforce explicit maximum turn limits and timeouts to prevent infinite loops, quota exhaustion, and runaway costs.",
+      "applies": {
+        "signals": [
+          "llm_tools",
+          "llm"
+        ],
+        "when": "Autonomous agentic workflows or tool-calling loops are implemented.",
+        "na_policy": "auto"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Agent loop construction, recursion depth limits, turn counter checks, and execution timeout parameters.",
+      "method": "agent",
+      "acceptance": "Agent execution loops enforce explicit maximum turn counts, wall-clock execution timeouts, and cycle/loop detection before executing side-effecting operations.",
+      "severity": "blocker",
+      "escalation": "Blocker when the agent can call external APIs, spend real money, or modify persistent databases.",
+      "references": [
+        "https://genai.owasp.org/llmrisk/llm08-excessive-agency/",
+        "https://owasp.org/www-project-top-10-for-large-language-model-applications/"
+      ],
+      "limitations": "Static inspection verifies hardcoded iteration guards; dynamic agent runtime behavior requires trace review.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "AI-TOOL-002",
+      "title": "Agent tool execution enforces least-privilege blast radius and user confirmation for destructive actions",
+      "domain": "ai-ml",
+      "category": "ai-safety",
+      "description": "Destructive or high-impact agent actions must not execute autonomously without user confirmation or scoped boundaries.",
+      "applies": {
+        "signals": [
+          "llm_tools"
+        ],
+        "when": "The application exposes side-effecting tools or functions to an LLM.",
+        "na_policy": "auto"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Tool definitions, execution handlers, confirmation prompts, and permission checks gating tool invocation.",
+      "method": "agent",
+      "acceptance": "Irreversible actions (delete, financial transfers, permissions changes, external emails) require affirmative human confirmation or strict scope-constrained tokens, not autonomous LLM invocation.",
+      "severity": "blocker",
+      "escalation": "Blocker whenever the agent can delete records, modify access permissions, or communicate externally.",
+      "references": [
+        "https://genai.owasp.org/llmrisk/llm08-excessive-agency/"
+      ],
+      "limitations": "Depends on accurate classification of destructive vs read-only tool capabilities.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "AI-RAG-002",
+      "title": "RAG pipelines sanitize retrieved context and prevent indirect prompt injection and tenant data leakage",
+      "domain": "ai-ml",
+      "category": "ai-safety",
+      "description": "Retrieved chunks in RAG architectures must be boundary-delimited and tenant-filtered to mitigate prompt injection and unauthorized cross-tenant data access.",
+      "applies": {
+        "signals": [
+          "rag"
+        ],
+        "when": "The application uses Retrieval-Augmented Generation from external or multi-user documents.",
+        "na_policy": "auto"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Vector database query filters, tenant isolation checks, and prompt context formatting delimiters.",
+      "method": "agent",
+      "acceptance": "Retrieved chunks are filtered by the requesting user's tenant/ACL permissions before inclusion in prompts, and context boundaries are clearly delimited to mitigate indirect injection.",
+      "severity": "major",
+      "escalation": "Blocker when the knowledge base contains multi-tenant or confidential business documents.",
+      "references": [
+        "https://genai.owasp.org/llmrisk/llm01-prompt-injection/"
+      ],
+      "limitations": "Vector store metadata filtering must be implemented on every retrieval route.",
+      "status": "agent-guided"
+    }
   ]
 }

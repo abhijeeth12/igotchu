@@ -44,7 +44,8 @@ def parse_evidence(spec: str, kind: str, repo: Optional[Repo], by: str) -> Dict:
 
 def record(ledger_path: str, check_id: str, state: Optional[str] = None, reasoning: str = "", evidence_specs: Optional[List[str]] = None,
            evidence_kind: str = "file", severity: Optional[str] = None, confidence: Optional[str] = None, by: str = "agent",
-           verify: bool = False, dismiss: Optional[List[str]] = None, severity_rationale: str = "") -> Dict:
+           verify: bool = False, dismiss: Optional[List[str]] = None, severity_rationale: str = "",
+           counterevidence: str = "", scope_searched: Optional[List[str]] = None, limitations: str = "") -> Dict:
     ledger = read_json(ledger_path)
     check = next((c for c in ledger["checks"] if c["id"] == check_id), None)
     if check is None:
@@ -53,7 +54,8 @@ def record(ledger_path: str, check_id: str, state: Optional[str] = None, reasoni
     new_state = STATE_ALIASES.get((state or "").upper()) if state else None
     if state and not new_state:
         raise RecordError(f"unknown state {state}")
-    if not reasoning.strip():
+    clean_reasoning = reasoning.strip()
+    if not clean_reasoning:
         raise RecordError("--reasoning is required: explain how the evidence meets or violates the acceptance criterion")
     evs = [parse_evidence(s, evidence_kind, repo, by) for s in (evidence_specs or [])]
     for spec in dismiss or []:
@@ -66,9 +68,17 @@ def record(ledger_path: str, check_id: str, state: Optional[str] = None, reasoni
         raise RecordError("ISSUE requires --severity and --confidence")
     if new_state in ("PASS", "NOT APPLICABLE", "ISSUE FOUND") and not (evs or check["evidence"] or check["findings"]):
         raise RecordError(f"{new_state} requires at least one --evidence item")
+    if clean_reasoning.lower() in ("looks good", "looks fine", "seems fine", "is secure", "checked", "ok", "fine"):
+        raise RecordError(f"--reasoning '{reasoning}' is too vague. State concrete observations, files, and controls inspected.")
     entry = {"state": new_state, "severity": severity, "confidence": confidence, "reasoning": redact(reasoning), "by": by, "at": now_iso()}
     if severity_rationale:
         entry["severity_rationale"] = redact(severity_rationale)
+    if counterevidence:
+        entry["counterevidence"] = redact(counterevidence)
+    if scope_searched:
+        entry["scope_searched"] = [redact(s) for s in scope_searched]
+    if limitations:
+        entry["limitations"] = redact(limitations)
     check["evidence"].extend(evs)
     if new_state == "NOT APPLICABLE":
         check["applicability"] = {"status": "not_applicable", "reasoning": redact(reasoning), "by": by, "evidence": evs or check["applicability"].get("evidence", [])}

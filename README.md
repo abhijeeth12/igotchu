@@ -30,7 +30,7 @@ skills/engineering-guardian/        portable Agent Skill (the core; works in any
     domains/    backend frontend fullstack data payments-commerce ai-ml mobile devops-cloud content-seo libraries-cli (Layer B)
     topics/     security testing operations architecture-decisions
     tech/       node-typescript python nextjs-react postgres (+ how to research others)
-  checks/*.json                     168-check master catalog (Part A 145 · B 9 · C 14), schema-validated
+  checks/*.json                     189-check master catalog (Part A 145 · B 9 · C 14), schema-validated
   scripts/eg.py + eg/               deterministic toolkit, Python 3.9+ standard library only
   schemas/  templates/
 skills/<command>/SKILL.md           12 thin Claude Code command entry points (init … production-check)
@@ -57,10 +57,18 @@ or for development: `claude --plugin-dir ./path/to/this/repo`. Commands appear a
 
 **Any Agent Skills host (skill only)** — copy the portable skill into the host's skill directory:
 
-```
+*Linux / macOS:*
+```bash
 ./install.sh --agent claude      --scope user        # ~/.claude/skills (also read by Cursor, Copilot, OpenCode)
 ./install.sh --agent agents      --scope project --project /path/to/repo   # .agents/skills (Codex, Cursor, Copilot, Gemini CLI, Antigravity, OpenCode)
 ./install.sh --agent cursor|copilot|gemini|antigravity|opencode --scope user|project
+```
+
+*Windows (PowerShell):*
+```powershell
+.\install.ps1 -Agent antigravity -Scope project     # .agents/skills
+.\install.ps1 -Agent cursor      -Scope user        # ~/.cursor/skills
+.\install.ps1 -Agent claude      -Scope user        # ~/.claude/skills
 ```
 The installer only copies `skills/engineering-guardian`; it never edits CLAUDE.md, AGENTS.md, rules,
 hooks or CI. Adapters in `adapters/` are optional and applied by you.
@@ -79,11 +87,14 @@ hard-audit · security-audit · production-check · context. Details: [docs/usag
 
 The toolkit is also usable directly:
 
-```
+```bash
 python3 skills/engineering-guardian/scripts/eg.py discover .
 python3 skills/engineering-guardian/scripts/eg.py triage . --base origin/main
-python3 skills/engineering-guardian/scripts/eg.py audit . && … record … && … verify <ledger> && … report <ledger>
-python3 skills/engineering-guardian/scripts/eg.py scan . --fail-on blocker      # CI
+python3 skills/engineering-guardian/scripts/eg.py research . --freshness                 # Research ledger & freshness audit
+python3 skills/engineering-guardian/scripts/eg.py audit . --depth hard                  # Evidence-gated hard audit
+python3 skills/engineering-guardian/scripts/eg.py coverage . <ledger.json>              # Bidirectional coverage closure
+python3 skills/engineering-guardian/scripts/eg.py export <ledger.json> --format sarif   # SARIF 2.1.0 for CI & GitHub Code Scanning
+python3 skills/engineering-guardian/scripts/eg.py scan . --fail-on blocker              # CI detector scan
 ```
 
 ## Principles it enforces on itself

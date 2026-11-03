@@ -2,19 +2,399 @@
   "domain": "data",
   "description": "Schemas, migrations, queries, pipelines, backups and data lifecycle.",
   "checks": [
-    {"id": "DATA-MIG-001", "title": "Migrations avoid destructive or backward-incompatible changes", "category": "data-integrity", "description": "DROP/RENAME/type changes, NOT NULL without default and data deletes break running code during rollout or lose data; use expand-migrate-contract.", "applies": {"signals": ["migrations"], "when": "Schema migrations exist."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Migration statements classified by risk, with file:line.", "method": "detector+agent", "detector": "migrations", "acceptance": "Destructive operations are absent or are the contract phase of an expand/contract sequence after code no longer uses the old shape, with a backup/rollback plan.", "severity": "major", "escalation": "Blocker for unreviewed DROP TABLE/COLUMN on production data.", "references": ["https://github.com/ankane/strong_migrations", "https://martinfowler.com/bliki/ParallelChange.html"], "limitations": "Cannot know which migrations already ran in production; in review mode only changed migrations matter.", "status": "implemented"},
-    {"id": "DATA-MIG-002", "title": "Index and constraint changes do not lock large tables", "category": "reliability", "description": "CREATE INDEX without CONCURRENTLY and validating constraints inline block writes on PostgreSQL.", "applies": {"signals": ["migrations"], "when": "SQL migrations on PostgreSQL (or similar)."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Index/constraint statements in migrations.", "method": "detector+agent", "detector": "migrations", "acceptance": "Indexes on existing large tables use CONCURRENTLY (outside a transaction); constraints use NOT VALID then VALIDATE.", "severity": "major", "escalation": "Minor for new or small tables.", "references": ["https://www.postgresql.org/docs/current/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY", "https://squawkhq.com/"], "limitations": "Table size is unknown statically — ask or check.", "status": "implemented"},
-    {"id": "DATA-MIG-003", "title": "Schema changes are versioned and applied by tooling", "category": "maintainability", "description": "Ad-hoc schema changes drift between environments.", "applies": {"signals": ["database"], "when": "The project owns a relational schema."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Migration directory/tool configuration.", "method": "detector", "detector": "migrations", "pass_on_clean": true, "acceptance": "A migration tool and versioned migration files exist.", "severity": "major", "references": ["https://www.prisma.io/docs/orm/prisma-migrate"], "limitations": "Schemaless stores may legitimately not need this — record evidence.", "status": "implemented"},
-    {"id": "DATA-SCHEMA-001", "title": "Invariants are enforced by database constraints", "category": "data-integrity", "description": "Uniqueness, foreign keys, NOT NULL and check constraints enforce rules that application code cannot under concurrency.", "applies": {"signals": ["database"], "when": "The project owns a schema."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Schema definitions for business-critical entities.", "method": "agent", "acceptance": "Business-critical uniqueness and relationships are constraints, not only application checks.", "severity": "major", "references": ["https://www.postgresql.org/docs/current/ddl-constraints.html"], "limitations": "Judgement-based.", "status": "agent-guided"},
-    {"id": "DATA-SCHEMA-002", "title": "Monetary values use exact types", "category": "data-integrity", "description": "Floating-point money accumulates rounding errors; use integer minor units or DECIMAL/NUMERIC.", "applies": {"signals": ["database"], "when": "Schemas store prices, amounts, balances or totals."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Column/field types for money-named fields.", "method": "detector", "detector": "schema", "pass_on_clean": true, "acceptance": "No money-named field uses float/double/real types.", "severity": "major", "references": ["https://docs.stripe.com/currencies#zero-decimal"], "limitations": "Name-based (price, amount, total, balance, cost, fee).", "status": "implemented"},
-    {"id": "DATA-IDX-001", "title": "Foreign keys and frequent filters are indexed", "category": "performance", "description": "Unindexed relation columns cause slow joins and lock contention on deletes.", "applies": {"signals": ["database"], "when": "Relational schema with relations."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Relation fields and index definitions.", "method": "detector+agent", "detector": "schema", "acceptance": "Relation scalar fields used in lookups are indexed (or covered by a composite/unique index).", "severity": "minor", "references": ["https://www.prisma.io/docs/orm/prisma-schema/data-model/indexes"], "limitations": "Prisma-schema heuristics only; real query plans need Part B.", "status": "implemented"},
-    {"id": "DATA-QUERY-001", "title": "No N+1 query patterns in request paths", "category": "performance", "description": "Querying inside loops multiplies round trips with data growth.", "applies": {"signals": ["database"], "when": "The project queries a database."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Database calls inside loops.", "method": "detector+agent", "detector": "queries", "acceptance": "Request paths batch or join instead of querying per item.", "severity": "minor", "escalation": "Major on hot endpoints with unbounded loops.", "references": ["https://www.prisma.io/docs/orm/prisma-client/queries/query-optimization-performance"], "limitations": "Heuristic.", "status": "implemented"},
-    {"id": "DATA-POOL-001", "title": "Connection usage is pooled and bounded", "category": "reliability", "description": "Per-request connections or serverless fan-out exhaust database connection limits.", "applies": {"signals": ["database"], "when": "The service connects to a database.", "na_policy": "confirm"}, "requirement": "recommended", "evidence_category": "A", "evidence": "Client instantiation scope and pool settings; serverless pooling (PgBouncer, Data API, Accelerate).", "method": "agent", "acceptance": "One client/pool per process with bounded size; serverless uses an external pooler.", "severity": "major", "references": ["https://www.prisma.io/docs/orm/prisma-client/setup-and-configuration/databases-connections"], "limitations": "Judgement-based.", "status": "agent-guided"},
-    {"id": "DATA-BACKUP-001", "title": "Backups exist and restoration has been tested", "category": "operability", "description": "A backup that has never been restored is a hope, not a control.", "applies": {"signals": ["database"], "when": "Production data is stored."}, "requirement": "mandatory", "evidence_category": "C", "evidence": "Backup configuration export and a dated restore-test record (RPO/RTO achieved).", "method": "external", "acceptance": "Automated backups with retention meeting RPO, plus a restore test within the agreed period.", "severity": "blocker", "references": ["https://sre.google/sre-book/data-integrity/"], "limitations": "Cannot be verified from the repository.", "status": "designed"},
-    {"id": "DATA-RET-001", "title": "Data retention and deletion are implemented", "category": "compliance", "description": "Data kept forever increases breach impact and may violate obligations.", "applies": {"signals": ["pii"], "when": "Personal or regulated data is stored.", "na_policy": "confirm"}, "requirement": "conditional", "evidence_category": "C", "evidence": "Retention policy and the deletion/anonymization jobs implementing it.", "method": "external", "acceptance": "Retention periods are defined by the owner and enforced by code or process.", "severity": "major", "references": ["https://cheatsheetseries.owasp.org/cheatsheets/User_Privacy_Protection_Cheat_Sheet.html"], "limitations": "Business/legal decision — ask.", "status": "designed"},
-    {"id": "DATA-MIG-004", "title": "Migrations rehearsed against production-like data", "category": "reliability", "description": "Duration, locking and failure behaviour only show up on realistic data volume.", "applies": {"signals": ["migrations"], "when": "Migrations touch large or critical tables.", "na_policy": "confirm"}, "requirement": "recommended", "evidence_category": "B", "evidence": "Rehearsal run log on a staging copy (duration, locks, row counts).", "method": "runtime", "acceptance": "Migration completed on a production-sized copy within the maintenance budget.", "severity": "minor", "references": ["https://github.com/ankane/strong_migrations"], "limitations": "Never run against production from the skill.", "status": "designed"},
-    {"id": "DATA-PIPE-001", "title": "Pipelines are idempotent and safe to backfill", "category": "data-integrity", "description": "Re-running a partition must not duplicate data; backfills must not overload sources.", "applies": {"signals": ["data_pipeline"], "when": "Batch/stream pipelines exist."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Write modes (overwrite-partition/merge), dedupe keys, backfill configuration.", "method": "agent", "acceptance": "Tasks write idempotently (partition overwrite or merge on keys) and support bounded backfills.", "severity": "major", "references": ["https://airflow.apache.org/docs/apache-airflow/stable/best-practices.html"], "limitations": "Judgement-based.", "status": "agent-guided"},
-    {"id": "DATA-PIPE-002", "title": "Data quality is tested", "category": "testing", "description": "Schema, null, uniqueness, freshness and referential tests catch bad data before consumers do.", "applies": {"signals": ["data_pipeline"], "when": "Batch/stream pipelines exist."}, "requirement": "recommended", "evidence_category": "A", "evidence": "dbt tests, Great Expectations/Soda/Pandera suites.", "method": "detector+agent", "detector": "tests", "acceptance": "Critical datasets have quality tests that block or alert on failure.", "severity": "major", "references": ["https://docs.getdbt.com/docs/build/data-tests"], "limitations": "Presence is not coverage.", "status": "implemented"},
-    {"id": "DATA-MIG-005", "title": "Migrations on existing tables bound their lock waits", "category": "reliability", "description": "A migration waiting on a lock queues every later query on that table; SET lock_timeout/statement_timeout makes it fail fast and retry instead of causing an outage.", "applies": {"signals": ["migrations"], "when": "SQL migrations alter existing tables (PostgreSQL or similar)."}, "requirement": "recommended", "evidence_category": "A", "evidence": "ALTER statements on pre-existing tables and lock/statement timeout settings in the migration or migration runner.", "method": "detector+agent", "detector": "migrations", "acceptance": "Migrations that alter existing tables set lock_timeout (and statement_timeout where appropriate) or the runner configures it globally.", "severity": "minor", "escalation": "Major for high-traffic tables.", "references": ["https://www.postgresql.org/docs/current/runtime-config-client.html", "https://github.com/ankane/strong_migrations"], "limitations": "Runner-level settings (e.g. ORM config) must be confirmed by the agent.", "status": "implemented"}
+    {
+      "id": "DATA-MIG-001",
+      "title": "Migrations avoid destructive or backward-incompatible changes",
+      "category": "data-integrity",
+      "description": "DROP/RENAME/type changes, NOT NULL without default and data deletes break running code during rollout or lose data; use expand-migrate-contract.",
+      "applies": {
+        "signals": [
+          "migrations"
+        ],
+        "when": "Schema migrations exist."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Migration statements classified by risk, with file:line.",
+      "method": "detector+agent",
+      "detector": "migrations",
+      "acceptance": "Destructive operations are absent or are the contract phase of an expand/contract sequence after code no longer uses the old shape, with a backup/rollback plan.",
+      "severity": "major",
+      "escalation": "Blocker for unreviewed DROP TABLE/COLUMN on production data.",
+      "references": [
+        "https://github.com/ankane/strong_migrations",
+        "https://martinfowler.com/bliki/ParallelChange.html"
+      ],
+      "limitations": "Cannot know which migrations already ran in production; in review mode only changed migrations matter.",
+      "status": "implemented"
+    },
+    {
+      "id": "DATA-MIG-002",
+      "title": "Index and constraint changes do not lock large tables",
+      "category": "reliability",
+      "description": "CREATE INDEX without CONCURRENTLY and validating constraints inline block writes on PostgreSQL.",
+      "applies": {
+        "signals": [
+          "migrations"
+        ],
+        "when": "SQL migrations on PostgreSQL (or similar)."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Index/constraint statements in migrations.",
+      "method": "detector+agent",
+      "detector": "migrations",
+      "acceptance": "Indexes on existing large tables use CONCURRENTLY (outside a transaction); constraints use NOT VALID then VALIDATE.",
+      "severity": "major",
+      "escalation": "Minor for new or small tables.",
+      "references": [
+        "https://www.postgresql.org/docs/current/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY",
+        "https://squawkhq.com/"
+      ],
+      "limitations": "Table size is unknown statically \u2014 ask or check.",
+      "status": "implemented"
+    },
+    {
+      "id": "DATA-MIG-003",
+      "title": "Schema changes are versioned and applied by tooling",
+      "category": "maintainability",
+      "description": "Ad-hoc schema changes drift between environments.",
+      "applies": {
+        "signals": [
+          "database"
+        ],
+        "when": "The project owns a relational schema."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Migration directory/tool configuration.",
+      "method": "detector",
+      "detector": "migrations",
+      "pass_on_clean": true,
+      "acceptance": "A migration tool and versioned migration files exist.",
+      "severity": "major",
+      "references": [
+        "https://www.prisma.io/docs/orm/prisma-migrate"
+      ],
+      "limitations": "Schemaless stores may legitimately not need this \u2014 record evidence.",
+      "status": "implemented"
+    },
+    {
+      "id": "DATA-SCHEMA-001",
+      "title": "Invariants are enforced by database constraints",
+      "category": "data-integrity",
+      "description": "Uniqueness, foreign keys, NOT NULL and check constraints enforce rules that application code cannot under concurrency.",
+      "applies": {
+        "signals": [
+          "database"
+        ],
+        "when": "The project owns a schema."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Schema definitions for business-critical entities.",
+      "method": "agent",
+      "acceptance": "Business-critical uniqueness and relationships are constraints, not only application checks.",
+      "severity": "major",
+      "references": [
+        "https://www.postgresql.org/docs/current/ddl-constraints.html"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "DATA-SCHEMA-002",
+      "title": "Monetary values use exact types",
+      "category": "data-integrity",
+      "description": "Floating-point money accumulates rounding errors; use integer minor units or DECIMAL/NUMERIC.",
+      "applies": {
+        "signals": [
+          "database"
+        ],
+        "when": "Schemas store prices, amounts, balances or totals."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Column/field types for money-named fields.",
+      "method": "detector",
+      "detector": "schema",
+      "pass_on_clean": true,
+      "acceptance": "No money-named field uses float/double/real types.",
+      "severity": "major",
+      "references": [
+        "https://docs.stripe.com/currencies#zero-decimal"
+      ],
+      "limitations": "Name-based (price, amount, total, balance, cost, fee).",
+      "status": "implemented"
+    },
+    {
+      "id": "DATA-IDX-001",
+      "title": "Foreign keys and frequent filters are indexed",
+      "category": "performance",
+      "description": "Unindexed relation columns cause slow joins and lock contention on deletes.",
+      "applies": {
+        "signals": [
+          "database"
+        ],
+        "when": "Relational schema with relations."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Relation fields and index definitions.",
+      "method": "detector+agent",
+      "detector": "schema",
+      "acceptance": "Relation scalar fields used in lookups are indexed (or covered by a composite/unique index).",
+      "severity": "minor",
+      "references": [
+        "https://www.prisma.io/docs/orm/prisma-schema/data-model/indexes"
+      ],
+      "limitations": "Prisma-schema heuristics only; real query plans need Part B.",
+      "status": "implemented"
+    },
+    {
+      "id": "DATA-QUERY-001",
+      "title": "No N+1 query patterns in request paths",
+      "category": "performance",
+      "description": "Querying inside loops multiplies round trips with data growth.",
+      "applies": {
+        "signals": [
+          "database"
+        ],
+        "when": "The project queries a database."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Database calls inside loops.",
+      "method": "detector+agent",
+      "detector": "queries",
+      "acceptance": "Request paths batch or join instead of querying per item.",
+      "severity": "minor",
+      "escalation": "Major on hot endpoints with unbounded loops.",
+      "references": [
+        "https://www.prisma.io/docs/orm/prisma-client/queries/query-optimization-performance"
+      ],
+      "limitations": "Heuristic.",
+      "status": "implemented"
+    },
+    {
+      "id": "DATA-POOL-001",
+      "title": "Connection usage is pooled and bounded",
+      "category": "reliability",
+      "description": "Per-request connections or serverless fan-out exhaust database connection limits.",
+      "applies": {
+        "signals": [
+          "database"
+        ],
+        "when": "The service connects to a database.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Client instantiation scope and pool settings; serverless pooling (PgBouncer, Data API, Accelerate).",
+      "method": "agent",
+      "acceptance": "One client/pool per process with bounded size; serverless uses an external pooler.",
+      "severity": "major",
+      "references": [
+        "https://www.prisma.io/docs/orm/prisma-client/setup-and-configuration/databases-connections"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "DATA-BACKUP-001",
+      "title": "Backups exist and restoration has been tested",
+      "category": "operability",
+      "description": "A backup that has never been restored is a hope, not a control.",
+      "applies": {
+        "signals": [
+          "database"
+        ],
+        "when": "Production data is stored."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "C",
+      "evidence": "Backup configuration export and a dated restore-test record (RPO/RTO achieved).",
+      "method": "external",
+      "acceptance": "Automated backups with retention meeting RPO, plus a restore test within the agreed period.",
+      "severity": "blocker",
+      "references": [
+        "https://sre.google/sre-book/data-integrity/"
+      ],
+      "limitations": "Cannot be verified from the repository.",
+      "status": "designed"
+    },
+    {
+      "id": "DATA-RET-001",
+      "title": "Data retention and deletion are implemented",
+      "category": "compliance",
+      "description": "Data kept forever increases breach impact and may violate obligations.",
+      "applies": {
+        "signals": [
+          "pii"
+        ],
+        "when": "Personal or regulated data is stored.",
+        "na_policy": "confirm"
+      },
+      "requirement": "conditional",
+      "evidence_category": "C",
+      "evidence": "Retention policy and the deletion/anonymization jobs implementing it.",
+      "method": "external",
+      "acceptance": "Retention periods are defined by the owner and enforced by code or process.",
+      "severity": "major",
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/User_Privacy_Protection_Cheat_Sheet.html"
+      ],
+      "limitations": "Business/legal decision \u2014 ask.",
+      "status": "designed"
+    },
+    {
+      "id": "DATA-MIG-004",
+      "title": "Migrations rehearsed against production-like data",
+      "category": "reliability",
+      "description": "Duration, locking and failure behaviour only show up on realistic data volume.",
+      "applies": {
+        "signals": [
+          "migrations"
+        ],
+        "when": "Migrations touch large or critical tables.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "B",
+      "evidence": "Rehearsal run log on a staging copy (duration, locks, row counts).",
+      "method": "runtime",
+      "acceptance": "Migration completed on a production-sized copy within the maintenance budget.",
+      "severity": "minor",
+      "references": [
+        "https://github.com/ankane/strong_migrations"
+      ],
+      "limitations": "Never run against production from the skill.",
+      "status": "designed"
+    },
+    {
+      "id": "DATA-PIPE-001",
+      "title": "Pipelines are idempotent and safe to backfill",
+      "category": "data-integrity",
+      "description": "Re-running a partition must not duplicate data; backfills must not overload sources.",
+      "applies": {
+        "signals": [
+          "data_pipeline"
+        ],
+        "when": "Batch/stream pipelines exist."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Write modes (overwrite-partition/merge), dedupe keys, backfill configuration.",
+      "method": "agent",
+      "acceptance": "Tasks write idempotently (partition overwrite or merge on keys) and support bounded backfills.",
+      "severity": "major",
+      "references": [
+        "https://airflow.apache.org/docs/apache-airflow/stable/best-practices.html"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "DATA-PIPE-002",
+      "title": "Data quality is tested",
+      "category": "testing",
+      "description": "Schema, null, uniqueness, freshness and referential tests catch bad data before consumers do.",
+      "applies": {
+        "signals": [
+          "data_pipeline"
+        ],
+        "when": "Batch/stream pipelines exist."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "dbt tests, Great Expectations/Soda/Pandera suites.",
+      "method": "detector+agent",
+      "detector": "tests",
+      "acceptance": "Critical datasets have quality tests that block or alert on failure.",
+      "severity": "major",
+      "references": [
+        "https://docs.getdbt.com/docs/build/data-tests"
+      ],
+      "limitations": "Presence is not coverage.",
+      "status": "implemented"
+    },
+    {
+      "id": "DATA-MIG-005",
+      "title": "Migrations on existing tables bound their lock waits",
+      "category": "reliability",
+      "description": "A migration waiting on a lock queues every later query on that table; SET lock_timeout/statement_timeout makes it fail fast and retry instead of causing an outage.",
+      "applies": {
+        "signals": [
+          "migrations"
+        ],
+        "when": "SQL migrations alter existing tables (PostgreSQL or similar)."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "ALTER statements on pre-existing tables and lock/statement timeout settings in the migration or migration runner.",
+      "method": "detector+agent",
+      "detector": "migrations",
+      "acceptance": "Migrations that alter existing tables set lock_timeout (and statement_timeout where appropriate) or the runner configures it globally.",
+      "severity": "minor",
+      "escalation": "Major for high-traffic tables.",
+      "references": [
+        "https://www.postgresql.org/docs/current/runtime-config-client.html",
+        "https://github.com/ankane/strong_migrations"
+      ],
+      "limitations": "Runner-level settings (e.g. ORM config) must be confirmed by the agent.",
+      "status": "implemented"
+    },
+    {
+      "id": "DATA-RACE-001",
+      "title": "Read-modify-write state changes use atomic updates, row-level locks, or optimistic concurrency",
+      "domain": "data",
+      "category": "data-integrity",
+      "description": "Reading a record, computing a change in memory, and saving it without database-level concurrency control produces race conditions under load.",
+      "applies": {
+        "signals": [
+          "database"
+        ],
+        "when": "The application reads a row, computes a new value in memory, and writes it back (counters, balances, statuses).",
+        "na_policy": "auto"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "SQL queries and ORM update patterns for balance adjustments, counter increments, and status transitions.",
+      "method": "detector+agent",
+      "detector": "queries",
+      "acceptance": "Updates to balances, inventory, quotas, and state transitions use atomic database expressions (UPDATE ... SET val = val + 1), SELECT FOR UPDATE, or optimistic version checks (WHERE version = :expected).",
+      "severity": "blocker",
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Management_Cheat_Sheet.html"
+      ],
+      "limitations": "ORMs might provide atomic helpers like increment() that bypass manual SQL.",
+      "status": "implemented"
+    },
+    {
+      "id": "DATA-VAC-001",
+      "title": "Relational databases configure connection pool bounds and statement execution timeouts",
+      "domain": "data",
+      "category": "reliability",
+      "description": "Unbounded database connection pools and queries without timeouts lead to connection pool exhaustion and database lock starvation.",
+      "applies": {
+        "signals": [
+          "database"
+        ],
+        "when": "The application connects to a relational database in production.",
+        "na_policy": "auto"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Database connection pool configuration, pool size limits, checkout timeouts, and statement_timeout settings.",
+      "method": "detector+agent",
+      "detector": "queries",
+      "acceptance": "Database connection pools specify explicit max connections, pool checkout timeouts, and idle timeouts; long-running transactions enforce statement timeouts.",
+      "severity": "major",
+      "references": [
+        "https://www.postgresql.org/docs/current/runtime-config-client.html"
+      ],
+      "limitations": "Pool limits can be set in code, configuration files, or connection URI query strings.",
+      "status": "implemented"
+    }
   ]
 }

@@ -2,19 +2,398 @@
   "domain": "operations",
   "description": "Production readiness: configuration, observability, deployment, recovery and ownership.",
   "checks": [
-    {"id": "OPS-CI-001", "title": "CI runs automated checks on every change", "category": "testing", "description": "Tests and lint that only run locally are skipped under pressure.", "applies": {"signals": ["code"], "when": "The project has source code and is maintained by more than a script."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "CI configuration steps that run tests/lint on push or pull request.", "method": "detector", "detector": "ci_tests", "pass_on_clean": true, "acceptance": "A CI workflow runs the test command on pull requests or pushes.", "severity": "major", "references": ["https://martinfowler.com/articles/continuousIntegration.html"], "limitations": "CI outside the repository (e.g. configured in a UI) is invisible — ask.", "status": "implemented"},
-    {"id": "OPS-ENV-001", "title": "Required configuration is documented", "category": "operability", "description": "Every env var read by the code should appear in .env.example or documentation.", "applies": {"signals": ["service", "frontend_web"], "when": "The project reads environment configuration."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Env var references in code compared with templates/docs.", "method": "detector", "detector": "env_docs", "pass_on_clean": true, "acceptance": "All referenced env vars (excluding platform-provided like NODE_ENV, PORT) are documented.", "severity": "minor", "references": ["https://12factor.net/config"], "limitations": "Dynamic env access is not detected.", "status": "implemented"},
-    {"id": "OPS-ENV-002", "title": "Configuration is validated at startup", "category": "reliability", "description": "Fail fast with a clear error rather than failing on first use in production.", "applies": {"signals": ["service"], "when": "The project runs as a service."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Env schema validation (zod/envalid/t3-env/pydantic-settings) or explicit startup checks.", "method": "detector+agent", "detector": "env_validation", "acceptance": "Required configuration is validated before serving traffic.", "severity": "minor", "references": ["https://12factor.net/config"], "limitations": "Custom startup checks need agent confirmation.", "status": "implemented"},
-    {"id": "OPS-LOG-001", "title": "Logging is structured and correlated", "category": "operability", "description": "Structured logs with request/trace ids make incidents debuggable.", "applies": {"signals": ["service"], "when": "The project runs as a service."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Logger library/configuration and correlation-id propagation.", "method": "detector+agent", "detector": "observability", "acceptance": "A structured logger is used consistently with a request/trace id.", "severity": "minor", "references": ["https://12factor.net/logs", "https://opentelemetry.io/docs/concepts/signals/logs/"], "limitations": "Presence is not consistency.", "status": "implemented"},
-    {"id": "OPS-LOG-002", "title": "Logs do not contain secrets or sensitive personal data", "category": "security", "description": "Logs are widely accessible and long-lived; passwords, tokens, card data and full request bodies must not be logged.", "applies": {"signals": ["code"], "when": "Source code exists."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Log statements referencing sensitive identifiers or whole request objects.", "method": "detector+agent", "detector": "code_patterns", "acceptance": "No log statement emits credentials, tokens, card data or unredacted request bodies/headers.", "severity": "major", "references": ["https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html"], "limitations": "Name-based.", "status": "implemented"},
-    {"id": "OPS-OBS-001", "title": "Errors are captured by an error-tracking or alerting pipeline", "category": "operability", "description": "Unhandled exceptions must reach humans, not just stdout.", "applies": {"signals": ["service", "spa", "mobile"], "when": "Deployed software."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Error-tracking SDK initialization or log-based alert configuration.", "method": "detector+agent", "detector": "observability", "acceptance": "Error tracking is initialized in each deployed unit (or platform log alerts are evidenced in Part C).", "severity": "major", "references": ["https://sre.google/sre-book/monitoring-distributed-systems/"], "limitations": "Initialization is not proof alerts reach anyone (OPS-ALERT-001).", "status": "implemented"},
-    {"id": "OPS-OBS-002", "title": "Services emit metrics and traces for critical paths", "category": "operability", "description": "Latency, traffic, errors and saturation per critical endpoint/job enable SLOs and diagnosis.", "applies": {"signals": ["service"], "when": "The project runs as a service."}, "requirement": "recommended", "evidence_category": "A", "evidence": "OpenTelemetry/APM/metrics instrumentation.", "method": "detector+agent", "detector": "observability", "acceptance": "Critical paths are instrumented for the four golden signals.", "severity": "minor", "escalation": "Major for systems with availability commitments.", "references": ["https://opentelemetry.io/docs/", "https://sre.google/sre-book/monitoring-distributed-systems/"], "limitations": "Platform metrics may suffice for simple apps.", "status": "implemented"},
-    {"id": "OPS-ALERT-001", "title": "Alerts exist for user-impacting failures and are routed to an owner", "category": "operability", "description": "Monitoring without routed, actionable alerts does not shorten incidents.", "applies": {"signals": ["service"], "when": "Deployed service."}, "requirement": "mandatory", "evidence_category": "C", "evidence": "Alert rule export with routing (on-call/channel) and a recent test or firing.", "method": "external", "acceptance": "Alerts on error rate/latency/availability of critical journeys route to a named owner.", "severity": "major", "references": ["https://sre.google/sre-book/monitoring-distributed-systems/"], "limitations": "Requires user-supplied evidence.", "status": "designed"},
-    {"id": "OPS-DEPLOY-001", "title": "Deployment is automated and repeatable", "category": "operability", "description": "Manual deploys are error-prone and slow to roll back.", "applies": {"signals": ["service", "frontend_web"], "when": "Deployed software."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Deployment configuration (CI deploy jobs, platform config, IaC).", "method": "detector+agent", "detector": "ci_tests", "acceptance": "Deployments are performed by CI or platform integration from version control.", "severity": "minor", "references": ["https://dora.dev/capabilities/deployment-automation/"], "limitations": "Platform Git integrations may not leave repository traces — ask.", "status": "implemented"},
-    {"id": "OPS-ROLLBACK-001", "title": "Rollback procedure exists and is compatible with migrations", "category": "reliability", "description": "Rolling back code after a non-reversible migration can break production.", "applies": {"signals": ["service"], "when": "Deployed service."}, "requirement": "mandatory", "evidence_category": "C", "evidence": "Documented rollback steps and evidence of a rollback drill or platform instant-rollback capability.", "method": "external", "acceptance": "Rollback is documented, practised, and migrations are backward compatible with the previous release.", "severity": "major", "references": ["https://sre.google/workbook/canarying-releases/"], "limitations": "Requires user-supplied evidence.", "status": "designed"},
-    {"id": "OPS-RUNBOOK-001", "title": "Ownership, on-call and incident process are defined", "category": "operability", "description": "Someone must own the service and know what to do when it fails.", "applies": {"signals": ["service"], "when": "Deployed service.", "na_policy": "confirm"}, "requirement": "recommended", "evidence_category": "C", "evidence": "Owner/escalation list, runbooks for top failure modes, incident process.", "method": "external", "acceptance": "Named owner, escalation path and runbooks for critical alerts exist.", "severity": "minor", "references": ["https://sre.google/sre-book/managing-incidents/"], "limitations": "Requires user-supplied evidence.", "status": "designed"},
-    {"id": "OPS-DR-001", "title": "Disaster recovery objectives are defined and tested", "category": "reliability", "description": "RPO/RTO targets and a tested procedure for region/provider loss.", "applies": {"signals": ["service"], "when": "Business-critical deployed service.", "na_policy": "confirm"}, "requirement": "conditional", "evidence_category": "C", "evidence": "RPO/RTO statement and DR test record.", "method": "external", "acceptance": "Targets agreed with the business and a DR exercise met them.", "severity": "major", "references": ["https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html"], "limitations": "Business decision on targets — ask.", "status": "designed"},
-    {"id": "OPS-SLO-001", "title": "Availability and latency expectations are explicit", "category": "operability", "description": "Without targets, nobody can decide whether reliability work is needed.", "applies": {"signals": ["service"], "when": "Deployed service.", "na_policy": "confirm"}, "requirement": "recommended", "evidence_category": "C", "evidence": "SLO document or agreed targets.", "method": "external", "acceptance": "SLOs exist for critical journeys.", "severity": "minor", "references": ["https://sre.google/workbook/implementing-slos/"], "limitations": "Business decision — ask.", "status": "designed"},
-    {"id": "OPS-SMOKE-001", "title": "Post-deploy smoke checks verify critical journeys", "category": "reliability", "description": "A deploy is only done when critical journeys work in the target environment.", "applies": {"signals": ["service", "frontend_web"], "when": "Deployed software."}, "requirement": "recommended", "evidence_category": "B", "evidence": "Smoke test results against staging/production (health, login, core transaction).", "method": "runtime", "acceptance": "Automated smoke checks pass after deploy and gate promotion.", "severity": "minor", "references": ["https://sre.google/workbook/canarying-releases/"], "limitations": "Only safe, read-only smoke checks may be run by the skill.", "status": "designed"}
+    {
+      "id": "OPS-CI-001",
+      "title": "CI runs automated checks on every change",
+      "category": "testing",
+      "description": "Tests and lint that only run locally are skipped under pressure.",
+      "applies": {
+        "signals": [
+          "code"
+        ],
+        "when": "The project has source code and is maintained by more than a script."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "CI configuration steps that run tests/lint on push or pull request.",
+      "method": "detector",
+      "detector": "ci_tests",
+      "pass_on_clean": true,
+      "acceptance": "A CI workflow runs the test command on pull requests or pushes.",
+      "severity": "major",
+      "references": [
+        "https://martinfowler.com/articles/continuousIntegration.html"
+      ],
+      "limitations": "CI outside the repository (e.g. configured in a UI) is invisible \u2014 ask.",
+      "status": "implemented"
+    },
+    {
+      "id": "OPS-ENV-001",
+      "title": "Required configuration is documented",
+      "category": "operability",
+      "description": "Every env var read by the code should appear in .env.example or documentation.",
+      "applies": {
+        "signals": [
+          "service",
+          "frontend_web"
+        ],
+        "when": "The project reads environment configuration."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Env var references in code compared with templates/docs.",
+      "method": "detector",
+      "detector": "env_docs",
+      "pass_on_clean": true,
+      "acceptance": "All referenced env vars (excluding platform-provided like NODE_ENV, PORT) are documented.",
+      "severity": "minor",
+      "references": [
+        "https://12factor.net/config"
+      ],
+      "limitations": "Dynamic env access is not detected.",
+      "status": "implemented"
+    },
+    {
+      "id": "OPS-ENV-002",
+      "title": "Configuration is validated at startup",
+      "category": "reliability",
+      "description": "Fail fast with a clear error rather than failing on first use in production.",
+      "applies": {
+        "signals": [
+          "service"
+        ],
+        "when": "The project runs as a service."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Env schema validation (zod/envalid/t3-env/pydantic-settings) or explicit startup checks.",
+      "method": "detector+agent",
+      "detector": "env_validation",
+      "acceptance": "Required configuration is validated before serving traffic.",
+      "severity": "minor",
+      "references": [
+        "https://12factor.net/config"
+      ],
+      "limitations": "Custom startup checks need agent confirmation.",
+      "status": "implemented"
+    },
+    {
+      "id": "OPS-LOG-001",
+      "title": "Logging is structured and correlated",
+      "category": "operability",
+      "description": "Structured logs with request/trace ids make incidents debuggable.",
+      "applies": {
+        "signals": [
+          "service"
+        ],
+        "when": "The project runs as a service."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Logger library/configuration and correlation-id propagation.",
+      "method": "detector+agent",
+      "detector": "observability",
+      "acceptance": "A structured logger is used consistently with a request/trace id.",
+      "severity": "minor",
+      "references": [
+        "https://12factor.net/logs",
+        "https://opentelemetry.io/docs/concepts/signals/logs/"
+      ],
+      "limitations": "Presence is not consistency.",
+      "status": "implemented"
+    },
+    {
+      "id": "OPS-LOG-002",
+      "title": "Logs do not contain secrets or sensitive personal data",
+      "category": "security",
+      "description": "Logs are widely accessible and long-lived; passwords, tokens, card data and full request bodies must not be logged.",
+      "applies": {
+        "signals": [
+          "code"
+        ],
+        "when": "Source code exists."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Log statements referencing sensitive identifiers or whole request objects.",
+      "method": "detector+agent",
+      "detector": "code_patterns",
+      "acceptance": "No log statement emits credentials, tokens, card data or unredacted request bodies/headers.",
+      "severity": "major",
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html"
+      ],
+      "limitations": "Name-based.",
+      "status": "implemented"
+    },
+    {
+      "id": "OPS-OBS-001",
+      "title": "Errors are captured by an error-tracking or alerting pipeline",
+      "category": "operability",
+      "description": "Unhandled exceptions must reach humans, not just stdout.",
+      "applies": {
+        "signals": [
+          "service",
+          "spa",
+          "mobile"
+        ],
+        "when": "Deployed software."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Error-tracking SDK initialization or log-based alert configuration.",
+      "method": "detector+agent",
+      "detector": "observability",
+      "acceptance": "Error tracking is initialized in each deployed unit (or platform log alerts are evidenced in Part C).",
+      "severity": "major",
+      "references": [
+        "https://sre.google/sre-book/monitoring-distributed-systems/"
+      ],
+      "limitations": "Initialization is not proof alerts reach anyone (OPS-ALERT-001).",
+      "status": "implemented"
+    },
+    {
+      "id": "OPS-OBS-002",
+      "title": "Services emit metrics and traces for critical paths",
+      "category": "operability",
+      "description": "Latency, traffic, errors and saturation per critical endpoint/job enable SLOs and diagnosis.",
+      "applies": {
+        "signals": [
+          "service"
+        ],
+        "when": "The project runs as a service."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "OpenTelemetry/APM/metrics instrumentation.",
+      "method": "detector+agent",
+      "detector": "observability",
+      "acceptance": "Critical paths are instrumented for the four golden signals.",
+      "severity": "minor",
+      "escalation": "Major for systems with availability commitments.",
+      "references": [
+        "https://opentelemetry.io/docs/",
+        "https://sre.google/sre-book/monitoring-distributed-systems/"
+      ],
+      "limitations": "Platform metrics may suffice for simple apps.",
+      "status": "implemented"
+    },
+    {
+      "id": "OPS-ALERT-001",
+      "title": "Alerts exist for user-impacting failures and are routed to an owner",
+      "category": "operability",
+      "description": "Monitoring without routed, actionable alerts does not shorten incidents.",
+      "applies": {
+        "signals": [
+          "service"
+        ],
+        "when": "Deployed service."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "C",
+      "evidence": "Alert rule export with routing (on-call/channel) and a recent test or firing.",
+      "method": "external",
+      "acceptance": "Alerts on error rate/latency/availability of critical journeys route to a named owner.",
+      "severity": "major",
+      "references": [
+        "https://sre.google/sre-book/monitoring-distributed-systems/"
+      ],
+      "limitations": "Requires user-supplied evidence.",
+      "status": "designed"
+    },
+    {
+      "id": "OPS-DEPLOY-001",
+      "title": "Deployment is automated and repeatable",
+      "category": "operability",
+      "description": "Manual deploys are error-prone and slow to roll back.",
+      "applies": {
+        "signals": [
+          "service",
+          "frontend_web"
+        ],
+        "when": "Deployed software."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Deployment configuration (CI deploy jobs, platform config, IaC).",
+      "method": "detector+agent",
+      "detector": "ci_tests",
+      "acceptance": "Deployments are performed by CI or platform integration from version control.",
+      "severity": "minor",
+      "references": [
+        "https://dora.dev/capabilities/deployment-automation/"
+      ],
+      "limitations": "Platform Git integrations may not leave repository traces \u2014 ask.",
+      "status": "implemented"
+    },
+    {
+      "id": "OPS-ROLLBACK-001",
+      "title": "Rollback procedure exists and is compatible with migrations",
+      "category": "reliability",
+      "description": "Rolling back code after a non-reversible migration can break production.",
+      "applies": {
+        "signals": [
+          "service"
+        ],
+        "when": "Deployed service."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "C",
+      "evidence": "Documented rollback steps and evidence of a rollback drill or platform instant-rollback capability.",
+      "method": "external",
+      "acceptance": "Rollback is documented, practised, and migrations are backward compatible with the previous release.",
+      "severity": "major",
+      "references": [
+        "https://sre.google/workbook/canarying-releases/"
+      ],
+      "limitations": "Requires user-supplied evidence.",
+      "status": "designed"
+    },
+    {
+      "id": "OPS-RUNBOOK-001",
+      "title": "Ownership, on-call and incident process are defined",
+      "category": "operability",
+      "description": "Someone must own the service and know what to do when it fails.",
+      "applies": {
+        "signals": [
+          "service"
+        ],
+        "when": "Deployed service.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "C",
+      "evidence": "Owner/escalation list, runbooks for top failure modes, incident process.",
+      "method": "external",
+      "acceptance": "Named owner, escalation path and runbooks for critical alerts exist.",
+      "severity": "minor",
+      "references": [
+        "https://sre.google/sre-book/managing-incidents/"
+      ],
+      "limitations": "Requires user-supplied evidence.",
+      "status": "designed"
+    },
+    {
+      "id": "OPS-DR-001",
+      "title": "Disaster recovery objectives are defined and tested",
+      "category": "reliability",
+      "description": "RPO/RTO targets and a tested procedure for region/provider loss.",
+      "applies": {
+        "signals": [
+          "service"
+        ],
+        "when": "Business-critical deployed service.",
+        "na_policy": "confirm"
+      },
+      "requirement": "conditional",
+      "evidence_category": "C",
+      "evidence": "RPO/RTO statement and DR test record.",
+      "method": "external",
+      "acceptance": "Targets agreed with the business and a DR exercise met them.",
+      "severity": "major",
+      "references": [
+        "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html"
+      ],
+      "limitations": "Business decision on targets \u2014 ask.",
+      "status": "designed"
+    },
+    {
+      "id": "OPS-SLO-001",
+      "title": "Availability and latency expectations are explicit",
+      "category": "operability",
+      "description": "Without targets, nobody can decide whether reliability work is needed.",
+      "applies": {
+        "signals": [
+          "service"
+        ],
+        "when": "Deployed service.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "C",
+      "evidence": "SLO document or agreed targets.",
+      "method": "external",
+      "acceptance": "SLOs exist for critical journeys.",
+      "severity": "minor",
+      "references": [
+        "https://sre.google/workbook/implementing-slos/"
+      ],
+      "limitations": "Business decision \u2014 ask.",
+      "status": "designed"
+    },
+    {
+      "id": "OPS-SMOKE-001",
+      "title": "Post-deploy smoke checks verify critical journeys",
+      "category": "reliability",
+      "description": "A deploy is only done when critical journeys work in the target environment.",
+      "applies": {
+        "signals": [
+          "service",
+          "frontend_web"
+        ],
+        "when": "Deployed software."
+      },
+      "requirement": "recommended",
+      "evidence_category": "B",
+      "evidence": "Smoke test results against staging/production (health, login, core transaction).",
+      "method": "runtime",
+      "acceptance": "Automated smoke checks pass after deploy and gate promotion.",
+      "severity": "minor",
+      "references": [
+        "https://sre.google/workbook/canarying-releases/"
+      ],
+      "limitations": "Only safe, read-only smoke checks may be run by the skill.",
+      "status": "designed"
+    },
+    {
+      "id": "OPS-BRK-001",
+      "title": "Outbound HTTP calls to third-party services implement circuit breakers and fallbacks",
+      "domain": "operations",
+      "category": "reliability",
+      "description": "Third-party API downtime without circuit breakers exhausts application thread pools and cascades into full system outages.",
+      "applies": {
+        "signals": [
+          "service"
+        ],
+        "when": "The application communicates synchronously with external SaaS, payment, or partner APIs.",
+        "na_policy": "auto"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Circuit breaker libraries, failure thresholds, reset timeouts, and fallback error handlers on external client calls.",
+      "method": "agent",
+      "acceptance": "Calls to third-party APIs employ circuit breakers or bounded error thresholds with graceful fallbacks to prevent upstream service outages from exhausting local worker threads.",
+      "severity": "major",
+      "references": [
+        "https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker"
+      ],
+      "limitations": "May be handled at service mesh / proxy layer or within application HTTP clients.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "OPS-LEAK-001",
+      "title": "Long-running event listeners, streams, and timers clean up resources on lifecycle termination",
+      "domain": "operations",
+      "category": "reliability",
+      "description": "Unregistered event listeners, open WebSocket channels, and unclosed timers cause progressive memory leaks in long-running processes.",
+      "applies": {
+        "signals": [
+          "service"
+        ],
+        "when": "The application registers Node.js EventEmitter listeners, WebSocket connections, or background recurring intervals.",
+        "na_policy": "auto"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Event listener teardown handlers, clearInterval calls, and WebSocket close event listeners.",
+      "method": "agent",
+      "acceptance": "Event subscriptions, WebSockets, and timers have explicit unregister / teardown calls on client disconnect, route unmount, or process shutdown to prevent slow memory leaks.",
+      "severity": "major",
+      "references": [
+        "https://nodejs.org/api/events.html#capture-rejections-of-promises"
+      ],
+      "limitations": "Memory leak detection often requires long-duration process profiling.",
+      "status": "agent-guided"
+    }
   ]
 }

@@ -26,7 +26,7 @@ engineering-guardian skill to assess the change against the baseline.
 
 
 def _template(name: str) -> str:
-    with open(os.path.join(skill_dir(), "templates", name)) as fh:
+    with open(os.path.join(skill_dir(), "templates", name), encoding="utf-8") as fh:
         return fh.read()
 
 
@@ -91,7 +91,7 @@ def init(root: str, force: bool = False) -> Dict:
         if os.path.exists(path) and not (force or always):
             skipped.append(rel)
             return
-        with open(path, "w") as fh:
+        with open(path, "w", encoding="utf-8") as fh:
             fh.write(content)
         written.append(rel)
 

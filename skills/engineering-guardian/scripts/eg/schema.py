@@ -49,5 +49,5 @@ def validate(instance: Any, schema: Dict, path: str = "$", root: Dict = None) ->
 
 
 def load_schema(name: str) -> Dict:
-    with open(os.path.join(skill_dir(), "schemas", name)) as fh:
+    with open(os.path.join(skill_dir(), "schemas", name), encoding="utf-8") as fh:
         return json.load(fh)

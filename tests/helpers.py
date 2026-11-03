@@ -30,12 +30,12 @@ def materialize(name: str, git: bool = False) -> str:
     for d, _, files in os.walk(dst):
         for f in files:
             p = os.path.join(d, f)
-            with open(p) as fh:
+            with open(p, encoding='utf-8', errors='ignore') as fh:
                 s = fh.read()
             if "{{FAKE_" in s:
                 for k, v in FAKE.items():
                     s = s.replace(k, v)
-                with open(p, "w") as fh:
+                with open(p, "w", encoding='utf-8') as fh:
                     fh.write(s)
     if git:
         env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
@@ -46,12 +46,12 @@ def materialize(name: str, git: bool = False) -> str:
 
 
 def read(path: str) -> str:
-    with open(path) as fh:
+    with open(path, encoding='utf-8') as fh:
         return fh.read()
 
 
 def load(path: str):
-    with open(path) as fh:
+    with open(path, encoding='utf-8') as fh:
         return json.load(fh)
 
 

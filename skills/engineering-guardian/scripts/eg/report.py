@@ -139,6 +139,26 @@ def render(ledger: Dict) -> str:
         L.append(f"{n}. Supply Part C evidence (backups/restore test, alerting, rollback, ownership) — see Blocked checks."); n += 1
     if not a["run_tests"]:
         L.append(f"{n}. Run the test suite (`--run-tests`) so TEST-003 can be evaluated."); n += 1
+    # Research & Coverage summaries
+    target_repo = a.get("target", "")
+    try:
+        from .research import summarize_research
+        res_summary = summarize_research(target_repo)
+        if "No project-specific research" not in res_summary:
+            L += ["", "## Project-Specific Research", "", res_summary]
+    except Exception:
+        pass  # intentional: optional research summary omitted if not initialized
+
+    try:
+        from .coverage import analyze_coverage, render_coverage_summary
+        cov_data = analyze_coverage(target_repo, ledger)
+        L += ["", "## Completeness & Coverage Analysis", "", render_coverage_summary(cov_data)]
+    except Exception:
+        pass  # intentional: optional research summary omitted if not initialized
+
+    L += ["", "## Export Options", "",
+          "- **SARIF 2.1.0 Export**: Run `python3 <SKILL_DIR>/scripts/eg.py export <ledger.json> --format sarif` for GitHub Code Scanning / CI integration.", ""]
+
     L += ["", "## Limitations", "",
           "- Part A results come from static inspection and pattern-based detectors with the scope shown above; absence of a match is not proof of absence unless the check's acceptance criterion says so.",
           "- Runtime behaviour (Part B) and operational controls (Part C) are not verified unless evidence is listed under that check.",

@@ -39,7 +39,7 @@ def _check_evidence(repo: Repo, ev: Dict) -> Tuple[bool, str]:
 
 
 def verify(ledger_path: str, out_dir: str = None) -> Dict:
-    with open(ledger_path) as fh:
+    with open(ledger_path, encoding="utf-8") as fh:
         ledger = json.load(fh)
     target = ledger["audit"]["target"]
     repo = Repo(target)
@@ -154,9 +154,50 @@ def verify(ledger_path: str, out_dir: str = None) -> Dict:
     ledger["verified_at"] = now_iso()
     write_json(ledger_path, ledger)
     out_dir = out_dir or os.path.dirname(os.path.abspath(ledger_path))
-    with open(os.path.join(out_dir, "challenge.md"), "w") as fh:
+    with open(os.path.join(out_dir, "challenge.md"), "w", encoding="utf-8") as fh:
         fh.write(challenge_list(ledger))
     return ledger
+
+
+ADVERSARIAL_QUESTIONS = {
+    "security": [
+        "Could another route, HTTP method, or unauthenticated handler bypass this control?",
+        "Is this security control active in production or disabled/mocked in test/dev modes?",
+        "Does the implementation rely on client-supplied identifiers without tenancy verification?",
+    ],
+    "backend": [
+        "Does this endpoint validate input types, array bounds, and maximum payload size?",
+        "Are error responses sanitized or do they leak stack traces and database internal structures?",
+        "Can concurrent requests execute out-of-order and violate idempotency?",
+    ],
+    "data": [
+        "Can concurrent transactions read stale state and overwrite each other (lost updates)?",
+        "Does this migration lock high-traffic tables or cause downtime on large datasets?",
+        "Are foreign key cascades and deletion constraints explicitly handled?",
+    ],
+    "ai-ml": [
+        "Can untrusted user content break out of prompt delimiters and instruct the model?",
+        "Are autonomous agent tools bounded by strict turn limits and human confirmation for destructive actions?",
+        "Are retrieved RAG documents filtered by the user's tenant permissions before inclusion?",
+    ],
+    "payments": [
+        "Can client tampering alter the price, quantity, or currency submitted to the payment gateway?",
+        "Does webhook signature verification enforce timestamp tolerances against replay attacks?",
+        "Are decimal arithmetic calculations performed with exact minor units/integers rather than IEEE 754 floats?",
+    ],
+    "infrastructure": [
+        "Can an SSRF reach cloud metadata service (169.254.169.254) without IMDSv2 token enforcement?",
+        "Do containers run as unprivileged non-root users with read-only root filesystems?",
+    ],
+    "operations": [
+        "Does this service implement circuit breakers or timeouts for third-party outbound HTTP calls?",
+        "Are unhandled promise rejections, panics, and uncaught exceptions captured and logged cleanly?",
+    ],
+    "supply-chain": [
+        "Are third-party GitHub Actions pinned to full commit SHAs rather than mutable branch/tags?",
+        "Are all dependencies pinned in lockfiles and scanned for known advisories?",
+    ],
+}
 
 
 def challenge_list(ledger: Dict) -> str:
@@ -186,6 +227,20 @@ def challenge_list(ledger: Dict) -> str:
            "  --reasoning '...' --evidence 'path:line::note' [--severity ... --confidence ...]", "```", "",
            "Then re-run `eg.py verify` and `eg.py report`.", ""]
     for c, reason, refs in items:
-        out += [f"## {c['id']} — {c['title']}", f"- Claim: **{c['final']['state']}**" + (f" ({c['final']['severity']})" if c['final'].get('severity') else ""),
-                f"- Why challenged: {reason}", f"- Acceptance criterion: {c['acceptance']}", f"- Evidence refs: {', '.join(r for r in refs if r) or 'none'}", ""]
+        dom = c.get("domain", "")
+        adv_questions = ADVERSARIAL_QUESTIONS.get(dom, [
+            "Are there any alternative routes or configurations that bypass this control?",
+            "Is the cited implementation actually invoked in the production request path?",
+        ])
+        out += [
+            f"## {c['id']} — {c['title']}",
+            f"- Claim: **{c['final']['state']}**" + (f" ({c['final']['severity']})" if c['final'].get('severity') else ""),
+            f"- Why challenged: {reason}",
+            f"- Acceptance criterion: {c['acceptance']}",
+            f"- Evidence refs: {', '.join(r for r in refs if r) or 'none'}",
+            "- **Adversarial Challenge Questions** (attempt to refute the claim):",
+        ]
+        for q in adv_questions:
+            out.append(f"  * {q}")
+        out.append("")
     return "\n".join(out)

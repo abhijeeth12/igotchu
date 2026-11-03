@@ -138,7 +138,7 @@ def run_audit(root: str, focus: str = "all", depth: str = "standard", options: O
     }
     if out_dir:
         write_json(os.path.join(out_dir, "ledger.json"), ledger)
-        with open(os.path.join(out_dir, "review-queue.md"), "w") as fh:
+        with open(os.path.join(out_dir, "review-queue.md"), "w", encoding="utf-8") as fh:
             fh.write(review_queue(ledger, depth))
     return ledger
 
@@ -155,7 +155,7 @@ def _review_hint(c: Dict, entry: Dict) -> str:
 def _load_accepted(root: str) -> List[Dict]:
     path = os.path.join(root, ".engineering-guardian", "accepted-risks.json")
     try:
-        with open(path) as fh:
+        with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
         return data if isinstance(data, list) else data.get("accepted", [])
     except (OSError, ValueError):

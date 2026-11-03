@@ -1,11 +1,11 @@
 ---
-description: Use the engineering-guardian skill when planning or changing authentication, authorization, payments, database schemas or migrations, infrastructure, CI/CD, secrets, public APIs, background jobs or AI/LLM features, or when asked for a review, audit or production-readiness check.
+description: Use the engineering-guardian skill when planning or changing authentication, authorization, payments, database schemas or migrations, infrastructure, CI/CD, secrets, public APIs, background jobs, AI/LLM features, or when asked for a review, audit, production-readiness check, or standards research.
 alwaysApply: false
 ---
 
 For changes in these areas, invoke the `engineering-guardian` skill (installed in `.agents/skills`,
-`.cursor/skills` or `.claude/skills`) and follow its Guardian mode:
-- read `.engineering-guardian/PROFILE.md` and `BASELINE.md` if present;
-- surface overlooked requirements (authorization, idempotency, transactions, failure handling,
-  migrations, tests, observability) proportionally to risk, before implementing;
-- never claim tests pass, code is secure or production-ready without evidence you collected.
+`.cursor/skills` or `.claude/skills`) and follow its 3 operational modes:
+- **Advisor**: Read `.engineering-guardian/PROFILE.md` and `BASELINE.md`. Record architecture decisions and research via `eg.py research`.
+- **Guardian**: Surface overlooked non-functional requirements (authorization, idempotency, row-level locks, circuit breakers, failure handling, migrations, tests) proportionally to risk before implementing.
+- **Auditor**: Execute evidence-gated audits (`eg.py audit --depth hard`). Never claim code is secure, tested, or production-ready without concrete physical evidence. Challenge claims using domain adversarial questions.
+- **Coverage & SARIF**: Ensure bidirectional coverage (`eg.py coverage`) and generate SARIF 2.1.0 exports (`eg.py export <ledger> --format sarif`) for pull requests.

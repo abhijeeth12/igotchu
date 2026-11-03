@@ -2,21 +2,448 @@
   "domain": "frontend",
   "description": "Browser applications: security boundaries, accessibility, performance, states and SEO-adjacent rendering. Full-stack contract checks are included.",
   "checks": [
-    {"id": "FE-XSS-001", "title": "No unsanitized HTML injection", "category": "security", "description": "dangerouslySetInnerHTML, v-html, innerHTML and {@html} with untrusted content enable XSS.", "applies": {"signals": ["frontend_web"], "when": "Browser UI exists."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Raw-HTML sinks and the sanitization applied to their input.", "method": "detector+agent", "detector": "code_patterns", "acceptance": "Raw-HTML sinks receive trusted constants or content sanitized with a maintained sanitizer (e.g. DOMPurify).", "severity": "major", "escalation": "Blocker when user-generated content reaches the sink.", "references": ["https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html"], "limitations": "Source of the HTML must be traced by the agent.", "status": "implemented"},
-    {"id": "FE-SEC-001", "title": "Auth tokens are not stored in web storage", "category": "security", "description": "localStorage/sessionStorage are readable by any script on the origin; prefer HttpOnly cookies or in-memory tokens.", "applies": {"signals": ["frontend_web"], "when": "Browser UI with authentication."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Web storage writes of token-like values.", "method": "detector", "detector": "code_patterns", "pass_on_clean": true, "acceptance": "No token/JWT/session values written to localStorage or sessionStorage.", "severity": "major", "escalation": "Minor if a strict CSP and short-lived tokens are in place (record as accepted trade-off).", "references": ["https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#local-storage"], "limitations": "Name-based detection.", "status": "implemented"},
-    {"id": "FE-SEC-002", "title": "Authorization is enforced server-side, not by hiding UI", "category": "security", "description": "Hidden buttons and client route guards are UX, not security.", "applies": {"signals": ["frontend_web"], "when": "UI exposes role-dependent features."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Client guards paired with server checks for the same operations.", "method": "agent", "acceptance": "Every client-gated action has a matching server-side check (see BE-AUTHZ-*).", "severity": "blocker", "references": ["https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html"], "limitations": "Requires reading both client and server.", "status": "agent-guided"},
-    {"id": "FE-STATE-001", "title": "Async UI handles loading, empty, error and success states", "category": "reliability", "description": "Missing error and empty states leave users stuck or misled.", "applies": {"signals": ["spa"], "when": "UI fetches data."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Data-fetching components and their state rendering.", "method": "agent", "acceptance": "Critical data views render all four states; mutations surface failures.", "severity": "minor", "references": ["https://web.dev/articles/optimize-cls"], "limitations": "Judgement-based.", "status": "agent-guided"},
-    {"id": "FE-ERR-001", "title": "Unexpected UI errors are contained and reported", "category": "reliability", "description": "Error boundaries/error pages prevent a white screen and report to error tracking.", "applies": {"signals": ["spa"], "when": "Single-page or component UI."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Error boundary components, framework error routes (error.tsx), global handlers.", "method": "detector", "detector": "frontend", "pass_on_clean": true, "acceptance": "At least a root-level error boundary/error route exists.", "severity": "minor", "references": ["https://react.dev/reference/react/Component#catching-rendering-errors-with-an-error-boundary"], "limitations": "Presence is not quality.", "status": "implemented"},
-    {"id": "FE-A11Y-001", "title": "Images have text alternatives", "category": "accessibility", "description": "Informative images need alt text; decorative images need alt=\"\".", "applies": {"signals": ["frontend_web"], "when": "Browser UI exists."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "img elements without alt attributes.", "method": "detector", "detector": "frontend", "pass_on_clean": true, "acceptance": "Every img/Image element has an alt attribute.", "severity": "minor", "escalation": "Major when legal accessibility obligations apply (ask).", "references": ["https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html"], "limitations": "Cannot judge alt-text quality.", "status": "implemented"},
-    {"id": "FE-A11Y-002", "title": "Document language is declared", "category": "accessibility", "description": "<html lang> lets assistive technology pronounce content correctly.", "applies": {"signals": ["frontend_web"], "when": "The project owns the HTML document shell."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Root HTML template/layout.", "method": "detector", "detector": "frontend", "pass_on_clean": true, "acceptance": "The document shell sets a lang attribute.", "severity": "minor", "references": ["https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html"], "limitations": "Only static templates are inspected.", "status": "implemented"},
-    {"id": "FE-A11Y-003", "title": "Interactive elements are keyboard accessible", "category": "accessibility", "description": "Click handlers on div/span without role, tabIndex and key handlers exclude keyboard users.", "applies": {"signals": ["frontend_web"], "when": "Browser UI exists."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Non-semantic elements with click handlers.", "method": "detector+agent", "detector": "frontend", "acceptance": "Interactive controls are buttons/links or have role, tabIndex and keyboard handlers.", "severity": "minor", "references": ["https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html"], "limitations": "Heuristic.", "status": "implemented"},
-    {"id": "FE-A11Y-004", "title": "Automated accessibility scan passes on key pages", "category": "accessibility", "description": "axe/pa11y catch contrast, label, landmark and ARIA issues on rendered pages.", "applies": {"signals": ["frontend_web"], "when": "Browser UI exists."}, "requirement": "recommended", "evidence_category": "B", "evidence": "axe-core/pa11y/Lighthouse results for critical pages.", "method": "runtime", "acceptance": "No serious/critical violations on critical pages.", "severity": "minor", "references": ["https://www.w3.org/TR/WCAG22/", "https://github.com/dequelabs/axe-core"], "limitations": "Automated tools find a subset of WCAG issues; manual testing remains necessary.", "status": "designed"},
-    {"id": "FE-PERF-001", "title": "Bundle cost is controlled", "category": "performance", "description": "Heavy libraries imported wholesale and no route-level code splitting inflate load time.", "applies": {"signals": ["spa"], "when": "Client-side bundles are shipped."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Full-library imports of known heavy packages; lazy loading usage.", "method": "detector+agent", "detector": "frontend", "acceptance": "No wholesale imports of heavy libraries where modular imports exist; large routes are split.", "severity": "minor", "references": ["https://web.dev/articles/reduce-javascript-payloads-with-code-splitting"], "limitations": "Real bundle size needs a build (Part B).", "status": "implemented"},
-    {"id": "FE-PERF-002", "title": "Core Web Vitals measured for key pages", "category": "performance", "description": "LCP, INP and CLS determine perceived performance and affect search.", "applies": {"signals": ["frontend_web"], "when": "Public-facing web pages.", "na_policy": "confirm"}, "requirement": "recommended", "evidence_category": "B", "evidence": "Lighthouse lab results or field data (CrUX/RUM).", "method": "runtime", "acceptance": "Key pages meet 'good' thresholds or have tracked remediation.", "severity": "minor", "references": ["https://web.dev/articles/vitals"], "limitations": "Lab data is indicative only.", "status": "designed"},
-    {"id": "FE-FORM-001", "title": "Client validation is mirrored by server validation", "category": "security", "description": "Client validation is UX; the server must enforce the same rules.", "applies": {"signals": ["frontend_web", "http_server"], "when": "Forms submit to a backend in this repository."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Form schemas and the server-side validation for the same endpoints.", "method": "agent", "acceptance": "Server validates every field the client validates (shared schema is ideal).", "severity": "major", "references": ["https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html"], "limitations": "Backend may live elsewhere — record as uncertain.", "status": "agent-guided"},
-    {"id": "FS-CONTRACT-001", "title": "Frontend/backend contract is typed or schema-checked", "category": "maintainability", "description": "Shared types, OpenAPI/GraphQL codegen or tRPC prevent silent contract drift.", "applies": {"signals": ["frontend_web", "http_server"], "when": "Client and server live in this repository.", "na_policy": "confirm"}, "requirement": "recommended", "evidence_category": "A", "evidence": "Contract mechanism and its usage on both sides.", "method": "agent", "acceptance": "A shared/generated contract is used, or contract tests exist.", "severity": "minor", "references": ["https://swagger.io/specification/"], "limitations": "Judgement-based.", "status": "agent-guided"},
-    {"id": "FS-AUTH-001", "title": "Server-rendered code paths and server actions check auth", "category": "security", "description": "Server components, loaders and server actions are server endpoints and need their own authorization.", "applies": {"signals": ["frontend_web", "http_server"], "when": "Full-stack framework with server actions/loaders."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "'use server' functions, loaders, getServerSideProps and their auth checks.", "method": "detector+agent", "detector": "routes", "acceptance": "Every server action/loader that reads or mutates private data checks the session.", "severity": "blocker", "references": ["https://nextjs.org/docs/app/guides/authentication"], "limitations": "Middleware-only protection must be confirmed to cover the action's route.", "status": "implemented"},
-    {"id": "FS-COMPAT-001", "title": "Deployments tolerate client/server version skew", "category": "reliability", "description": "During rollout, old clients call new servers (and vice versa); mobile clients lag for weeks.", "applies": {"signals": ["frontend_web", "mobile"], "when": "Clients and servers deploy independently.", "na_policy": "confirm"}, "requirement": "recommended", "evidence_category": "A", "evidence": "Additive API changes, version headers, forced-update strategy.", "method": "agent", "acceptance": "Changes are additive or gated; a strategy exists for old clients.", "severity": "minor", "references": ["https://martinfowler.com/bliki/ParallelChange.html"], "limitations": "Judgement-based.", "status": "agent-guided"},
-    {"id": "FE-ROUTE-001", "title": "Client-side routes survive deep links and refresh", "category": "reliability", "description": "SPAs need a server/hosting fallback to index.html and must restore state from the URL; otherwise refresh and shared links return 404 or blank pages.", "applies": {"signals": ["spa"], "when": "Client-side routing is used."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Hosting rewrite/fallback config and route components reading state from URL params.", "method": "agent", "acceptance": "Every client route renders correctly on direct navigation and refresh (fallback configured; state derived from URL).", "severity": "minor", "references": ["https://vite.dev/guide/static-deploy"], "limitations": "Framework file-system routing with SSR usually handles this.", "status": "agent-guided"}
+    {
+      "id": "FE-XSS-001",
+      "title": "No unsanitized HTML injection",
+      "category": "security",
+      "description": "dangerouslySetInnerHTML, v-html, innerHTML and {@html} with untrusted content enable XSS.",
+      "applies": {
+        "signals": [
+          "frontend_web"
+        ],
+        "when": "Browser UI exists."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Raw-HTML sinks and the sanitization applied to their input.",
+      "method": "detector+agent",
+      "detector": "code_patterns",
+      "acceptance": "Raw-HTML sinks receive trusted constants or content sanitized with a maintained sanitizer (e.g. DOMPurify).",
+      "severity": "major",
+      "escalation": "Blocker when user-generated content reaches the sink.",
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html"
+      ],
+      "limitations": "Source of the HTML must be traced by the agent.",
+      "status": "implemented"
+    },
+    {
+      "id": "FE-SEC-001",
+      "title": "Auth tokens are not stored in web storage",
+      "category": "security",
+      "description": "localStorage/sessionStorage are readable by any script on the origin; prefer HttpOnly cookies or in-memory tokens.",
+      "applies": {
+        "signals": [
+          "frontend_web"
+        ],
+        "when": "Browser UI with authentication."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Web storage writes of token-like values.",
+      "method": "detector",
+      "detector": "code_patterns",
+      "pass_on_clean": true,
+      "acceptance": "No token/JWT/session values written to localStorage or sessionStorage.",
+      "severity": "major",
+      "escalation": "Minor if a strict CSP and short-lived tokens are in place (record as accepted trade-off).",
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#local-storage"
+      ],
+      "limitations": "Name-based detection.",
+      "status": "implemented"
+    },
+    {
+      "id": "FE-SEC-002",
+      "title": "Authorization is enforced server-side, not by hiding UI",
+      "category": "security",
+      "description": "Hidden buttons and client route guards are UX, not security.",
+      "applies": {
+        "signals": [
+          "frontend_web"
+        ],
+        "when": "UI exposes role-dependent features."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Client guards paired with server checks for the same operations.",
+      "method": "agent",
+      "acceptance": "Every client-gated action has a matching server-side check (see BE-AUTHZ-*).",
+      "severity": "blocker",
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html"
+      ],
+      "limitations": "Requires reading both client and server.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "FE-STATE-001",
+      "title": "Async UI handles loading, empty, error and success states",
+      "category": "reliability",
+      "description": "Missing error and empty states leave users stuck or misled.",
+      "applies": {
+        "signals": [
+          "spa"
+        ],
+        "when": "UI fetches data."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Data-fetching components and their state rendering.",
+      "method": "agent",
+      "acceptance": "Critical data views render all four states; mutations surface failures.",
+      "severity": "minor",
+      "references": [
+        "https://web.dev/articles/optimize-cls"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "FE-ERR-001",
+      "title": "Unexpected UI errors are contained and reported",
+      "category": "reliability",
+      "description": "Error boundaries/error pages prevent a white screen and report to error tracking.",
+      "applies": {
+        "signals": [
+          "spa"
+        ],
+        "when": "Single-page or component UI."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Error boundary components, framework error routes (error.tsx), global handlers.",
+      "method": "detector",
+      "detector": "frontend",
+      "pass_on_clean": true,
+      "acceptance": "At least a root-level error boundary/error route exists.",
+      "severity": "minor",
+      "references": [
+        "https://react.dev/reference/react/Component#catching-rendering-errors-with-an-error-boundary"
+      ],
+      "limitations": "Presence is not quality.",
+      "status": "implemented"
+    },
+    {
+      "id": "FE-A11Y-001",
+      "title": "Images have text alternatives",
+      "category": "accessibility",
+      "description": "Informative images need alt text; decorative images need alt=\"\".",
+      "applies": {
+        "signals": [
+          "frontend_web"
+        ],
+        "when": "Browser UI exists."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "img elements without alt attributes.",
+      "method": "detector",
+      "detector": "frontend",
+      "pass_on_clean": true,
+      "acceptance": "Every img/Image element has an alt attribute.",
+      "severity": "minor",
+      "escalation": "Major when legal accessibility obligations apply (ask).",
+      "references": [
+        "https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html"
+      ],
+      "limitations": "Cannot judge alt-text quality.",
+      "status": "implemented"
+    },
+    {
+      "id": "FE-A11Y-002",
+      "title": "Document language is declared",
+      "category": "accessibility",
+      "description": "<html lang> lets assistive technology pronounce content correctly.",
+      "applies": {
+        "signals": [
+          "frontend_web"
+        ],
+        "when": "The project owns the HTML document shell."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Root HTML template/layout.",
+      "method": "detector",
+      "detector": "frontend",
+      "pass_on_clean": true,
+      "acceptance": "The document shell sets a lang attribute.",
+      "severity": "minor",
+      "references": [
+        "https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html"
+      ],
+      "limitations": "Only static templates are inspected.",
+      "status": "implemented"
+    },
+    {
+      "id": "FE-A11Y-003",
+      "title": "Interactive elements are keyboard accessible",
+      "category": "accessibility",
+      "description": "Click handlers on div/span without role, tabIndex and key handlers exclude keyboard users.",
+      "applies": {
+        "signals": [
+          "frontend_web"
+        ],
+        "when": "Browser UI exists."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Non-semantic elements with click handlers.",
+      "method": "detector+agent",
+      "detector": "frontend",
+      "acceptance": "Interactive controls are buttons/links or have role, tabIndex and keyboard handlers.",
+      "severity": "minor",
+      "references": [
+        "https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html"
+      ],
+      "limitations": "Heuristic.",
+      "status": "implemented"
+    },
+    {
+      "id": "FE-A11Y-004",
+      "title": "Automated accessibility scan passes on key pages",
+      "category": "accessibility",
+      "description": "axe/pa11y catch contrast, label, landmark and ARIA issues on rendered pages.",
+      "applies": {
+        "signals": [
+          "frontend_web"
+        ],
+        "when": "Browser UI exists."
+      },
+      "requirement": "recommended",
+      "evidence_category": "B",
+      "evidence": "axe-core/pa11y/Lighthouse results for critical pages.",
+      "method": "runtime",
+      "acceptance": "No serious/critical violations on critical pages.",
+      "severity": "minor",
+      "references": [
+        "https://www.w3.org/TR/WCAG22/",
+        "https://github.com/dequelabs/axe-core"
+      ],
+      "limitations": "Automated tools find a subset of WCAG issues; manual testing remains necessary.",
+      "status": "designed"
+    },
+    {
+      "id": "FE-PERF-001",
+      "title": "Bundle cost is controlled",
+      "category": "performance",
+      "description": "Heavy libraries imported wholesale and no route-level code splitting inflate load time.",
+      "applies": {
+        "signals": [
+          "spa"
+        ],
+        "when": "Client-side bundles are shipped."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Full-library imports of known heavy packages; lazy loading usage.",
+      "method": "detector+agent",
+      "detector": "frontend",
+      "acceptance": "No wholesale imports of heavy libraries where modular imports exist; large routes are split.",
+      "severity": "minor",
+      "references": [
+        "https://web.dev/articles/reduce-javascript-payloads-with-code-splitting"
+      ],
+      "limitations": "Real bundle size needs a build (Part B).",
+      "status": "implemented"
+    },
+    {
+      "id": "FE-PERF-002",
+      "title": "Core Web Vitals measured for key pages",
+      "category": "performance",
+      "description": "LCP, INP and CLS determine perceived performance and affect search.",
+      "applies": {
+        "signals": [
+          "frontend_web"
+        ],
+        "when": "Public-facing web pages.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "B",
+      "evidence": "Lighthouse lab results or field data (CrUX/RUM).",
+      "method": "runtime",
+      "acceptance": "Key pages meet 'good' thresholds or have tracked remediation.",
+      "severity": "minor",
+      "references": [
+        "https://web.dev/articles/vitals"
+      ],
+      "limitations": "Lab data is indicative only.",
+      "status": "designed"
+    },
+    {
+      "id": "FE-FORM-001",
+      "title": "Client validation is mirrored by server validation",
+      "category": "security",
+      "description": "Client validation is UX; the server must enforce the same rules.",
+      "applies": {
+        "signals": [
+          "frontend_web",
+          "http_server"
+        ],
+        "when": "Forms submit to a backend in this repository."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Form schemas and the server-side validation for the same endpoints.",
+      "method": "agent",
+      "acceptance": "Server validates every field the client validates (shared schema is ideal).",
+      "severity": "major",
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html"
+      ],
+      "limitations": "Backend may live elsewhere \u2014 record as uncertain.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "FS-CONTRACT-001",
+      "title": "Frontend/backend contract is typed or schema-checked",
+      "category": "maintainability",
+      "description": "Shared types, OpenAPI/GraphQL codegen or tRPC prevent silent contract drift.",
+      "applies": {
+        "signals": [
+          "frontend_web",
+          "http_server"
+        ],
+        "when": "Client and server live in this repository.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Contract mechanism and its usage on both sides.",
+      "method": "agent",
+      "acceptance": "A shared/generated contract is used, or contract tests exist.",
+      "severity": "minor",
+      "references": [
+        "https://swagger.io/specification/"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "FS-AUTH-001",
+      "title": "Server-rendered code paths and server actions check auth",
+      "category": "security",
+      "description": "Server components, loaders and server actions are server endpoints and need their own authorization.",
+      "applies": {
+        "signals": [
+          "frontend_web",
+          "http_server"
+        ],
+        "when": "Full-stack framework with server actions/loaders."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "'use server' functions, loaders, getServerSideProps and their auth checks.",
+      "method": "detector+agent",
+      "detector": "routes",
+      "acceptance": "Every server action/loader that reads or mutates private data checks the session.",
+      "severity": "blocker",
+      "references": [
+        "https://nextjs.org/docs/app/guides/authentication"
+      ],
+      "limitations": "Middleware-only protection must be confirmed to cover the action's route.",
+      "status": "implemented"
+    },
+    {
+      "id": "FS-COMPAT-001",
+      "title": "Deployments tolerate client/server version skew",
+      "category": "reliability",
+      "description": "During rollout, old clients call new servers (and vice versa); mobile clients lag for weeks.",
+      "applies": {
+        "signals": [
+          "frontend_web",
+          "mobile"
+        ],
+        "when": "Clients and servers deploy independently.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Additive API changes, version headers, forced-update strategy.",
+      "method": "agent",
+      "acceptance": "Changes are additive or gated; a strategy exists for old clients.",
+      "severity": "minor",
+      "references": [
+        "https://martinfowler.com/bliki/ParallelChange.html"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "FE-ROUTE-001",
+      "title": "Client-side routes survive deep links and refresh",
+      "category": "reliability",
+      "description": "SPAs need a server/hosting fallback to index.html and must restore state from the URL; otherwise refresh and shared links return 404 or blank pages.",
+      "applies": {
+        "signals": [
+          "spa"
+        ],
+        "when": "Client-side routing is used."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Hosting rewrite/fallback config and route components reading state from URL params.",
+      "method": "agent",
+      "acceptance": "Every client route renders correctly on direct navigation and refresh (fallback configured; state derived from URL).",
+      "severity": "minor",
+      "references": [
+        "https://vite.dev/guide/static-deploy"
+      ],
+      "limitations": "Framework file-system routing with SSR usually handles this.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "FE-CACHE-001",
+      "title": "RSC and edge caching do not cache user-specific or authenticated data globally",
+      "domain": "frontend",
+      "category": "security",
+      "description": "Server-side page and component caching must not inadvertently store or serve authenticated user session data to other users.",
+      "applies": {
+        "signals": [
+          "frontend_web",
+          "auth"
+        ],
+        "when": "The application uses React Server Components, Next.js App Router, or edge full-page caching.",
+        "na_policy": "auto"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Cache-Control headers, fetch cache settings, dynamic rendering flags, and unauthenticated static generation configurations.",
+      "method": "agent",
+      "acceptance": "Dynamic server rendering or no-store / unstable_noStore is configured on routes rendering authenticated user data; response headers do not specify public caching for private responses.",
+      "severity": "blocker",
+      "references": [
+        "https://owasp.org/www-project-top-ten/2025/A01_Broken_Access_Control/"
+      ],
+      "limitations": "Framework caching defaults vary across major framework releases.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "FE-HYDR-001",
+      "title": "SSR hydration does not produce security-critical DOM mismatches",
+      "domain": "frontend",
+      "category": "maintainability",
+      "description": "DOM mismatches during hydration cause UI flickering, broken event handlers, or unintentional element exposure.",
+      "applies": {
+        "signals": [
+          "spa",
+          "frontend_web"
+        ],
+        "when": "The frontend uses server-side rendering with client-side hydration (React, Vue, Svelte).",
+        "na_policy": "auto"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Usage of window, localStorage, or client-only APIs in initial component render cycles before mount.",
+      "method": "agent",
+      "acceptance": "Client and server initial renders match; browser-only objects (window, localStorage) are referenced only inside useEffect / onMounted or guarded by client-only boundaries.",
+      "severity": "minor",
+      "references": [
+        "https://react.dev/reference/react-dom/client/hydrateRoot"
+      ],
+      "limitations": "Hydration errors are primarily detectable at client runtime.",
+      "status": "agent-guided"
+    }
   ]
 }

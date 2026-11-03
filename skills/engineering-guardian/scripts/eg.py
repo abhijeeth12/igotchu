@@ -28,15 +28,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from eg import audit as audit_mod  # noqa: E402
 from eg import catalog as catalog_mod  # noqa: E402
+from eg import coverage as coverage_mod  # noqa: E402
 from eg import discover as discover_mod  # noqa: E402
+from eg import export as export_mod  # noqa: E402
 from eg import ledger as ledger_mod  # noqa: E402
 from eg import probe as probe_mod  # noqa: E402
 from eg import profile as profile_mod  # noqa: E402
 from eg import report as report_mod  # noqa: E402
+from eg import research as research_mod  # noqa: E402
 from eg import schema as schema_mod  # noqa: E402
 from eg import triage as triage_mod  # noqa: E402
 from eg import verify as verify_mod  # noqa: E402
-from eg.util import read_json, skill_dir  # noqa: E402
+from eg.util import now_iso, read_json, skill_dir  # noqa: E402
 
 
 def _out(data, as_json: bool, text: str = "") -> None:
@@ -151,7 +154,10 @@ def cmd_record(a):
     try:
         c = ledger_mod.record(a.ledger, a.check, state=a.state, reasoning=a.reasoning or "", evidence_specs=a.evidence,
                               evidence_kind=a.evidence_kind, severity=a.severity, confidence=a.confidence, by=a.by, verify=a.verify,
-                              dismiss=a.dismiss, severity_rationale=a.severity_rationale or "")
+                              dismiss=a.dismiss, severity_rationale=a.severity_rationale or "",
+                              counterevidence=getattr(a, "counterevidence", "") or "",
+                              scope_searched=getattr(a, "scope_searched", None),
+                              limitations=getattr(a, "limitations", "") or "")
     except ledger_mod.RecordError as e:
         print(f"REJECTED: {e}", file=sys.stderr)
         sys.exit(2)
@@ -173,7 +179,7 @@ def cmd_report(a):
     ledger = read_json(a.ledger)
     md = report_mod.render(ledger)
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.ledger)), "report.md")
-    with open(out, "w") as fh:
+    with open(out, "w", encoding="utf-8") as fh:
         fh.write(md)
     print(f"Report: {out}")
     if a.print:
@@ -218,6 +224,68 @@ def cmd_validate(a):
         errors += schema_mod.validate(read_json(a.ledger), schema_mod.load_schema("ledger.schema.json"))
     print("\n".join(errors) if errors else "valid")
     sys.exit(1 if errors else 0)
+
+
+def cmd_research(a):
+    repo = a.repo or "."
+    if a.freshness:
+        results = research_mod.evaluate_freshness(repo)
+        if a.json:
+            print(json.dumps(results, indent=2))
+        else:
+            stale = [r for r in results if r["stale"]]
+            print(f"Research Freshness Audit: {len(results)} entries, {len(stale)} stale.")
+            for r in results:
+                st = "STALE" if r["stale"] else "FRESH"
+                print(f"  [{st}] {r['entry_id']} ({r['component']}: {r['topic']}) - {r['age_days']} days old (max {r['max_days']})")
+    elif a.component and a.topic and a.findings:
+        sources = []
+        if a.source_url:
+            sources.append({"url": a.source_url, "title": a.source_title or a.topic, "authority": a.source_authority or "general", "date": now_iso()[:10]})
+        entry = research_mod.record_research(
+            repo,
+            component=a.component,
+            topic=a.topic,
+            questions=[a.question] if a.question else [],
+            sources=sources,
+            findings=a.findings,
+            applicability=a.applicability or "Applies to project stack",
+            candidate_checks=a.checks.split(",") if a.checks else [],
+            unresolved_questions=a.unresolved.split(",") if a.unresolved else [],
+            research_type=a.type or "framework-docs",
+            author=a.author or "agent"
+        )
+        print(f"Recorded research entry {entry['id']} in {repo}/.engineering-guardian/research.json")
+    else:
+        summary = research_mod.summarize_research(repo)
+        print(summary)
+
+
+def cmd_coverage(a):
+    repo = a.repo or "."
+    ledger_data = read_json(a.ledger) if a.ledger else None
+    cov = coverage_mod.analyze_coverage(repo, ledger_data)
+    if a.json:
+        print(json.dumps(cov, indent=2))
+    else:
+        print(coverage_mod.render_coverage_summary(cov))
+
+
+def cmd_export(a):
+    ledger = read_json(a.ledger)
+    fmt = (a.format or "sarif").lower()
+    if fmt == "sarif":
+        sarif_doc = export_mod.to_sarif(ledger, tool_version="0.2.0")
+        out_content = json.dumps(sarif_doc, indent=2)
+        if a.out:
+            with open(a.out, "w", encoding="utf-8") as fh:
+                fh.write(out_content)
+            print(f"Exported SARIF 2.1.0 to {a.out}")
+        else:
+            print(out_content)
+    else:
+        print(f"Unsupported format: {fmt}. Supported formats: sarif", file=sys.stderr)
+        sys.exit(2)
 
 
 def main(argv=None):
@@ -267,6 +335,9 @@ def main(argv=None):
     s.add_argument("--severity", choices=["blocker", "major", "minor", "info"])
     s.add_argument("--severity-rationale")
     s.add_argument("--confidence", choices=["high", "medium", "low"])
+    s.add_argument("--counterevidence", help="counterevidence and alternative explanations considered")
+    s.add_argument("--scope-searched", action="append", help="file paths searched during investigation (repeatable)")
+    s.add_argument("--limitations", help="investigation limitations and remaining uncertainties")
     s.add_argument("--dismiss", action="append", help="'<finding id>::<reason>' (repeatable)")
     s.add_argument("--verify", action="store_true", help="record as independent verification")
     s.add_argument("--by", default="agent")
@@ -292,6 +363,52 @@ def main(argv=None):
     s.add_argument("--catalog", action="store_true")
     s.add_argument("--ledger")
     s.set_defaults(fn=cmd_validate)
+
+    # New subcommands
+    s = sub.add_parser("research", help="project research ledger recording and freshness check")
+    s.add_argument("repo", nargs="?", default=".")
+    s.add_argument("--component", help="component name (e.g. auth, payments, database)")
+    s.add_argument("--topic", help="research topic (e.g. CSRF in Server Actions)")
+    s.add_argument("--findings", help="research conclusions and findings")
+    s.add_argument("--applicability", help="how this applies to the codebase")
+    s.add_argument("--question", help="specific research question investigated")
+    s.add_argument("--source-url", help="authoritative URL consulted")
+    s.add_argument("--source-title", help="title of authoritative source")
+    s.add_argument("--source-authority", help="authority level (official-docs, cve, owasp)")
+    s.add_argument("--type", choices=["framework-docs", "security-advisory", "dependency-version", "standard", "industry-domain", "failure-mode"])
+    s.add_argument("--checks", help="comma-separated candidate check IDs")
+    s.add_argument("--unresolved", help="comma-separated open questions")
+    s.add_argument("--author", default="agent")
+    s.add_argument("--freshness", action="store_true", help="audit research freshness")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_research)
+
+    s = sub.add_parser("coverage", help="bidirectional completeness and coverage analysis")
+    s.add_argument("repo", nargs="?", default=".")
+    s.add_argument("ledger", nargs="?", help="optional ledger.json to assess audit coverage against")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_coverage)
+
+    s = sub.add_parser("export", help="export audit findings to external formats (SARIF 2.1.0)")
+    s.add_argument("ledger")
+    s.add_argument("--format", default="sarif", choices=["sarif"])
+    s.add_argument("--out", help="output file path")
+    s.set_defaults(fn=cmd_export)
+
+    # Convenience scan aliases
+    s = repo_cmd("full-scan", cmd_audit, "alias to full standard audit")
+    s.add_argument("--focus", default="all")
+    s.add_argument("--depth", default="standard")
+    s.add_argument("--out")
+    s.add_argument("--online", action="store_true")
+    s.add_argument("--run-tests", nargs="?", const="auto")
+
+    s = repo_cmd("full-hard-scan", cmd_audit, "alias to deep hard audit with exhaustive verification")
+    s.add_argument("--focus", default="all")
+    s.add_argument("--depth", default="hard")
+    s.add_argument("--out")
+    s.add_argument("--online", action="store_true")
+    s.add_argument("--run-tests", nargs="?", const="auto")
 
     a = p.parse_args(argv)
     a.fn(a)

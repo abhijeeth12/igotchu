@@ -2,16 +2,339 @@
   "domain": "supply-chain",
   "description": "Dependencies, CI/CD pipeline integrity and build provenance.",
   "checks": [
-    {"id": "SC-DEP-001", "title": "Lockfiles are committed for every package manager", "category": "supply-chain", "description": "Lockfiles make builds reproducible and pin transitive dependencies.", "applies": {"signals": ["code"], "when": "The project declares dependencies."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Manifests and matching lockfiles per unit.", "method": "detector", "detector": "deps_lockfile", "pass_on_clean": true, "acceptance": "Every unit with an application dependency manifest has a lockfile (libraries may intentionally omit one; record that).", "severity": "major", "references": ["https://docs.npmjs.com/cli/configuring-npm/package-lock-json", "https://slsa.dev/"], "limitations": "requirements.txt with fully pinned versions is accepted as a lock.", "status": "implemented"},
-    {"id": "SC-DEP-002", "title": "No dependencies with known vulnerabilities in affected, used ranges", "category": "supply-chain", "description": "Known-vulnerable versions must be upgraded or the vulnerable feature shown unused.", "applies": {"signals": ["code"], "when": "The project declares dependencies."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "osv-scanner/npm audit/pip-audit output, validated against installed version, affected range and usage.", "method": "detector+agent", "detector": "deps_vulns", "acceptance": "No unresolved advisory whose affected range includes the locked version and whose vulnerable feature is reachable.", "severity": "major", "escalation": "Blocker for exploitable critical advisories in reachable code.", "references": ["https://google.github.io/osv-scanner/", "https://osv.dev/"], "limitations": "Requires network access and is opt-in (--online) because it sends dependency lists to an advisory service.", "status": "implemented"},
-    {"id": "SC-DEP-003", "title": "Dependency versions are not floating or unpinned", "category": "supply-chain", "description": "'*', 'latest', unpinned git URLs and bare names in requirements make builds non-reproducible.", "applies": {"signals": ["code"], "when": "The project declares dependencies."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Manifest entries with floating specifiers.", "method": "detector", "detector": "deps_unpinned", "pass_on_clean": true, "acceptance": "No '*'/'latest'/unpinned VCS specifiers; Python apps without a lockfile pin exact versions.", "severity": "minor", "references": ["https://slsa.dev/"], "limitations": "Ranges with a lockfile are acceptable.", "status": "implemented"},
-    {"id": "SC-DEP-004", "title": "Automated dependency update monitoring is configured", "category": "supply-chain", "description": "Dependabot/Renovate keeps security patches flowing.", "applies": {"signals": ["code"], "when": "The project declares dependencies and is maintained."}, "requirement": "recommended", "evidence_category": "A", "evidence": ".github/dependabot.yml, renovate.json or equivalent.", "method": "detector", "detector": "repo_hygiene", "pass_on_clean": true, "acceptance": "An update-automation config exists.", "severity": "minor", "references": ["https://docs.github.com/en/code-security/dependabot"], "limitations": "Org-level configuration may exist outside the repository.", "status": "implemented"},
-    {"id": "SC-CI-001", "title": "Third-party CI actions are pinned to a commit SHA", "category": "supply-chain", "description": "Tags are mutable; a compromised action tag runs with your secrets.", "applies": {"signals": ["github_actions"], "when": "GitHub Actions workflows exist."}, "requirement": "recommended", "evidence_category": "A", "evidence": "uses: lines in workflows.", "method": "detector", "detector": "ci_actions", "pass_on_clean": true, "acceptance": "Third-party actions reference a full 40-character SHA (first-party actions/* and github/* may use tags by policy).", "severity": "minor", "escalation": "Major when the workflow has access to deployment or publishing secrets.", "references": ["https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions"], "limitations": "Reusable workflows and composite actions in other repos are not followed.", "status": "implemented"},
-    {"id": "SC-CI-002", "title": "No pull_request_target workflow checks out untrusted code", "category": "supply-chain", "description": "pull_request_target runs with secrets; checking out the PR head executes attacker code with them.", "applies": {"signals": ["github_actions"], "when": "GitHub Actions workflows exist."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Workflows triggered by pull_request_target and their checkout refs.", "method": "detector", "detector": "ci_actions", "pass_on_clean": true, "acceptance": "No pull_request_target workflow checks out github.event.pull_request.head.* or runs PR code.", "severity": "blocker", "references": ["https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/"], "limitations": "Detection is textual.", "status": "implemented"},
-    {"id": "SC-CI-003", "title": "Workflow token permissions are least-privilege", "category": "supply-chain", "description": "Without an explicit permissions block, GITHUB_TOKEN may have write access to the repository.", "applies": {"signals": ["github_actions"], "when": "GitHub Actions workflows exist."}, "requirement": "recommended", "evidence_category": "A", "evidence": "Top-level or job-level permissions blocks.", "method": "detector", "detector": "ci_actions", "pass_on_clean": true, "acceptance": "Every workflow declares permissions (top-level or every job).", "severity": "minor", "references": ["https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication"], "limitations": "Repository/org default token permissions are not visible (Part C).", "status": "implemented"},
-    {"id": "SC-CI-004", "title": "No script injection from untrusted event fields", "category": "supply-chain", "description": "Interpolating issue titles, PR bodies or branch names into run: steps allows command injection.", "applies": {"signals": ["github_actions"], "when": "GitHub Actions workflows exist."}, "requirement": "mandatory", "evidence_category": "A", "evidence": "${{ github.event.* }} expressions inside run: blocks.", "method": "detector", "detector": "ci_actions", "pass_on_clean": true, "acceptance": "Untrusted event fields are passed via env: and quoted, never interpolated into scripts.", "severity": "major", "references": ["https://securitylab.github.com/resources/github-actions-untrusted-input/"], "limitations": "Textual detection of known untrusted contexts.", "status": "implemented"},
-    {"id": "SC-BUILD-001", "title": "Release artifacts have provenance", "category": "supply-chain", "description": "Signed provenance (SLSA) lets consumers verify how an artifact was built.", "applies": {"signals": ["library", "deploy_config"], "when": "Artifacts are published or deployed from CI.", "na_policy": "confirm"}, "requirement": "optional", "evidence_category": "C", "evidence": "Provenance attestations or signing configuration.", "method": "external", "acceptance": "Build provenance is generated and verifiable for released artifacts.", "severity": "info", "references": ["https://slsa.dev/spec/v1.1/"], "limitations": "Future consideration for most early-stage projects.", "status": "designed"},
-    {"id": "LIB-API-001", "title": "Published API changes follow semantic versioning", "category": "maintainability", "description": "Consumers of a library/SDK/CLI depend on its exported API, flags, exit codes and output formats; breaking them without a major version breaks downstream builds.", "applies": {"signals": ["library"], "when": "The package is published for reuse (library, SDK, CLI).", "na_policy": "confirm"}, "requirement": "mandatory", "evidence_category": "A", "evidence": "Exported API surface and its changes, version history/changelog, deprecation notices.", "method": "agent", "acceptance": "Breaking changes (removed/renamed exports, changed signatures, flags, exit codes, output formats) only ship in a major version with a changelog entry and migration note.", "severity": "major", "references": ["https://semver.org/"], "limitations": "Requires comparing against the last release; API-diff tools help (e.g. api-extractor, griffe).", "status": "agent-guided"},
-    {"id": "LIB-PKG-001", "title": "Published artifacts contain only intended files", "category": "supply-chain", "description": "Packages often ship tests, fixtures, source maps or .env files by accident; an allow-list keeps artifacts small and secret-free.", "applies": {"signals": ["library"], "when": "The package is published to a registry.", "na_policy": "confirm"}, "requirement": "recommended", "evidence_category": "A", "evidence": "package.json `files`/.npmignore, pyproject include/exclude, MANIFEST.in; output of `npm pack --dry-run` or a wheel listing.", "method": "agent", "acceptance": "An allow-list (or equivalent) defines artifact contents and a dry-run listing shows no secrets, tests or fixtures.", "severity": "minor", "escalation": "Blocker if the artifact contains credentials.", "references": ["https://docs.npmjs.com/cli/configuring-npm/package-json#files"], "limitations": "Dry-run listing is a command the agent must run.", "status": "agent-guided"}
+    {
+      "id": "SC-DEP-001",
+      "title": "Lockfiles are committed for every package manager",
+      "category": "supply-chain",
+      "description": "Lockfiles make builds reproducible and pin transitive dependencies.",
+      "applies": {
+        "signals": [
+          "code"
+        ],
+        "when": "The project declares dependencies."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Manifests and matching lockfiles per unit.",
+      "method": "detector",
+      "detector": "deps_lockfile",
+      "pass_on_clean": true,
+      "acceptance": "Every unit with an application dependency manifest has a lockfile (libraries may intentionally omit one; record that).",
+      "severity": "major",
+      "references": [
+        "https://docs.npmjs.com/cli/configuring-npm/package-lock-json",
+        "https://slsa.dev/"
+      ],
+      "limitations": "requirements.txt with fully pinned versions is accepted as a lock.",
+      "status": "implemented"
+    },
+    {
+      "id": "SC-DEP-002",
+      "title": "No dependencies with known vulnerabilities in affected, used ranges",
+      "category": "supply-chain",
+      "description": "Known-vulnerable versions must be upgraded or the vulnerable feature shown unused.",
+      "applies": {
+        "signals": [
+          "code"
+        ],
+        "when": "The project declares dependencies."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "osv-scanner/npm audit/pip-audit output, validated against installed version, affected range and usage.",
+      "method": "detector+agent",
+      "detector": "deps_vulns",
+      "acceptance": "No unresolved advisory whose affected range includes the locked version and whose vulnerable feature is reachable.",
+      "severity": "major",
+      "escalation": "Blocker for exploitable critical advisories in reachable code.",
+      "references": [
+        "https://google.github.io/osv-scanner/",
+        "https://osv.dev/"
+      ],
+      "limitations": "Requires network access and is opt-in (--online) because it sends dependency lists to an advisory service.",
+      "status": "implemented"
+    },
+    {
+      "id": "SC-DEP-003",
+      "title": "Dependency versions are not floating or unpinned",
+      "category": "supply-chain",
+      "description": "'*', 'latest', unpinned git URLs and bare names in requirements make builds non-reproducible.",
+      "applies": {
+        "signals": [
+          "code"
+        ],
+        "when": "The project declares dependencies."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Manifest entries with floating specifiers.",
+      "method": "detector",
+      "detector": "deps_unpinned",
+      "pass_on_clean": true,
+      "acceptance": "No '*'/'latest'/unpinned VCS specifiers; Python apps without a lockfile pin exact versions.",
+      "severity": "minor",
+      "references": [
+        "https://slsa.dev/"
+      ],
+      "limitations": "Ranges with a lockfile are acceptable.",
+      "status": "implemented"
+    },
+    {
+      "id": "SC-DEP-004",
+      "title": "Automated dependency update monitoring is configured",
+      "category": "supply-chain",
+      "description": "Dependabot/Renovate keeps security patches flowing.",
+      "applies": {
+        "signals": [
+          "code"
+        ],
+        "when": "The project declares dependencies and is maintained."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": ".github/dependabot.yml, renovate.json or equivalent.",
+      "method": "detector",
+      "detector": "repo_hygiene",
+      "pass_on_clean": true,
+      "acceptance": "An update-automation config exists.",
+      "severity": "minor",
+      "references": [
+        "https://docs.github.com/en/code-security/dependabot"
+      ],
+      "limitations": "Org-level configuration may exist outside the repository.",
+      "status": "implemented"
+    },
+    {
+      "id": "SC-CI-001",
+      "title": "Third-party CI actions are pinned to a commit SHA",
+      "category": "supply-chain",
+      "description": "Tags are mutable; a compromised action tag runs with your secrets.",
+      "applies": {
+        "signals": [
+          "github_actions"
+        ],
+        "when": "GitHub Actions workflows exist."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "uses: lines in workflows.",
+      "method": "detector",
+      "detector": "ci_actions",
+      "pass_on_clean": true,
+      "acceptance": "Third-party actions reference a full 40-character SHA (first-party actions/* and github/* may use tags by policy).",
+      "severity": "minor",
+      "escalation": "Major when the workflow has access to deployment or publishing secrets.",
+      "references": [
+        "https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions"
+      ],
+      "limitations": "Reusable workflows and composite actions in other repos are not followed.",
+      "status": "implemented"
+    },
+    {
+      "id": "SC-CI-002",
+      "title": "No pull_request_target workflow checks out untrusted code",
+      "category": "supply-chain",
+      "description": "pull_request_target runs with secrets; checking out the PR head executes attacker code with them.",
+      "applies": {
+        "signals": [
+          "github_actions"
+        ],
+        "when": "GitHub Actions workflows exist."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Workflows triggered by pull_request_target and their checkout refs.",
+      "method": "detector",
+      "detector": "ci_actions",
+      "pass_on_clean": true,
+      "acceptance": "No pull_request_target workflow checks out github.event.pull_request.head.* or runs PR code.",
+      "severity": "blocker",
+      "references": [
+        "https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/"
+      ],
+      "limitations": "Detection is textual.",
+      "status": "implemented"
+    },
+    {
+      "id": "SC-CI-003",
+      "title": "Workflow token permissions are least-privilege",
+      "category": "supply-chain",
+      "description": "Without an explicit permissions block, GITHUB_TOKEN may have write access to the repository.",
+      "applies": {
+        "signals": [
+          "github_actions"
+        ],
+        "when": "GitHub Actions workflows exist."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Top-level or job-level permissions blocks.",
+      "method": "detector",
+      "detector": "ci_actions",
+      "pass_on_clean": true,
+      "acceptance": "Every workflow declares permissions (top-level or every job).",
+      "severity": "minor",
+      "references": [
+        "https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication"
+      ],
+      "limitations": "Repository/org default token permissions are not visible (Part C).",
+      "status": "implemented"
+    },
+    {
+      "id": "SC-CI-004",
+      "title": "No script injection from untrusted event fields",
+      "category": "supply-chain",
+      "description": "Interpolating issue titles, PR bodies or branch names into run: steps allows command injection.",
+      "applies": {
+        "signals": [
+          "github_actions"
+        ],
+        "when": "GitHub Actions workflows exist."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "${{ github.event.* }} expressions inside run: blocks.",
+      "method": "detector",
+      "detector": "ci_actions",
+      "pass_on_clean": true,
+      "acceptance": "Untrusted event fields are passed via env: and quoted, never interpolated into scripts.",
+      "severity": "major",
+      "references": [
+        "https://securitylab.github.com/resources/github-actions-untrusted-input/"
+      ],
+      "limitations": "Textual detection of known untrusted contexts.",
+      "status": "implemented"
+    },
+    {
+      "id": "SC-BUILD-001",
+      "title": "Release artifacts have provenance",
+      "category": "supply-chain",
+      "description": "Signed provenance (SLSA) lets consumers verify how an artifact was built.",
+      "applies": {
+        "signals": [
+          "library",
+          "deploy_config"
+        ],
+        "when": "Artifacts are published or deployed from CI.",
+        "na_policy": "confirm"
+      },
+      "requirement": "optional",
+      "evidence_category": "C",
+      "evidence": "Provenance attestations or signing configuration.",
+      "method": "external",
+      "acceptance": "Build provenance is generated and verifiable for released artifacts.",
+      "severity": "info",
+      "references": [
+        "https://slsa.dev/spec/v1.1/"
+      ],
+      "limitations": "Future consideration for most early-stage projects.",
+      "status": "designed"
+    },
+    {
+      "id": "LIB-API-001",
+      "title": "Published API changes follow semantic versioning",
+      "category": "maintainability",
+      "description": "Consumers of a library/SDK/CLI depend on its exported API, flags, exit codes and output formats; breaking them without a major version breaks downstream builds.",
+      "applies": {
+        "signals": [
+          "library"
+        ],
+        "when": "The package is published for reuse (library, SDK, CLI).",
+        "na_policy": "confirm"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Exported API surface and its changes, version history/changelog, deprecation notices.",
+      "method": "agent",
+      "acceptance": "Breaking changes (removed/renamed exports, changed signatures, flags, exit codes, output formats) only ship in a major version with a changelog entry and migration note.",
+      "severity": "major",
+      "references": [
+        "https://semver.org/"
+      ],
+      "limitations": "Requires comparing against the last release; API-diff tools help (e.g. api-extractor, griffe).",
+      "status": "agent-guided"
+    },
+    {
+      "id": "LIB-PKG-001",
+      "title": "Published artifacts contain only intended files",
+      "category": "supply-chain",
+      "description": "Packages often ship tests, fixtures, source maps or .env files by accident; an allow-list keeps artifacts small and secret-free.",
+      "applies": {
+        "signals": [
+          "library"
+        ],
+        "when": "The package is published to a registry.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "package.json `files`/.npmignore, pyproject include/exclude, MANIFEST.in; output of `npm pack --dry-run` or a wheel listing.",
+      "method": "agent",
+      "acceptance": "An allow-list (or equivalent) defines artifact contents and a dry-run listing shows no secrets, tests or fixtures.",
+      "severity": "minor",
+      "escalation": "Blocker if the artifact contains credentials.",
+      "references": [
+        "https://docs.npmjs.com/cli/configuring-npm/package-json#files"
+      ],
+      "limitations": "Dry-run listing is a command the agent must run.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "SC-DEP-005",
+      "title": "Private and internal dependencies prevent dependency confusion and typosquatting",
+      "domain": "supply-chain",
+      "category": "supply-chain",
+      "description": "Internal and proprietary packages must be scoped and registry-locked to prevent attackers from registering identical names on public repositories (dependency confusion).",
+      "applies": {
+        "signals": [
+          "library",
+          "http_server",
+          "deploy_config"
+        ],
+        "when": "The repository consumes internal, company-private, or organization packages.",
+        "na_policy": "auto"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Package manifests, registry scopes in .npmrc, pip.conf, or pyproject.toml index configurations.",
+      "method": "agent",
+      "acceptance": "Internal or company-private package dependencies are scoped (e.g. @org/package) and configured to fetch strictly from authorized private registries (.npmrc, pip.conf) without falling back to public registry indices.",
+      "severity": "blocker",
+      "references": [
+        "https://owasp.org/www-project-top-ten/2025/A06_Vulnerable_and_Outdated_Components/",
+        "https://slsa.dev/spec/v1.0/"
+      ],
+      "limitations": "Verifying private registry reachability requires registry credentials.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "SC-PROV-002",
+      "title": "Automated release workflows generate cryptographically signed build provenance attestations",
+      "domain": "supply-chain",
+      "category": "supply-chain",
+      "description": "Published build artifacts, containers, or library releases must generate signed provenance linking the binary artifact to source code commits (SLSA Build Level 2+).",
+      "applies": {
+        "signals": [
+          "github_actions",
+          "library",
+          "docker"
+        ],
+        "when": "The repository builds, publishes, or releases deployable artifacts or library packages.",
+        "na_policy": "auto"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "CI workflow steps generating attestation (e.g. actions/attest-build-provenance) or Cosign keyless signatures.",
+      "method": "detector+agent",
+      "detector": "ci_actions",
+      "acceptance": "Build pipelines for published binaries, containers, or library packages generate tamper-evident provenance attestations linking build artifacts to the source repository commit.",
+      "severity": "major",
+      "references": [
+        "https://slsa.dev/spec/v1.0/levels",
+        "https://docs.github.com/en/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds"
+      ],
+      "limitations": "Artifact attestations are currently natively supported in GitHub Actions and dedicated signing pipelines.",
+      "status": "implemented"
+    }
   ]
 }

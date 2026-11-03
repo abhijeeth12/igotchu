@@ -34,6 +34,6 @@ def render() -> str:
 
 if __name__ == "__main__":
     path = os.path.join(ROOT, "docs", "checklist.md")
-    with open(path, "w") as fh:
+    with open(path, "w", encoding="utf-8") as fh:
         fh.write(render())
     print(f"wrote {path}")
