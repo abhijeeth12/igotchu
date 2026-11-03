@@ -15,7 +15,8 @@ param(
 
     [switch]$Link,
     [switch]$Force,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$CoreOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -84,6 +85,25 @@ if ($Link) {
     Get-ChildItem -Path $Dest -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
 }
 
+$Commands = @("architecture", "audit", "context", "explain", "hard-audit", "init", "plan", "production-check", "review", "security", "security-audit", "tests")
+
+if (-not $CoreOnly) {
+    Write-Host "Installing command skill wrappers ($($Commands -join ', '))..."
+    foreach ($Cmd in $Commands) {
+        $CmdSrc = Join-Path $ScriptDir "skills\$Cmd"
+        $CmdDest = Join-Path $Base $Cmd
+        if (Test-Path (Join-Path $CmdSrc "SKILL.md")) {
+            if ($Link) {
+                if (-not (Test-Path $CmdDest)) {
+                    New-Item -ItemType SymbolicLink -Path $CmdDest -Target $CmdSrc | Out-Null
+                }
+            } else {
+                Copy-Item -Path $CmdSrc -Destination $CmdDest -Recurse -Force
+            }
+        }
+    }
+}
+
 $ValidateScript = Join-Path $Dest "scripts\eg.py"
 & python $ValidateScript validate --catalog | Out-Null
 if ($LASTEXITCODE -eq 0) {
@@ -95,9 +115,17 @@ if ($LASTEXITCODE -eq 0) {
 Write-Host @"
 
 Engineering Guardian installed successfully!
-Next steps:
-- Ask your AI assistant: "use engineering-guardian to init this repo"
-- For full-stack security review: "run engineering-guardian hard-audit"
-- For research tracking: "run engineering-guardian research"
+Available slash commands in Antigravity / Agent environments:
+- /engineering-guardian : Main engineering assurance skill
+- /hard-audit           : Stricter audit (depth=hard)
+- /audit                : Production-readiness audit (standard)
+- /security-audit       : Security and supply-chain audit
+- /production-check     : Release-readiness checks
+- /architecture         : Architecture review & ADR drafting
+- /review               : Diff and PR review
+- /plan                 : Implementation & risk planning
+- /tests                : Verification & test plan review
+- /security             : Security checklist review
+- /init                 : Establish project engineering baseline
+- /explain              : Architecture & decisions explanation
 "@
-
