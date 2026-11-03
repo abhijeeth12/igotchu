@@ -9,15 +9,123 @@
 [![SARIF: 2.1.0](https://img.shields.io/badge/SARIF-2.1.0_Export-orange.svg)](docs/audit-methodology.md)
 [![Dependencies: Zero](https://img.shields.io/badge/Dependencies-Zero_(Stdlib)-blueviolet.svg)](docs/architecture.md)
 
-*New here? Start with [Quick Setup](#quick-setup) and [Available Slash Commands](#available-slash-commands). Want to understand why its reports are trustworthy? Read [Why Should Developers Trust Its Reports?](#why-should-developers-trust-its-reports) and explore [Why Engineering Guardian is Different](#why-engineering-guardian-is-different).*
+*AI coding agents let you ship applications in minutes—but fast code is rarely production-ready. Engineering Guardian audits what AI builds.*
 
 ---
 
 ## What is Engineering Guardian?
 
-AI coding agents allow developers to build websites, APIs, background services, and entire SaaS applications in minutes. However, building quickly does not make software production-ready—critical hazards involving authentication boundaries, database concurrency, unhandled failure paths, external API resilience, and deployment configurations frequently go unnoticed.
+AI coding agents make it effortless to build web applications, APIs, and background services in minutes. But speed often hides critical production hazards: missing authentication checks, subtle database race conditions, unhandled failure paths, and fragile deployment configurations.
 
-Engineering Guardian was created primarily to solve this challenge. Rather than forcing developers to search for separate linters, scanners, and generic checklists, it provides a unified, research-driven engineering assurance system that first reconstructs the application's actual architecture, independently discovers the requirements that matter to that specific stack, and gates release readiness behind deterministic physical evidence and blind adversarial verification.
+**Engineering Guardian** solves this problem. It is a unified, research-driven engineering assurance system for AI coding agents. Instead of relying on rigid linting checklists or ungrounded LLM code reviews, Engineering Guardian reconstructs your repository's actual architecture, independently discovers the requirements specific to your stack, and gates release readiness behind **verifiable physical evidence** and **blind adversarial verification**.
+
+---
+
+## Quick Setup
+
+Engineering Guardian runs anywhere with **zero external dependencies** (Python 3.9+ standard library only).
+
+Choose your AI coding environment:
+
+```bash
+# -----------------------------------------------------------------------------
+# 1. Claude Code
+# -----------------------------------------------------------------------------
+/plugin marketplace add ./path/to/engineering-guardian
+/plugin install engineering-guardian@engineering-guardian-marketplace
+
+# -----------------------------------------------------------------------------
+# 2. Antigravity (Google AGY / Gemini CLI)
+# -----------------------------------------------------------------------------
+# Windows (PowerShell):
+.\install.ps1 -Agent antigravity -Scope user
+# Linux / macOS:
+./install.sh --agent antigravity --scope user
+
+# -----------------------------------------------------------------------------
+# 3. Cursor IDE
+# -----------------------------------------------------------------------------
+# Windows (PowerShell):
+.\install.ps1 -Agent cursor -Scope user
+# Linux / macOS:
+./install.sh --agent cursor --scope user
+
+# -----------------------------------------------------------------------------
+# 4. OpenAI Codex & Agent Skills Hosts
+# -----------------------------------------------------------------------------
+# Windows (PowerShell):
+.\install.ps1 -Agent codex -Scope user
+# Linux / macOS:
+./install.sh --agent codex --scope user
+
+# -----------------------------------------------------------------------------
+# 5. OpenCode & GitHub Copilot
+# -----------------------------------------------------------------------------
+# Windows (PowerShell):
+.\install.ps1 -Agent opencode -Scope user
+# Linux / macOS:
+./install.sh --agent opencode --scope user
+
+# -----------------------------------------------------------------------------
+# 6. Standalone Python CLI (CI / Automated Pipelines)
+# -----------------------------------------------------------------------------
+git clone https://github.com/abhijeeth12/engineering-guardian.git
+cd engineering-guardian
+python3 skills/engineering-guardian/scripts/eg.py validate --catalog
+```
+
+---
+
+## Usage
+
+Run these commands directly in your AI chat inside the repository you want to inspect.
+
+### Step 1: Initialize Your Repository with `/init`
+
+Before running audits or reviews on a new project, run `/init` once:
+
+```text
+/init
+```
+
+**Why run `/init` first?**  
+`/init` inspects your codebase to detect your exact tech stack (frameworks, databases, auth providers, queues, and cloud SDKs) and creates a `.engineering-guardian/` living baseline. This gives the Guardian the architectural context it needs so all subsequent checks and audits are tailored specifically to your project rather than generic best practices.
+
+### Step 2: Available Slash Commands
+
+Once initialized, use any of the specialized commands based on your current task:
+
+```text
+# --- AUDIT COMMANDS (Pre-Deployment & Production Readiness) -------------------
+/hard-audit        Deepest multi-agent audit: full research, evidence ledger & adversarial verification
+/audit             Standard comprehensive production-readiness audit across all 12 domains
+/security-audit    Targeted security audit: threat modeling, attack surface, supply chain & AI safety
+/production-check  Operational release check: runbooks, database concurrency, infrastructure & recovery
+
+# --- DEVELOPMENT COMMANDS (Everyday Engineering Workflows) --------------------
+/plan              Pre-implementation architectural review, risk tiering & ADR generation
+/review            Risk assessment and checklist review of your current branch or PR diff
+/architecture      Evaluation of architectural decisions, component coupling & failure blast radius
+/security          Trust boundary review, input validation & security checklist enforcement
+/tests             Test plan evaluation, failure-path edge cases & test coverage gap analysis
+/explain           Plain-English breakdown of an engineering standard, pattern, or risk
+
+# --- LIVING BASELINE COMMANDS -------------------------------------------------
+/init              Discover tech stack, establish living baseline & create .engineering-guardian/
+/context           Check for drift in project dependencies or stale research in the baseline
+```
+
+---
+
+## An Important Note from the Senior Auditor 🐾
+
+<p align="center">
+  <img src="assets/guardian-cat.png" alt="Engineering Guardian Senior Auditor Meme Cat" width="520">
+</p>
+
+The Senior Auditor spent 109 seconds running 97 unit tests, evaluating 189 catalog checks, and tracking down concurrency races so your users don't discover them in production.
+
+If Engineering Guardian saved you from a 2:00 AM production outage, an unauthenticated admin route, an unpinned CI action, or a subtle database double-spend, **please consider starring the repository on GitHub!** It keeps the auditor well-supplied with treats and purring contentedly.
 
 ---
 
@@ -54,84 +162,6 @@ Every check resolves to one of five explicit states:
 To prevent confirmation bias, audit claims do not rely on the collecting agent's word. A dedicated independent verifier subagent (`eg-verifier`) receives `challenge.md` containing stripped claims, acceptance criteria, and **Domain Adversarial Challenge Questions** (e.g., *"Does any alternative router bypass this middleware?"*, *"Is this protection mocked or bypassed in production?"*, *"Can concurrent requests trigger a double-spend before this row lock?"*). The verifier must re-derive the verdict from the source code before any blocker or major pass is confirmed.
 
 > **Honest Engineering Guarantee**: Engineering Guardian is designed to maximize the discovery of genuine, repository-specific production risks while minimizing false positives and unsupported conclusions. **It does not guarantee 100% bug-free software or eliminate hallucinations entirely.** Instead, it ensures uncertainty, missing evidence, and unverified assumptions remain completely visible rather than hidden behind confident reports.
-
----
-
-## Quick Setup
-
-Engineering Guardian is free, open source, and built with **zero external runtime dependencies** (Python 3.9+ standard library only).
-
-Choose your AI coding environment below:
-
-```bash
-# ------------------------------------------------------------------------------
-# 1. Claude Code (Official Plugin with Namespaced Commands & eg-verifier Subagent)
-# ------------------------------------------------------------------------------
-/plugin marketplace add ./path/to/engineering-guardian
-/plugin install engineering-guardian@engineering-guardian-marketplace
-# Commands available as /engineering-guardian:init, :plan, :review, :audit, etc.
-
-# ------------------------------------------------------------------------------
-# 2. Antigravity (Google AGY / Gemini CLI)
-# ------------------------------------------------------------------------------
-# Windows (PowerShell):
-.\install.ps1 -Agent antigravity -Scope user
-# Linux / macOS:
-./install.sh --agent antigravity --scope user
-# Installs core engine + all 12 specialized slash commands (/hard-audit, /audit, etc.)
-
-# ------------------------------------------------------------------------------
-# 3. Cursor IDE
-# ------------------------------------------------------------------------------
-# Windows: .\install.ps1 -Agent cursor -Scope user
-# Linux/macOS: ./install.sh --agent cursor --scope user
-# Automatically syncs to ~/.cursor/skills and Cloud Agents; copies rules to .cursor/rules/
-
-# ------------------------------------------------------------------------------
-# 4. OpenAI Codex & Agent Skills Hosts
-# ------------------------------------------------------------------------------
-# Windows: .\install.ps1 -Agent codex -Scope user
-# Linux/macOS: ./install.sh --agent codex --scope user
-
-# ------------------------------------------------------------------------------
-# 5. OpenCode & GitHub Copilot
-# ------------------------------------------------------------------------------
-# OpenCode: ./install.sh --agent opencode --scope user
-# Copilot:  ./install.sh --agent copilot --scope user
-
-# ------------------------------------------------------------------------------
-# 6. Direct Python CLI (Standalone / CI / Headless Environments)
-# ------------------------------------------------------------------------------
-git clone https://github.com/abhijeeth12/engineering-guardian.git
-cd engineering-guardian
-python3 skills/engineering-guardian/scripts/eg.py validate --catalog
-```
-
----
-
-## Available Slash Commands
-
-Engineering Guardian operates with **proportional depth**. Daily development commands remain lightweight and fast, while comprehensive multi-agent research is triggered by the specialized audit commands.
-
-```text
-# --- COMPREHENSIVE PRODUCTION AUDITING (Deep Research & Verification) ---------
-/hard-audit [path] [--run-tests] [--online]   # Deepest audit: full multi-agent research, 14-point evidence, blind adversarial verification
-/audit [path]                                # Standard production-readiness audit across all 12 domains
-/security-audit [path]                       # Targeted security audit: threat modeling, attack surface, supply-chain, AI safety
-/production-check [path]                     # Release-readiness audit: operational runbooks, DB concurrency, infra, recovery
-
-# --- ACTIVE DEVELOPMENT & GUARDIAN WORKFLOWS (Lightweight & Proportional) ------
-/plan [feature description]                  # Pre-implementation architectural planning, risk tiering, ADR drafting
-/review [files | diff]                       # Architectural and risk review of current working tree or PR diff
-/architecture [topic]                        # Evaluation of architectural choices, trade-offs, and failure blast radius
-/security [topic]                            # Security-focused checklist and trust boundary review
-/tests [module]                              # Test plan review, edge-case discovery, and test coverage planning
-/explain [topic]                             # Plain-English explanation of an engineering decision, standard, or risk
-
-# --- LIVING REPOSITORY BASELINE & ONBOARDING -----------------------------------
-/init [path]                                 # Discover tech stack, establish living baseline, create .engineering-guardian/
-/context [path]                              # Detect drift in technology signals or stale research in the living baseline
-```
 
 ---
 
@@ -253,18 +283,6 @@ python3 skills/engineering-guardian/scripts/eg.py coverage . .audit_results/ledg
 # Export audit findings to SARIF 2.1.0 for GitHub Code Scanning
 python3 skills/engineering-guardian/scripts/eg.py export .audit_results/ledger.json --format sarif --out report.sarif
 ```
-
----
-
-## An Important Note from the Senior Auditor 🐾
-
-<p align="center">
-  <img src="assets/guardian-cat.svg" alt="Engineering Guardian Senior Auditor Cat" width="480">
-</p>
-
-The Senior Auditor spent 109 seconds running 97 unit tests, evaluating 189 catalog checks, and tracking down concurrency races so your users don't discover them in production.
-
-If Engineering Guardian saved you from a 2:00 AM production outage, an unauthenticated admin route, an unpinned CI action, or a subtle database double-spend, **please consider starring the repository on GitHub!** It keeps the auditor well-supplied with treats and purring contentedly.
 
 ---
 
