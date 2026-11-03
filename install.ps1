@@ -1,12 +1,16 @@
 # Install the portable Engineering Guardian skill on Windows.
 # Copies (or symlinks) skills/engineering-guardian into the target AI coding environment's skill directory.
-# Supported agents: claude, cursor, codex, agents, antigravity, copilot, gemini, opencode.
+# Supported agents: claude, cursor, codex, agents, antigravity, copilot, gemini, opencode, windsurf, all.
+#
+# Supports both local and remote execution:
+#   Local:  .\install.ps1 -Agent cursor
+#   Remote: irm https://raw.githubusercontent.com/abhijeeth12/engineering-guardian/main/install.ps1 | iex
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
-    [ValidateSet("claude", "cursor", "codex", "agents", "antigravity", "copilot", "gemini", "opencode")]
-    [string]$Agent,
+    [Parameter(Mandatory = $false)]
+    [ValidateSet("claude", "cursor", "codex", "agents", "antigravity", "copilot", "gemini", "opencode", "windsurf", "all", "")]
+    [string]$Agent = "",
 
     [ValidateSet("user", "project")]
     [string]$Scope = "user",
@@ -20,118 +24,175 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-
-$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Src = Join-Path $ScriptDir "skills\engineering-guardian"
-
-if (-not (Test-Path (Join-Path $Src "SKILL.md"))) {
-    Write-Error "Cannot find $Src\SKILL.md"
-    exit 1
-}
-
 $HomeDir = [Environment]::GetFolderPath("UserProfile")
 
-switch ("$Agent`:$Scope") {
-    "claude:user"        { $Base = Join-Path $HomeDir ".claude\skills" }
-    "claude:project"     { $Base = Join-Path $Project ".claude\skills" }
-    "cursor:user"        { $Base = Join-Path $HomeDir ".cursor\skills" }
-    "cursor:project"     { $Base = Join-Path $Project ".cursor\skills" }
-    "agents:user"        { $Base = Join-Path $HomeDir ".agents\skills" }
-    "agents:project"     { $Base = Join-Path $Project ".agents\skills" }
-    "codex:user"         { $Base = Join-Path $HomeDir ".agents\skills" }
-    "codex:project"      { $Base = Join-Path $Project ".agents\skills" }
-    "antigravity:user"   { $Base = Join-Path $HomeDir ".gemini\config\skills" }
-    "antigravity:project"{ $Base = Join-Path $Project ".agents\skills" }
-    "copilot:user"       { $Base = Join-Path $HomeDir ".copilot\skills" }
-    "copilot:project"    { $Base = Join-Path $Project ".github\skills" }
-    "gemini:user"        { $Base = Join-Path $HomeDir ".gemini\skills" }
-    "gemini:project"     { $Base = Join-Path $Project ".gemini\skills" }
-    "opencode:user"      { $Base = Join-Path $HomeDir ".config\opencode\skills" }
-    "opencode:project"   { $Base = Join-Path $Project ".opencode\skills" }
-    Default              { Write-Error "Unsupported Agent/Scope: $Agent / $Scope"; exit 2 }
-}
+$CleanUpTemp = $false
+$TempExtractDir = $null
 
-$Dest = Join-Path $Base "engineering-guardian"
+try {
+    # Resolve source directory
+    $ScriptDir = ""
+    if ($MyInvocation.MyCommand.Path) {
+        $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+    }
 
-if (Test-Path $Dest) {
-    if (-not $Force) {
-        Write-Error "$Dest already exists. Re-run with -Force to replace it."
+    $Src = if ($ScriptDir) { Join-Path $ScriptDir "skills\engineering-guardian" } else { "" }
+
+    # If running remotely (irm | iex) or script directory lacks skills, download repository archive
+    if (-not $ScriptDir -or -not (Test-Path (Join-Path $Src "SKILL.md"))) {
+        Write-Host "Remote/standalone execution detected. Downloading latest Engineering Guardian..." -ForegroundColor Cyan
+        $ZipUrl = "https://github.com/abhijeeth12/engineering-guardian/archive/refs/heads/main.zip"
+        $TempZip = Join-Path $env:TEMP ("eg-main-" + (Get-Date -Format "yyyyMMddHHmmss") + ".zip")
+        $TempExtractDir = Join-Path $env:TEMP ("eg-install-" + (Get-Date -Format "yyyyMMddHHmmss"))
+        $CleanUpTemp = $true
+
+        Invoke-WebRequest -Uri $ZipUrl -OutFile $TempZip -UseBasicParsing
+        Expand-Archive -Path $TempZip -DestinationPath $TempExtractDir -Force
+        Remove-Item -Path $TempZip -Force -ErrorAction SilentlyContinue
+
+        $ScriptDir = Join-Path $TempExtractDir "engineering-guardian-main"
+        $Src = Join-Path $ScriptDir "skills\engineering-guardian"
+    }
+
+    if (-not (Test-Path (Join-Path $Src "SKILL.md"))) {
+        Write-Error "Cannot find $Src\SKILL.md"
         exit 1
     }
-    $Timestamp = Get-Date -Format "yyyyMMddHHmmss"
-    $ParentBase = Split-Path $Base -Parent
-    $BackupDir = Join-Path $ParentBase "backups"
-    if (-not (Test-Path $BackupDir)) {
-        New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
+
+    # Supported Agent Directory Map
+    function Get-AgentBaseDir([string]$A, [string]$S, [string]$P) {
+        switch ("$A`:$S") {
+            "claude:user"        { return Join-Path $HomeDir ".claude\skills" }
+            "claude:project"     { return Join-Path $P ".claude\skills" }
+            "cursor:user"        { return Join-Path $HomeDir ".cursor\skills" }
+            "cursor:project"     { return Join-Path $P ".cursor\skills" }
+            "agents:user"        { return Join-Path $HomeDir ".agents\skills" }
+            "agents:project"     { return Join-Path $P ".agents\skills" }
+            "codex:user"         { return Join-Path $HomeDir ".agents\skills" }
+            "codex:project"      { return Join-Path $P ".agents\skills" }
+            "antigravity:user"   { return Join-Path $HomeDir ".gemini\config\skills" }
+            "antigravity:project"{ return Join-Path $P ".agents\skills" }
+            "copilot:user"       { return Join-Path $HomeDir ".copilot\skills" }
+            "copilot:project"    { return Join-Path $P ".github\skills" }
+            "gemini:user"        { return Join-Path $HomeDir ".gemini\skills" }
+            "gemini:project"     { return Join-Path $P ".gemini\skills" }
+            "opencode:user"      { return Join-Path $HomeDir ".config\opencode\skills" }
+            "opencode:project"   { return Join-Path $P ".opencode\skills" }
+            "windsurf:user"      { return Join-Path $HomeDir ".agents\skills" }
+            "windsurf:project"   { return Join-Path $P ".agents\skills" }
+            Default              { return $null }
+        }
     }
-    $Backup = Join-Path $BackupDir "engineering-guardian-bak-$Timestamp"
-    Write-Host "Backing up existing $Dest -> $Backup"
-    if (-not $DryRun) {
-        Move-Item -Path $Dest -Destination $Backup
+
+    # Target agent resolution / Auto-detection
+    $TargetAgents = @()
+    if ($Agent -eq "all") {
+        $TargetAgents = @("cursor", "claude", "antigravity", "agents", "copilot", "gemini", "opencode", "windsurf")
+    } elseif ($Agent) {
+        $TargetAgents = @($Agent)
+    } else {
+        # Auto-detect installed agents on machine
+        Write-Host "Auto-detecting installed AI coding assistants..." -ForegroundColor Gray
+        if (Test-Path (Join-Path $HomeDir ".cursor")) { $TargetAgents += "cursor" }
+        if (Test-Path (Join-Path $HomeDir ".claude")) { $TargetAgents += "claude" }
+        if ((Test-Path (Join-Path $HomeDir ".gemini\config")) -or (Test-Path (Join-Path $HomeDir ".gemini\antigravity"))) { $TargetAgents += "antigravity" }
+        if (Test-Path (Join-Path $HomeDir ".agents")) { $TargetAgents += "agents" }
+        if (Test-Path (Join-Path $HomeDir ".copilot")) { $TargetAgents += "copilot" }
+        if (Test-Path (Join-Path $HomeDir ".gemini")) { if (-not ($TargetAgents -contains "antigravity")) { $TargetAgents += "gemini" } }
+        if (Test-Path (Join-Path $HomeDir ".config\opencode")) { $TargetAgents += "opencode" }
+        if (Test-Path (Join-Path $HomeDir ".codeium\windsurf")) { $TargetAgents += "windsurf" }
+
+        # Deduplicate
+        $TargetAgents = $TargetAgents | Select-Object -Unique
+
+        if ($TargetAgents.Count -eq 0) {
+            Write-Host "No specific agent directory detected. Defaulting to Universal Agent Standard (.agents\skills)." -ForegroundColor Yellow
+            $TargetAgents = @("agents")
+        } else {
+            Write-Host "Detected: $($TargetAgents -join ', ')" -ForegroundColor Green
+        }
     }
-}
 
-Write-Host "Installing Engineering Guardian to $Dest..."
+    $Commands = @("architecture", "audit", "context", "explain", "hard-audit", "init", "plan", "production-check", "review", "security", "security-audit", "tests")
 
-if ($DryRun) {
-    Write-Host "(Dry run: nothing written)"
-    exit 0
-}
+    foreach ($CurrentAgent in $TargetAgents) {
+        $Base = Get-AgentBaseDir $CurrentAgent $Scope $Project
+        if (-not $Base) { continue }
+        $Dest = Join-Path $Base "engineering-guardian"
 
-if (-not (Test-Path $Base)) {
-    New-Item -ItemType Directory -Path $Base -Force | Out-Null
-}
+        Write-Host "`n--> Installing for $CurrentAgent ($Scope scope) to $Dest..." -ForegroundColor Cyan
 
-if ($Link) {
-    New-Item -ItemType SymbolicLink -Path $Dest -Target $Src | Out-Null
-} else {
-    Copy-Item -Path $Src -Destination $Dest -Recurse -Force
-    # Clean __pycache__ in destination
-    Get-ChildItem -Path $Dest -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
-}
-
-$Commands = @("architecture", "audit", "context", "explain", "hard-audit", "init", "plan", "production-check", "review", "security", "security-audit", "tests")
-
-if (-not $CoreOnly) {
-    Write-Host "Installing command skill wrappers ($($Commands -join ', '))..."
-    foreach ($Cmd in $Commands) {
-        $CmdSrc = Join-Path $ScriptDir "skills\$Cmd"
-        $CmdDest = Join-Path $Base $Cmd
-        if (Test-Path (Join-Path $CmdSrc "SKILL.md")) {
-            if (Test-Path $CmdDest) {
-                Remove-Item -Path $CmdDest -Recurse -Force
+        if (Test-Path $Dest) {
+            if (-not $Force) {
+                Write-Host "$Dest already exists. Backing up..." -ForegroundColor Yellow
             }
-            if ($Link) {
-                New-Item -ItemType SymbolicLink -Path $CmdDest -Target $CmdSrc | Out-Null
-            } else {
-                Copy-Item -Path $CmdSrc -Destination $CmdDest -Recurse -Force
+            $Timestamp = Get-Date -Format "yyyyMMddHHmmss"
+            $ParentBase = Split-Path $Base -Parent
+            $BackupDir = Join-Path $ParentBase "backups"
+            if (-not (Test-Path $BackupDir)) {
+                New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
+            }
+            $Backup = Join-Path $BackupDir "engineering-guardian-bak-$Timestamp"
+            if (-not $DryRun) {
+                Move-Item -Path $Dest -Destination $Backup -Force
+            }
+        }
+
+        if ($DryRun) {
+            Write-Host "(Dry run: nothing written)" -ForegroundColor Yellow
+            continue
+        }
+
+        if (-not (Test-Path $Base)) {
+            New-Item -ItemType Directory -Path $Base -Force | Out-Null
+        }
+
+        if ($Link) {
+            New-Item -ItemType SymbolicLink -Path $Dest -Target $Src | Out-Null
+        } else {
+            Copy-Item -Path $Src -Destination $Dest -Recurse -Force
+            Get-ChildItem -Path $Dest -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        }
+
+        if (-not $CoreOnly) {
+            Write-Host "Installing command wrappers ($($Commands -join ', '))..." -ForegroundColor Gray
+            foreach ($Cmd in $Commands) {
+                $CmdSrc = Join-Path $ScriptDir "skills\$Cmd"
+                $CmdDest = Join-Path $Base $Cmd
+                if (Test-Path (Join-Path $CmdSrc "SKILL.md")) {
+                    if (Test-Path $CmdDest) {
+                        Remove-Item -Path $CmdDest -Recurse -Force -ErrorAction SilentlyContinue
+                    }
+                    if ($Link) {
+                        New-Item -ItemType SymbolicLink -Path $CmdDest -Target $CmdSrc | Out-Null
+                    } else {
+                        Copy-Item -Path $CmdSrc -Destination $CmdDest -Recurse -Force
+                    }
+                }
+            }
+        }
+
+        Write-Host "Installed Engineering Guardian for $($CurrentAgent)." -ForegroundColor Green
+    }
+
+    # Run self-check
+    $ValidateScript = Join-Path $Src "scripts\eg.py"
+    if (Test-Path $ValidateScript) {
+        $PyCmd = if (Get-Command python -ErrorAction SilentlyContinue) { "python" } elseif (Get-Command python3 -ErrorAction SilentlyContinue) { "python3" } else { $null }
+        if ($PyCmd) {
+            & $PyCmd $ValidateScript validate --catalog | Out-Null
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "`nSelf-check passed: Catalog verified." -ForegroundColor Green
             }
         }
     }
+
+    Write-Host "`nNext steps in your AI coding assistant:" -ForegroundColor White
+    Write-Host "  1. Type /init to establish the repository baseline." -ForegroundColor Cyan
+    Write-Host "  2. Type /hard-audit to perform an evidence-gated audit." -ForegroundColor Cyan
 }
-
-$ValidateScript = Join-Path $Dest "scripts\eg.py"
-& python $ValidateScript validate --catalog | Out-Null
-if ($LASTEXITCODE -eq 0) {
-    Write-Host "Self-check passed: Catalog is valid."
-} else {
-    Write-Warning "Self-check warning: Validation reported issues."
+finally {
+    if ($CleanUpTemp -and $TempExtractDir -and (Test-Path $TempExtractDir)) {
+        Remove-Item -Path $TempExtractDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
-
-Write-Host @"
-
-Engineering Guardian installed successfully!
-Available slash commands in Antigravity / Agent environments:
-- /engineering-guardian : Main engineering assurance skill
-- /hard-audit           : Stricter audit (depth=hard)
-- /audit                : Production-readiness audit (standard)
-- /security-audit       : Security and supply-chain audit
-- /production-check     : Release-readiness checks
-- /architecture         : Architecture review & ADR drafting
-- /review               : Diff and PR review
-- /plan                 : Implementation & risk planning
-- /tests                : Verification & test plan review
-- /security             : Security checklist review
-- /init                 : Establish project engineering baseline
-- /explain              : Architecture & decisions explanation
-"@

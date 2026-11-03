@@ -3,9 +3,10 @@
 **Repository-Aware Engineering Assurance & Evidence-Gated Production Auditing for AI-Built Software**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![npm: package](https://img.shields.io/badge/npm-engineering--guardian-CB3837.svg?logo=npm&logoColor=white)](https://www.npmjs.com/package/engineering-guardian)
 [![Python: 3.9+](https://img.shields.io/badge/Python-3.9+-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![Catalog: 189 Checks](https://img.shields.io/badge/Checks-189_Validated-success.svg)](docs/checklist.md)
-[![Tests: 97 Passing](https://img.shields.io/badge/Tests-97%20Passed-brightgreen.svg)](docs/testing-results.md)
+[![Tests: 101 Passing](https://img.shields.io/badge/Tests-101%20Passed-brightgreen.svg)](docs/testing-results.md)
 [![SARIF: 2.1.0](https://img.shields.io/badge/SARIF-2.1.0_Export-orange.svg)](docs/audit-methodology.md)
 [![Dependencies: Zero](https://img.shields.io/badge/Dependencies-Zero_(Stdlib)-blueviolet.svg)](docs/architecture.md)
 
@@ -21,79 +22,104 @@ AI coding agents make it effortless to build web applications, APIs, and backgro
 
 ---
 
-## Quick Setup
+## Quick Setup (1-Command Install)
 
-Engineering Guardian runs anywhere with **zero external dependencies** (Python 3.9+ standard library only).
+Install and configure Engineering Guardian across all your AI coding assistants in seconds with **zero repository cloning, zero zip extraction, and zero external runtime dependencies**.
 
-Choose your AI coding environment:
+### Option A: Install via NPX / NPM (Recommended)
+
+Run directly with **npx** (auto-detects all installed assistants on your machine):
 
 ```bash
-# -----------------------------------------------------------------------------
-# 1. Claude Code
-# -----------------------------------------------------------------------------
-/plugin marketplace add ./path/to/engineering-guardian
-/plugin install engineering-guardian@engineering-guardian-marketplace
+npx engineering-guardian install
+```
 
-# -----------------------------------------------------------------------------
-# 2. Antigravity (Google AGY / Gemini CLI)
-# -----------------------------------------------------------------------------
-# Windows (PowerShell):
-.\install.ps1 -Agent antigravity -Scope user
-# Linux / macOS:
-./install.sh --agent antigravity --scope user
+Or install globally to use the convenient `eg` command anytime:
 
-# -----------------------------------------------------------------------------
-# 3. Cursor IDE
-# -----------------------------------------------------------------------------
-# Windows (PowerShell):
-.\install.ps1 -Agent cursor -Scope user
-# Linux / macOS:
-./install.sh --agent cursor --scope user
+```bash
+npm install -g engineering-guardian
+eg install
+```
 
-# -----------------------------------------------------------------------------
-# 4. OpenAI Codex & Agent Skills Hosts
-# -----------------------------------------------------------------------------
-# Windows (PowerShell):
-.\install.ps1 -Agent codex -Scope user
-# Linux / macOS:
-./install.sh --agent codex --scope user
-
-# -----------------------------------------------------------------------------
-# 5. OpenCode & GitHub Copilot
-# -----------------------------------------------------------------------------
-# Windows (PowerShell):
-.\install.ps1 -Agent opencode -Scope user
-# Linux / macOS:
-./install.sh --agent opencode --scope user
-
-# -----------------------------------------------------------------------------
-# 6. Standalone Python CLI (CI / Automated Pipelines)
-# -----------------------------------------------------------------------------
-git clone https://github.com/abhijeeth12/engineering-guardian.git
-cd engineering-guardian
-python3 skills/engineering-guardian/scripts/eg.py validate --catalog
+**Target a specific AI assistant directly:**
+```bash
+eg install cursor        # Cursor IDE (~/.cursor/skills - syncs to Cloud Agents)
+eg install claude        # Claude Code (~/.claude/skills)
+eg install antigravity   # Google Antigravity & AGY (~/.gemini/config/skills)
+eg install copilot       # GitHub Copilot (~/.copilot/skills)
+eg install codex         # OpenAI Codex & Universal Agent Standard (~/.agents/skills)
+eg install windsurf      # Windsurf (~/.agents/skills)
+eg install opencode      # OpenCode (~/.config/opencode/skills)
+eg install --all         # Install across all supported environments at once
 ```
 
 ---
 
-## Usage
+### Option B: Direct Shell One-Liners (No Node.js Required)
 
-Run these commands directly in your AI chat inside the repository you want to inspect.
+If you don't use npm/Node.js, run the remote one-liner directly in your terminal:
 
-### Step 1: Initialize Your Repository with `/init`
+* **macOS / Linux (Bash):**
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/abhijeeth12/engineering-guardian/main/install.sh | bash
+  ```
 
-Before running audits or reviews on a new project, run `/init` once:
+* **Windows (PowerShell):**
+  ```powershell
+  irm https://raw.githubusercontent.com/abhijeeth12/engineering-guardian/main/install.ps1 | iex
+  ```
+
+---
+
+### Diagnostics & Management
+
+```bash
+eg doctor          # Inspect detected agents, skill installation status & runtime health
+eg update          # Refresh installed skills to the latest bundled release
+eg list            # View all supported AI coding assistants and their resolved skill paths
+```
+
+---
+
+## 3-Step Effortless Workflow
+
+```
+┌────────────────────────────────┐     ┌────────────────────────────────┐     ┌────────────────────────────────┐
+│   1. One Command to Install    │ ──> │ 2. One Slash Command to Init   │ ──> │  3. One Slash Command to Audit │
+│   npx engineering-guardian     │     │             /init              │     │          /hard-audit           │
+└────────────────────────────────┘     └────────────────────────────────┘     └────────────────────────────────┘
+```
+
+### Step 1: Install
+Run `npx engineering-guardian install` once on your machine. All core skills and top-level slash command wrappers (`/init`, `/hard-audit`, `/audit`, `/security`, `/plan`, etc.) are placed into your coding assistant's skill directory.
+
+### Step 2: Initialize with `/init`
+Open your AI coding assistant inside the repository you want to inspect, and run:
 
 ```text
 /init
 ```
 
-**Why run `/init` first?**  
-`/init` inspects your codebase to detect your exact tech stack (frameworks, databases, auth providers, queues, and cloud SDKs) and creates a `.engineering-guardian/` living baseline. This gives the Guardian the architectural context it needs so all subsequent checks and audits are tailored specifically to your project rather than generic best practices.
+*(Or run `eg init` directly in your terminal).*
 
-### Step 2: Available Slash Commands
+**What `/init` does:**  
+It inspects your codebase to detect your exact tech stack (frameworks, databases, auth providers, queues, and cloud SDKs) and creates a `.engineering-guardian/` living baseline. This gives the Guardian the architectural context it needs so all subsequent checks and audits are tailored specifically to your project rather than generic best practices.
 
-Once initialized, use any of the specialized commands based on your current task:
+### Step 3: Run Evidence-Gated Audits with `/hard-audit`
+
+Execute your first audit:
+
+```text
+/hard-audit
+```
+
+Engineering Guardian runs comprehensive architecture checks, gathers concrete physical proof of repository reality, and verifies release readiness.
+
+---
+
+### Available Slash Commands
+
+Once installed, use any of the specialized commands based on your current task:
 
 ```text
 # --- AUDIT COMMANDS (Pre-Deployment & Production Readiness) -------------------
@@ -256,33 +282,35 @@ Reports are exported directly to standard **SARIF 2.1.0** (`eg.py export <ledger
 
 ## Direct CLI Usage
 
-The deterministic Python toolkit (`scripts/eg.py`) can be integrated into CI/CD pipelines, pre-commit hooks, or terminal workflows:
+The deterministic engine can be run directly from your terminal, CI/CD pipelines, or pre-commit hooks using either the global `eg` command or direct Python:
 
 ```bash
 # Discover architecture and tech stack signals
-python3 skills/engineering-guardian/scripts/eg.py discover .
+eg discover .
 
 # Triage working-tree changes against git origin/main
-python3 skills/engineering-guardian/scripts/eg.py triage . --base origin/main
+eg triage . --base origin/main
+
+# Quick security and linting scan (ideal for pre-commit & CI)
+eg scan . --fail-on minor
 
 # Run multi-agent research planning & component reconstruction
-python3 skills/engineering-guardian/scripts/eg.py research-plan . --focus security --depth hard
+eg research-plan . --focus security --depth hard
 
 # Horizon scan for emerging threat classes & Agentic AI hazards
-python3 skills/engineering-guardian/scripts/eg.py horizon-scan .
-
-# Query curated authoritative standards database
-python3 skills/engineering-guardian/scripts/eg.py sources --category standards
+eg horizon-scan .
 
 # Run evidence-gated hard audit
-python3 skills/engineering-guardian/scripts/eg.py audit . --depth hard --out .audit_results
+eg audit . --depth hard --out .audit_results
 
 # Check bidirectional requirement-to-component coverage
-python3 skills/engineering-guardian/scripts/eg.py coverage . .audit_results/ledger.json
+eg coverage . .audit_results/ledger.json
 
 # Export audit findings to SARIF 2.1.0 for GitHub Code Scanning
-python3 skills/engineering-guardian/scripts/eg.py export .audit_results/ledger.json --format sarif --out report.sarif
+eg export .audit_results/ledger.json --format sarif --out report.sarif
 ```
+
+*(You can also invoke the Python script directly without the Node CLI: `python3 skills/engineering-guardian/scripts/eg.py audit .`)*
 
 ---
 

@@ -1,0 +1,11 @@
+**/__pycache__/**
+*.pyc
+.github
+tests
+evals
+tools
+docs
+assets
+*.html
+*.pdf
+generate_manual.py

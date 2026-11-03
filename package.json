@@ -1,0 +1,55 @@
+{
+  "name": "engineering-guardian",
+  "version": "1.0.0",
+  "description": "Unified, research-driven engineering assurance & evidence-gated production auditing for AI-built software.",
+  "main": "bin/eg.js",
+  "bin": {
+    "engineering-guardian": "./bin/eg.js",
+    "eg": "./bin/eg.js"
+  },
+  "keywords": [
+    "ai",
+    "ai-agent",
+    "coding-assistant",
+    "claude",
+    "claude-code",
+    "cursor",
+    "antigravity",
+    "copilot",
+    "codex",
+    "opencode",
+    "windsurf",
+    "security",
+    "audit",
+    "production-readiness",
+    "skills",
+    "guardrails"
+  ],
+  "author": "abhijeeth12",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/abhijeeth12/engineering-guardian#main"
+  },
+  "bugs": {
+    "url": "https://github.com/abhijeeth12/engineering-guardian/issues"
+  },
+  "homepage": "https://github.com/abhijeeth12/engineering-guardian#readme",
+  "files": [
+    "bin",
+    "skills",
+    "adapters",
+    "README.md",
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.pyc"
+  ],
+  "engines": {
+    "node": ">=16.0.0"
+  },
+  "scripts": {
+    "test": "node bin/eg.js doctor",
+    "doctor": "node bin/eg.js doctor",
+    "validate": "node bin/eg.js doctor"
+  }
+}

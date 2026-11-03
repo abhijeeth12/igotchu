@@ -141,6 +141,40 @@ class ClaudeCodePlugin(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
 
+class NpmCliPackage(unittest.TestCase):
+    def test_package_json(self):
+        pkg_path = os.path.join(ROOT, "package.json")
+        self.assertTrue(os.path.exists(pkg_path))
+        pkg = load(pkg_path)
+        self.assertEqual(pkg["name"], "engineering-guardian")
+        self.assertIn("engineering-guardian", pkg["bin"])
+        self.assertIn("eg", pkg["bin"])
+        self.assertTrue(os.path.exists(os.path.join(ROOT, pkg["bin"]["engineering-guardian"])))
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js not installed")
+    def test_node_cli_doctor(self):
+        cli = os.path.join(ROOT, "bin", "eg.js")
+        p = subprocess.run(["node", cli, "doctor"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("Engineering Guardian", p.stdout)
+        self.assertIn("Diagnostics", p.stdout)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js not installed")
+    def test_node_cli_list(self):
+        cli = os.path.join(ROOT, "bin", "eg.js")
+        p = subprocess.run(["node", cli, "list"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("cursor", p.stdout)
+        self.assertIn("antigravity", p.stdout)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js not installed")
+    def test_node_cli_dry_run_install(self):
+        cli = os.path.join(ROOT, "bin", "eg.js")
+        p = subprocess.run(["node", cli, "install", "cursor", "--dry-run"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("Dry run", p.stdout)
+
+
 class Dogfood(unittest.TestCase):
     def test_repo_contains_no_secrets(self):
         p = subprocess.run(["python3", EG, "scan", ROOT, "--json", "--fail-on", "none"], capture_output=True, text=True)
