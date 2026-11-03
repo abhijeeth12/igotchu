@@ -58,7 +58,9 @@ if [ -e "$DEST" ] || [ -L "$DEST" ]; then
   if [ "$FORCE" -ne 1 ]; then
     echo "$DEST already exists. Re-run with --force to replace it (the old copy is moved to $DEST.bak.<time>)." >&2; exit 1
   fi
-  BACKUP="$DEST.bak.$(date +%Y%m%d%H%M%S)"
+  BACKUP_DIR="$(dirname "$BASE")/backups"
+  mkdir -p "$BACKUP_DIR"
+  BACKUP="$BACKUP_DIR/engineering-guardian-bak-$(date +%Y%m%d%H%M%S)"
   echo "Moving existing $DEST -> $BACKUP"
   [ "$DRY" -eq 1 ] || mv "$DEST" "$BACKUP"
 fi
@@ -80,6 +82,7 @@ if [ "$ALL_COMMANDS" -eq 1 ]; then
     CMD_SRC="$SKILLS_DIR/$cmd"
     CMD_DEST="$BASE/$cmd"
     if [ -f "$CMD_SRC/SKILL.md" ]; then
+      rm -rf "$CMD_DEST"
       if [ "$MODE" = "link" ]; then
         ln -sf "$CMD_SRC" "$CMD_DEST"
       else

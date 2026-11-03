@@ -59,7 +59,12 @@ if (Test-Path $Dest) {
         exit 1
     }
     $Timestamp = Get-Date -Format "yyyyMMddHHmmss"
-    $Backup = "$Dest.bak.$Timestamp"
+    $ParentBase = Split-Path $Base -Parent
+    $BackupDir = Join-Path $ParentBase "backups"
+    if (-not (Test-Path $BackupDir)) {
+        New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
+    }
+    $Backup = Join-Path $BackupDir "engineering-guardian-bak-$Timestamp"
     Write-Host "Backing up existing $Dest -> $Backup"
     if (-not $DryRun) {
         Move-Item -Path $Dest -Destination $Backup
@@ -93,10 +98,11 @@ if (-not $CoreOnly) {
         $CmdSrc = Join-Path $ScriptDir "skills\$Cmd"
         $CmdDest = Join-Path $Base $Cmd
         if (Test-Path (Join-Path $CmdSrc "SKILL.md")) {
+            if (Test-Path $CmdDest) {
+                Remove-Item -Path $CmdDest -Recurse -Force
+            }
             if ($Link) {
-                if (-not (Test-Path $CmdDest)) {
-                    New-Item -ItemType SymbolicLink -Path $CmdDest -Target $CmdSrc | Out-Null
-                }
+                New-Item -ItemType SymbolicLink -Path $CmdDest -Target $CmdSrc | Out-Null
             } else {
                 Copy-Item -Path $CmdSrc -Destination $CmdDest -Recurse -Force
             }
