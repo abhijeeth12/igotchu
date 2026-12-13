@@ -59,6 +59,7 @@ igc install copilot       # GitHub Copilot (~/.copilot/skills)
 igc install codex         # OpenAI Codex & Universal Agent Standard (~/.agents/skills)
 igc install windsurf      # Windsurf (~/.agents/skills)
 igc install opencode      # OpenCode (~/.config/opencode/skills)
+igc install devin         # Devin (~/.config/devin/skills or .devin/skills)
 igc install --all         # Install across all supported environments at once
 ```
 

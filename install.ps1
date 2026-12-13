@@ -1,6 +1,6 @@
 # Install the portable Igotchu skill on Windows.
 # Copies (or symlinks) skills/igotchu into the target AI coding environment's skill directory.
-# Supported agents: claude, cursor, codex, agents, antigravity, copilot, gemini, opencode, windsurf, all.
+# Supported agents: claude, cursor, codex, agents, antigravity, copilot, gemini, opencode, windsurf, devin, all.
 #
 # Supports both local and remote execution:
 #   Local:  .\install.ps1 -Agent cursor
@@ -9,7 +9,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false)]
-    [ValidateSet("claude", "cursor", "codex", "agents", "antigravity", "copilot", "gemini", "opencode", "windsurf", "all", "")]
+    [ValidateSet("claude", "cursor", "codex", "agents", "antigravity", "copilot", "gemini", "opencode", "windsurf", "devin", "all", "")]
     [string]$Agent = "",
 
     [ValidateSet("user", "project")]
@@ -80,6 +80,8 @@ try {
             "opencode:project"   { return Join-Path $P ".opencode\skills" }
             "windsurf:user"      { return Join-Path $HomeDir ".agents\skills" }
             "windsurf:project"   { return Join-Path $P ".agents\skills" }
+            "devin:user"         { return Join-Path $HomeDir ".config\devin\skills" }
+            "devin:project"      { return Join-Path $P ".devin\skills" }
             Default              { return $null }
         }
     }
@@ -87,7 +89,7 @@ try {
     # Target agent resolution / Auto-detection
     $TargetAgents = @()
     if ($Agent -eq "all") {
-        $TargetAgents = @("cursor", "claude", "antigravity", "agents", "copilot", "gemini", "opencode", "windsurf")
+        $TargetAgents = @("cursor", "claude", "antigravity", "agents", "copilot", "gemini", "opencode", "windsurf", "devin")
     } elseif ($Agent) {
         $TargetAgents = @($Agent)
     } else {
@@ -101,6 +103,7 @@ try {
         if (Test-Path (Join-Path $HomeDir ".gemini")) { if (-not ($TargetAgents -contains "antigravity")) { $TargetAgents += "gemini" } }
         if (Test-Path (Join-Path $HomeDir ".config\opencode")) { $TargetAgents += "opencode" }
         if (Test-Path (Join-Path $HomeDir ".codeium\windsurf")) { $TargetAgents += "windsurf" }
+        if ((Test-Path (Join-Path $HomeDir ".config\devin")) -or (Test-Path (Join-Path $HomeDir ".devin"))) { $TargetAgents += "devin" }
 
         # Deduplicate
         $TargetAgents = $TargetAgents | Select-Object -Unique

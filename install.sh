@@ -47,7 +47,7 @@ usage() {
   cat <<USAGE
 Usage: ./install.sh --agent <claude|agents|codex|cursor|copilot|gemini|antigravity|opencode> [--scope user|project]
                     [--project DIR] [--link] [--force] [--dry-run] [--core-only]
-Usage: ./install.sh [--agent <claude|cursor|agents|codex|copilot|gemini|antigravity|opencode|windsurf|all>]
+Usage: ./install.sh [--agent <claude|cursor|agents|codex|copilot|gemini|antigravity|opencode|windsurf|devin|all>]
                     [--scope user|project] [--project DIR] [--link] [--force] [--dry-run] [--core-only]
 
   claude       user: ~/.claude/skills            project: <dir>/.claude/skills   (also read by Cursor, Copilot, OpenCode)
@@ -62,6 +62,7 @@ Usage: ./install.sh [--agent <claude|cursor|agents|codex|copilot|gemini|antigrav
   antigravity  user: ~/.gemini/config/skills     project: <dir>/.agents/skills
   opencode     user: ~/.config/opencode/skills   project: <dir>/.opencode/skills
   windsurf     user: ~/.agents/skills            project: <dir>/.agents/skills
+  devin        user: ~/.config/devin/skills      project: <dir>/.devin/skills
   all          Installs across all supported agent environments
 
   --link       symlink instead of copy (personal development setups)
@@ -94,13 +95,14 @@ case "$AGENT:$SCOPE" in
   gemini:user) BASE="$HOME/.gemini/skills";;           gemini:project) BASE="$PROJECT/.gemini/skills";;
   antigravity:user) BASE="$HOME/.gemini/config/skills";; antigravity:project) BASE="$PROJECT/.agents/skills";;
   opencode:user) BASE="$HOME/.config/opencode/skills";; opencode:project) BASE="$PROJECT/.opencode/skills";;
+  devin:user) BASE="$HOME/.config/devin/skills";;       devin:project) BASE="$PROJECT/.devin/skills";;
   *) echo "Unsupported --agent/--scope combination: $AGENT/$SCOPE" >&2; exit 2;;
 esac
 DEST="$BASE/igotchu"
 # Target Agent Resolution & Auto-detection
 TARGET_AGENTS=()
 if [ "$AGENT" = "all" ]; then
-  TARGET_AGENTS=("cursor" "claude" "antigravity" "agents" "copilot" "gemini" "opencode" "windsurf")
+  TARGET_AGENTS=("cursor" "claude" "antigravity" "agents" "copilot" "gemini" "opencode" "windsurf" "devin")
 elif [ -n "$AGENT" ]; then
   TARGET_AGENTS=("$AGENT")
 else
@@ -112,6 +114,7 @@ else
   [ -d "$HOME/.copilot" ] && TARGET_AGENTS+=("copilot")
   [ -d "$HOME/.config/opencode" ] && TARGET_AGENTS+=("opencode")
   [ -d "$HOME/.codeium/windsurf" ] && TARGET_AGENTS+=("windsurf")
+  { [ -d "$HOME/.config/devin" ] || [ -d "$HOME/.devin" ]; } && TARGET_AGENTS+=("devin")
 
 if [ -e "$DEST" ] || [ -L "$DEST" ]; then
   if [ "$FORCE" -ne 1 ]; then

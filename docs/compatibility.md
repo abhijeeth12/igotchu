@@ -14,6 +14,7 @@
 | Gemini CLI | `~/.gemini/skills`, `.gemini/skills`, `.agents/skills` | `activate_skill` / `/skills` | via words | — | — | Documented |
 | Antigravity | `~/.gemini/config/skills`, `.agents/skills` | `/igotchu`, auto | via words | — | — | Documented; rule adapter (`trigger: model_decision`) provided |
 | OpenCode | `~/.config/opencode/skills`, `.opencode/skills`, `.agents/skills`, `.claude/skills` | `skill` tool | via words | — | — | Documented |
+| Devin | `~/.config/devin/skills`, `.devin/skills`, `.agents/skills`, `AGENTS.md` | `/igotchu`, auto | via words | — | — | Documented |
 
 Portability measures: the core SKILL.md uses only Agent Skills spec frontmatter (`name`, `description`,
 `license`, `compatibility`, `metadata`) because some consumers reject unknown keys; Claude-only keys

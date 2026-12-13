@@ -4,7 +4,7 @@
  *
  * Universal installer, manager, and diagnostic tool for Igotchu skills
  * across all major AI coding assistants (Cursor, Claude Code, Antigravity, Codex,
- * GitHub Copilot, Gemini CLI, OpenCode, Windsurf).
+ * GitHub Copilot, Gemini CLI, OpenCode, Windsurf, Devin).
  */
 
 const fs = require('fs');
@@ -139,6 +139,19 @@ const AGENTS = {
     detectProj: (proj) => [path.join(proj, '.windsurf'), path.join(proj, '.codeium')],
     envVars: ['WINDSURF'],
     note: 'Shares universal .agents/skills directory',
+  },
+  devin: {
+    id: 'devin',
+    name: 'Devin',
+    userDir: path.join(homeDir, '.config', 'devin', 'skills'),
+    projectDir: (proj) => path.join(proj, '.devin', 'skills'),
+    detectHome: [
+      path.join(homeDir, '.config', 'devin'),
+      path.join(homeDir, '.devin'),
+    ],
+    detectProj: (proj) => [path.join(proj, '.devin')],
+    envVars: ['DEVIN', 'DEVIN_WORKSPACE'],
+    note: '~/.config/devin/skills or repository .devin/skills (also reads .agents/skills & AGENTS.md)',
   },
 };
 
