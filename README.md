@@ -15,7 +15,7 @@
 [![SARIF: 2.1.0](https://img.shields.io/badge/SARIF-2.1.0_Export-orange.svg)](docs/audit-methodology.md)
 [![Dependencies: Zero](https://img.shields.io/badge/Dependencies-Zero_(Stdlib)-blueviolet.svg)](docs/architecture.md)
 
-*AI coding agents let you ship applications in minutes—but fast code is rarely production-ready. Before you push to prod, **Igotchu** audits what AI builds.*
+*Make your app meet real production standards before users ever touch it. Before you push to prod, **Igotchu** audits what AI builds.*
 
 </div>
 
