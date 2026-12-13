@@ -175,15 +175,17 @@ Once installed, use any of the specialized commands based on your current task:
 
 ---
 
-## An Important Note from the Senior Auditor 🐾
+## A Polite Request from the Senior Auditor 🎀🐾
 
 <p align="center">
-  <img src="assets/guardian-cat.png" alt="Igotchu Senior Auditor Meme Cat" width="520">
+  <img src="assets/cute-auditor-cat.jpg" alt="Cute Senior Auditor Cat asking for a GitHub star" width="320">
 </p>
 
-The Senior Auditor spent 109 seconds running 97 unit tests, evaluating 189 catalog checks, and tracking down concurrency races so your users don't discover them in production.
+<p align="center">
+  <em>"I checked 189 production hazards, ran 101 tests, and caught that missing auth check before prod... may I have a tiny GitHub star, pookie? 🥺👉👈"</em>
+</p>
 
-If Igotchu saved you from a 2:00 AM production outage, an unauthenticated admin route, an unpinned CI action, or a subtle database double-spend, **please consider starring the repository on GitHub!** It keeps the auditor well-supplied with treats and purring contentedly.
+If **Igotchu** had your back and saved you from a 2:00 AM production outage, an unauthenticated admin route, an unpinned CI action, or a subtle database double-spend, **please drop a star on the repo!** It keeps the Senior Auditor stocked up on treats and looking adorable while guarding your codebase.
 
 ---
 
