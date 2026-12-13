@@ -182,7 +182,7 @@ Once installed, use any of the specialized commands based on your current task:
 </p>
 
 <p align="center">
-  <em>"I caught that missing auth check before you shipped to prod... pretty please spare a GitHub star?"</em>
+  <em>"I checked 189 production hazards, ran 101 tests, and caught that missing auth check before prod... may I have a tiny GitHub star, pookie? 🥺👉👈"</em>
 </p>
 
 If **Igotchu** had your back and saved you from a 2:00 AM production outage, an unauthenticated admin route, an unpinned CI action, or a subtle database double-spend, **please drop a star on the repo!** It keeps the Senior Auditor stocked up on treats and looking adorable while guarding your codebase.
