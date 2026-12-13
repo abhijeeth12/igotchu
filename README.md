@@ -182,7 +182,7 @@ Once installed, use any of the specialized commands based on your current task:
 </p>
 
 <p align="center">
-  <em>"Wait... you're leaving without dropping a GitHub star? After everything I audited for you?"</em>
+  <em>"Wait... you're leaving without dropping a GitHub star?"</em>
 </p>
 
 If **Igotchu** had your back and saved you from a 2:00 AM production outage, an unauthenticated admin route, an unpinned CI action, or a subtle database double-spend, **please drop a star on the repo!** It keeps the Senior Auditor stocked up on treats and looking adorable while guarding your codebase.
