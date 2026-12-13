@@ -29,55 +29,28 @@ AI coding agents make it effortless to build web applications, APIs, and backgro
 
 ---
 
-## Quick Setup
 ## Quick Setup (1-Command Install)
 
 Igotchu runs anywhere with **zero external dependencies** (Python 3.9+ standard library only).
 Install and configure Igotchu across all your AI coding assistants in seconds with **zero repository cloning, zero zip extraction, and zero external runtime dependencies**.
 
-Choose your AI coding environment:
 ### Option A: Install via NPX / NPM (Recommended)
 
 Run directly with **npx** (auto-detects all installed assistants on your machine):
 
 ```bash
-# -----------------------------------------------------------------------------
-# 1. Claude Code
-# -----------------------------------------------------------------------------
-/plugin marketplace add ./path/to/igotchu
-/plugin install igotchu@igotchu-marketplace
 npx igotchu install
 ```
 
-# -----------------------------------------------------------------------------
-# 2. Antigravity (Google AGY / Gemini CLI)
-# -----------------------------------------------------------------------------
-# Windows (PowerShell):
-.\install.ps1 -Agent antigravity -Scope user
-# Linux / macOS:
-./install.sh --agent antigravity --scope user
-Or install globally to use the convenient `eg` command anytime:
+Or install globally to use the convenient `igc` command anytime:
 
-# -----------------------------------------------------------------------------
-# 3. Cursor IDE
-# -----------------------------------------------------------------------------
-# Windows (PowerShell):
-.\install.ps1 -Agent cursor -Scope user
-# Linux / macOS:
-./install.sh --agent cursor --scope user
 ```bash
 npm install -g igotchu
 igc install
 ```
 
-# -----------------------------------------------------------------------------
-# 4. OpenAI Codex & Agent Skills Hosts
-# -----------------------------------------------------------------------------
-# Windows (PowerShell):
-.\install.ps1 -Agent codex -Scope user
-# Linux / macOS:
-./install.sh --agent codex --scope user
 **Target a specific AI assistant directly:**
+
 ```bash
 igc install cursor        # Cursor IDE (~/.cursor/skills - syncs to Cloud Agents)
 igc install claude        # Claude Code (~/.claude/skills)
@@ -89,21 +62,6 @@ igc install opencode      # OpenCode (~/.config/opencode/skills)
 igc install --all         # Install across all supported environments at once
 ```
 
-# -----------------------------------------------------------------------------
-# 5. OpenCode & GitHub Copilot
-# -----------------------------------------------------------------------------
-# Windows (PowerShell):
-.\install.ps1 -Agent opencode -Scope user
-# Linux / macOS:
-./install.sh --agent opencode --scope user
----
-
-# -----------------------------------------------------------------------------
-# 6. Standalone Python CLI (CI / Automated Pipelines)
-# -----------------------------------------------------------------------------
-git clone https://github.com/abhijeeth12/igotchu.git
-cd igotchu
-python3 skills/igotchu/scripts/igc.py validate --catalog
 ### Option B: Direct Shell One-Liners (No Node.js Required)
 
 If you don't use npm/Node.js, run the remote one-liner directly in your terminal:
@@ -117,6 +75,23 @@ If you don't use npm/Node.js, run the remote one-liner directly in your terminal
   ```powershell
   irm https://raw.githubusercontent.com/abhijeeth12/igotchu/main/install.ps1 | iex
   ```
+
+### Option C: Local Clone / Claude Code Plugin / Standalone Python CLI
+
+```bash
+# 1. Claude Code Plugin
+/plugin marketplace add ./path/to/igotchu
+/plugin install igotchu@igotchu-marketplace
+
+# 2. Local Installer Scripts (Antigravity, Cursor, Codex, OpenCode, Copilot)
+.\install.ps1 -Agent antigravity -Scope user   # Windows (PowerShell)
+./install.sh --agent antigravity --scope user   # Linux / macOS
+
+# 3. Standalone Python CLI (CI / Automated Pipelines)
+git clone https://github.com/abhijeeth12/igotchu.git
+cd igotchu
+python3 skills/igotchu/scripts/igc.py validate --catalog
+```
 
 ---
 
