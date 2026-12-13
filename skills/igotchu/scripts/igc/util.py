@@ -1,0 +1,309 @@
+"""Shared helpers: repository walking, safe file reading, redaction, evidence records.
+
+Everything here is read-only with respect to the target repository.
+Python 3.9+ standard library only.
+"""
+from __future__ import annotations
+
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional
+
+TOOL_VERSION = "0.1.0"
+
+SKIP_DIRS = {
+    ".git", "node_modules", "bower_components", "dist", "build", "out", ".next", ".nuxt",
+    ".svelte-kit", ".output", "coverage", ".nyc_output", "vendor", "venv", ".venv", "env",
+    "__pycache__", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".tox", "target", ".terraform",
+    "Pods", ".gradle", ".dart_tool", ".idea", ".vscode", ".turbo", ".cache", ".parcel-cache",
+    ".igotchu", ".expo", "DerivedData", ".serverless", "site-packages",
+}
+
+TEXT_EXTS = {
+    ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte", ".astro",
+    ".py", ".rb", ".go", ".rs", ".java", ".kt", ".kts", ".scala", ".cs", ".php", ".swift", ".m",
+    ".dart", ".sql", ".prisma", ".graphql", ".gql", ".html", ".htm", ".css", ".scss",
+    ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".env", ".properties", ".xml",
+    ".tf", ".tfvars", ".hcl", ".sh", ".bash", ".zsh", ".ps1", ".md", ".mdx", ".txt", ".gradle",
+    ".plist", ".dockerfile", ".lock", ".mod", ".sum", ".csproj", ".ex", ".exs", ".erb", ".ejs",
+    ".hbs", ".j2", ".jinja", ".tpl",
+}
+TEXT_NAMES = {
+    "Dockerfile", "Containerfile", "Makefile", "Procfile", "Gemfile", "Pipfile", "Jenkinsfile",
+    ".gitignore", ".dockerignore", ".npmrc", ".env", "requirements.txt", "go.mod", "Cargo.toml",
+    "robots.txt", "CODEOWNERS", "Brewfile",
+}
+SOURCE_EXTS = {
+    ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte", ".astro",
+    ".py", ".rb", ".go", ".rs", ".java", ".kt", ".scala", ".cs", ".php", ".swift", ".dart",
+    ".ex", ".exs",
+}
+LANG_BY_EXT = {
+    ".js": "JavaScript", ".jsx": "JavaScript", ".mjs": "JavaScript", ".cjs": "JavaScript",
+    ".ts": "TypeScript", ".tsx": "TypeScript", ".mts": "TypeScript", ".cts": "TypeScript",
+    ".vue": "Vue", ".svelte": "Svelte", ".astro": "Astro", ".py": "Python", ".rb": "Ruby",
+    ".go": "Go", ".rs": "Rust", ".java": "Java", ".kt": "Kotlin", ".scala": "Scala",
+    ".cs": "C#", ".php": "PHP", ".swift": "Swift", ".dart": "Dart", ".ex": "Elixir",
+    ".exs": "Elixir", ".sql": "SQL", ".tf": "Terraform", ".sh": "Shell", ".html": "HTML",
+    ".css": "CSS", ".scss": "SCSS",
+}
+MAX_FILE_BYTES = 1_000_000
+
+TEST_PATH_RE = re.compile(
+    r"(^|/)(tests?|__tests__|spec|specs|e2e|cypress|playwright|testdata|test-data)(/|$)"
+    r"|(\.|_|-)(test|spec)\.[a-z]+$|(^|/)test_[^/]+\.py$|_test\.(go|py)$|conftest\.py$",
+    re.I,
+)
+FIXTURE_PATH_RE = re.compile(r"(^|/)(fixtures?|__fixtures__|mocks?|__mocks__|examples?|samples?|stories)(/|$)", re.I)
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def is_test_path(rel: str) -> bool:
+    return bool(TEST_PATH_RE.search(rel))
+
+
+def is_fixture_path(rel: str) -> bool:
+    return bool(FIXTURE_PATH_RE.search(rel))
+
+
+def is_text_candidate(rel: str) -> bool:
+    p = Path(rel)
+    if p.name in TEXT_NAMES or p.name.startswith(".env") or p.name.startswith("Dockerfile"):
+        return True
+    return p.suffix.lower() in TEXT_EXTS
+
+
+def run(cmd: List[str], cwd: Optional[str] = None, timeout: int = 60) -> subprocess.CompletedProcess:
+    """Run a command without a shell. Never raises on non-zero exit."""
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+
+
+def git_info(root: str) -> Dict:
+    info = {"is_git": False}
+    try:
+        r = run(["git", "-C", root, "rev-parse", "--is-inside-work-tree"], timeout=10)
+        if r.returncode != 0 or r.stdout.strip() != "true":
+            return info
+        info["is_git"] = True
+        head = run(["git", "-C", root, "rev-parse", "HEAD"], timeout=10)
+        info["commit"] = head.stdout.strip() if head.returncode == 0 else None
+        st = run(["git", "-C", root, "status", "--porcelain"], timeout=30)
+        info["dirty"] = bool(st.stdout.strip()) if st.returncode == 0 else None
+        br = run(["git", "-C", root, "rev-parse", "--abbrev-ref", "HEAD"], timeout=10)
+        info["branch"] = br.stdout.strip() if br.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):  # git missing or hung: report what we have
+        pass
+    return info
+
+
+def git_tracked(root: str) -> Optional[set]:
+    """Tracked files relative to root, or None when root is not a git work tree."""
+    try:
+        r = run(["git", "-C", root, "ls-files", "-z"], timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    return {p for p in r.stdout.split("\0") if p}
+
+
+def git_ignored(root: str, rels: List[str]) -> set:
+    if not rels:
+        return set()
+    try:
+        r = subprocess.run(["git", "-C", root, "check-ignore", "--stdin"], input="\n".join(rels),
+                           capture_output=True, text=True, timeout=30)
+        return {line.strip() for line in r.stdout.splitlines() if line.strip()}
+    except (OSError, subprocess.SubprocessError):
+        return set()
+
+
+class Repo:
+    """Read-only view over a repository with cached file contents."""
+
+    def __init__(self, root: str, exclude: Optional[List[str]] = None):
+        self.root = os.path.abspath(root)
+        self.exclude = list(exclude or []) + load_config(self.root).get("exclude", [])
+        self._cache: Dict[str, Optional[str]] = {}
+        self.files = self._walk()
+        self.git = git_info(self.root)
+        self.tracked = git_tracked(self.root) if self.git.get("is_git") else None
+
+    def _excluded(self, rel: str) -> bool:
+        return any(fnmatch.fnmatch(rel, pat) or rel.startswith(pat.rstrip("/*") + "/")
+                   for pat in self.exclude)
+
+    def _walk(self) -> List[str]:
+        out = []
+        for dirpath, dirnames, filenames in os.walk(self.root):
+            dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.endswith(".egg-info"))
+            for fn in sorted(filenames):
+                full = os.path.join(dirpath, fn)
+                rel = os.path.relpath(full, self.root).replace(os.sep, "/")
+                if self._excluded(rel) or os.path.islink(full):
+                    continue
+                out.append(rel)
+        return out
+
+    def read(self, rel: str) -> Optional[str]:
+        if rel in self._cache:
+            return self._cache[rel]
+        full = os.path.join(self.root, rel)
+        text = None
+        try:
+            if os.path.getsize(full) <= MAX_FILE_BYTES:
+                with open(full, "rb") as fh:
+                    data = fh.read()
+                if b"\0" not in data[:4096]:
+                    text = data.decode("utf-8", errors="replace")
+        except OSError:
+            text = None
+        self._cache[rel] = text
+        return text
+
+    def lines(self, rel: str) -> List[str]:
+        t = self.read(rel)
+        return t.splitlines() if t is not None else []
+
+    def exists(self, rel: str) -> bool:
+        return os.path.exists(os.path.join(self.root, rel))
+
+    def text_files(self, under: str = "") -> List[str]:
+        prefix = (under.rstrip("/") + "/") if under and under != "." else ""
+        return [f for f in self.files if f.startswith(prefix) and is_text_candidate(f)]
+
+    def source_files(self, under: str = "", include_tests: bool = False) -> List[str]:
+        prefix = (under.rstrip("/") + "/") if under and under != "." else ""
+        out = []
+        for f in self.files:
+            if not f.startswith(prefix) or Path(f).suffix.lower() not in SOURCE_EXTS:
+                continue
+            if not include_tests and (is_test_path(f) or is_fixture_path(f)):
+                continue
+            out.append(f)
+        return out
+
+    def file_hash(self, rel: str) -> Optional[str]:
+        try:
+            with open(os.path.join(self.root, rel), "rb") as fh:
+                return hashlib.sha256(fh.read()).hexdigest()[:16]
+        except OSError:
+            return None
+
+
+def load_config(root: str) -> Dict:
+    path = os.path.join(root, ".igotchu", "config.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+# ---------------------------------------------------------------------------
+# Redaction. Reports and ledgers must never contain secret values.
+# ---------------------------------------------------------------------------
+SECRET_VALUE_PATTERNS = [
+    re.compile(r"AKIA[0-9A-Z]{16}"),
+    re.compile(r"ASIA[0-9A-Z]{16}"),
+    re.compile(r"(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{10,}"),
+    re.compile(r"whsec_[0-9A-Za-z]{10,}"),
+    re.compile(r"gh[pousr]_[0-9A-Za-z]{30,}"),
+    re.compile(r"github_pat_[0-9A-Za-z_]{40,}"),
+    re.compile(r"xox[baprs]-[0-9A-Za-z-]{10,}"),
+    re.compile(r"sk-(?:proj-|ant-)?[0-9A-Za-z_-]{20,}"),
+    re.compile(r"AIza[0-9A-Za-z_-]{35}"),
+    re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----"),
+    re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
+    re.compile(r"(?i)(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp)://[^:\s/]+:[^@\s]{3,}@"),
+]
+ASSIGNMENT_SECRET_RE = re.compile(
+    r"""(?i)((?:password|passwd|secret|api[_-]?key|access[_-]?key|private[_-]?key|token|client[_-]?secret)"""
+    r"""[A-Za-z0-9_]*\s*[:=]\s*['"])([^'"\s]{6,})(['"])"""
+)
+
+
+# Unquoted assignments: env files / shell (`JWT_SECRET=abc`) and YAML/INI keys (`password: abc`).
+ENV_SECRET_RE = re.compile(
+    r"""\b((?:export\s+)?[A-Z0-9_]*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|DSN|CREDENTIALS?)[A-Z0-9_]*\s*[=:]\s*)"""
+    r"""(?!['"]|\$\{|\[REDACTED|process\.env|os\.|getenv|ENV\[)([^\s'"#]{4,})(?=\s|$|#)""")
+KEY_LINE_SECRET_RE = re.compile(
+    r"""(?im)^(\s*[\w.-]*(?:password|passwd|secret|token|api[_-]?key|client[_-]?secret|private[_-]?key)[\w.-]*\s*[:=]\s*)(?!['"]|\$\{|\[REDACTED)([^\s'"#{(]{4,})\s*$""")
+
+
+def redact(text: str) -> str:
+    if not text:
+        return text
+    out = text
+    for pat in SECRET_VALUE_PATTERNS:
+        out = pat.sub(lambda m: m.group(0)[:4] + "…[REDACTED]", out)
+    out = ASSIGNMENT_SECRET_RE.sub(lambda m: m.group(1) + "[REDACTED]" + m.group(3), out)
+    out = ENV_SECRET_RE.sub(lambda m: m.group(1) + "[REDACTED]", out)
+    out = KEY_LINE_SECRET_RE.sub(lambda m: m.group(1) + "[REDACTED]", out)
+    return out
+
+
+def contains_secret(text: str) -> bool:
+    return bool(text) and redact(text) != text
+
+
+def snippet(line: str, limit: int = 160) -> str:
+    s = redact(line.strip())
+    return s if len(s) <= limit else s[: limit - 1] + "…"
+
+
+def evidence(kind: str, ref: Optional[str] = None, note: str = "", excerpt: Optional[str] = None,
+             source: str = "script", file_hash: Optional[str] = None, **extra) -> Dict:
+    """Build an evidence record. kind: file|absence|detector|command|runtime|user|research|discovery."""
+    ev = {"kind": kind, "note": note, "source": source, "collected_at": now_iso()}
+    if ref:
+        ev["ref"] = ref
+    if excerpt:
+        ev["excerpt"] = snippet(excerpt)
+    if file_hash:
+        ev["file_hash"] = file_hash
+    ev.update({k: v for k, v in extra.items() if v is not None})
+    return ev
+
+
+def line_of(text: str, index: int) -> int:
+    return text.count("\n", 0, index) + 1
+
+
+def find_all(repo: Repo, files: Iterable[str], pattern: re.Pattern, limit: int = 200) -> List[Dict]:
+    """Return [{file, line, text}] for regex matches (line-oriented)."""
+    hits = []
+    for f in files:
+        for i, line in enumerate(repo.lines(f), 1):
+            if pattern.search(line):
+                hits.append({"file": f, "line": i, "text": line})
+                if len(hits) >= limit:
+                    return hits
+    return hits
+
+
+def write_json(path: str, data) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2, sort_keys=False)
+        fh.write("\n")
+    os.replace(tmp, path)
+
+
+def read_json(path: str):
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def skill_dir() -> str:
+    return str(Path(__file__).resolve().parents[2])

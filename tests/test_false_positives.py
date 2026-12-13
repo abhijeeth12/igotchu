@@ -8,7 +8,7 @@ from helpers import audit, check, prov
 
 
 def repo_with(files: dict) -> str:
-    root = tempfile.mkdtemp(prefix="eg-fp-")
+    root = tempfile.mkdtemp(prefix="igc-fp-")
     for rel, content in files.items():
         path = os.path.join(root, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -40,7 +40,7 @@ class StringLiterals(unittest.TestCase):
             self.assertEqual(prov(l, cid), "ISSUE FOUND", cid)
 
     def test_framework_names_in_docs_do_not_make_a_server(self):
-        from eg.discover import discover
+        from igc.discover import discover
         d = discover(repo_with({"tool.py": 'HELP = "detects express(), FastAPI(), Flask(__name__) and createServer"\n'}))
         self.assertNotIn("http_server", d["signals"])
 
@@ -78,7 +78,7 @@ class Secrets(unittest.TestCase):
 
 class Redaction(unittest.TestCase):
     def test_redaction_forms(self):
-        from eg.util import redact
+        from igc.util import redact
         v = "q8Zt3" + "Lw9vX"
         for raw in (f"JWT_SECRET={v}", f"export API_KEY={v}", f"password: {v}", f'api_key = "{v}"', f"DB_PASSWORD: {v}"):
             self.assertNotIn(v, redact(raw), raw)

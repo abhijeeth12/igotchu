@@ -10,9 +10,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-SKILL = os.path.join(ROOT, "skills", "engineering-guardian")
+SKILL = os.path.join(ROOT, "skills", "igotchu")
 SCRIPTS = os.path.join(SKILL, "scripts")
-EG = os.path.join(SCRIPTS, "eg.py")
+IGC = os.path.join(SCRIPTS, "igc.py")
 FIXTURES = os.path.join(HERE, "fixtures")
 sys.path.insert(0, SCRIPTS)
 
@@ -25,7 +25,7 @@ FAKE = {
 
 
 def materialize(name: str, git: bool = False) -> str:
-    dst = os.path.join(tempfile.mkdtemp(prefix=f"eg-{name}-"), name)
+    dst = os.path.join(tempfile.mkdtemp(prefix=f"igc-{name}-"), name)
     shutil.copytree(os.path.join(FIXTURES, name), dst)
     for d, _, files in os.walk(dst):
         for f in files:
@@ -55,16 +55,16 @@ def load(path: str):
         return json.load(fh)
 
 
-def eg(*args, check=True):
-    p = subprocess.run([sys.executable, EG] + list(args), capture_output=True, text=True)
+def igc(*args, check=True):
+    p = subprocess.run([sys.executable, IGC] + list(args), capture_output=True, text=True)
     if check and p.returncode not in (0,):
-        raise AssertionError(f"eg.py {' '.join(args)} failed ({p.returncode}):\n{p.stdout}\n{p.stderr}")
+        raise AssertionError(f"igc.py {' '.join(args)} failed ({p.returncode}):\n{p.stdout}\n{p.stderr}")
     return p
 
 
 def audit(repo: str, *extra) -> dict:
-    out = tempfile.mkdtemp(prefix="eg-audit-")
-    eg("audit", repo, "--out", out, *extra)
+    out = tempfile.mkdtemp(prefix="igc-audit-")
+    igc("audit", repo, "--out", out, *extra)
     with open(os.path.join(out, "ledger.json")) as fh:
         ledger = json.load(fh)
     ledger["_path"] = os.path.join(out, "ledger.json")
@@ -79,7 +79,7 @@ def prov(ledger: dict, cid: str) -> str:
     return check(ledger, cid)["provisional"]["state"]
 
 
-def tree_hash(root: str, skip=(".engineering-guardian",)) -> dict:
+def tree_hash(root: str, skip=(".igotchu",)) -> dict:
     out = {}
     for d, dirs, files in os.walk(root):
         dirs[:] = [x for x in dirs if x not in skip and x != ".git"]

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Generates the comprehensive technical specification and manual for Engineering Guardian as a high-fidelity PDF.
+Generates the comprehensive technical specification and manual for Igotchu as a high-fidelity PDF.
 """
 import glob
 import json
@@ -9,9 +9,9 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CHECKS_DIR = os.path.join(HERE, "skills", "engineering-guardian", "checks")
-OUTPUT_HTML = os.path.join(HERE, "Engineering-Guardian-Manual.html")
-OUTPUT_PDF = os.path.join(HERE, "Engineering-Guardian-Manual.pdf")
+CHECKS_DIR = os.path.join(HERE, "skills", "igotchu", "checks")
+OUTPUT_HTML = os.path.join(HERE, "Igotchu-Manual.html")
+OUTPUT_PDF = os.path.join(HERE, "Igotchu-Manual.pdf")
 CHROME_PATH = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 
 def load_all_checks():
@@ -37,7 +37,7 @@ def generate_html(catalog, total_checks):
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Engineering Guardian — Comprehensive Technical Manual</title>
+<title>Igotchu — Comprehensive Technical Manual</title>
 <style>
   @page {
     size: A4;
@@ -49,7 +49,7 @@ def generate_html(catalog, total_checks):
       color: #64748b;
     }
     @bottom-left {
-      content: "Engineering Guardian — Technical Specification & Manual";
+      content: "Igotchu — Technical Specification & Manual";
       font-size: 8pt;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       color: #64748b;
@@ -305,7 +305,7 @@ def generate_html(catalog, total_checks):
     html.append("""
 <div class="cover">
   <div class="cover-tag">Senior-Engineering Intelligence & Assurance System</div>
-  <h1>Engineering Guardian</h1>
+  <h1>Igotchu</h1>
   <div class="cover-subtitle">
     Complete Technical Specification, Operating Architecture, and Master Verification Catalog for AI-Assisted Software Engineering.
   </div>
@@ -341,7 +341,7 @@ Modern AI coding models excel at generating functional code that satisfies the i
 </div>
 
 <p>
-<strong>Engineering Guardian</strong> solves this gap by functioning in three connected roles sharing a single project profile, one check catalog, and one cryptographic evidence model:
+<strong>Igotchu</strong> solves this gap by functioning in three connected roles sharing a single project profile, one check catalog, and one cryptographic evidence model:
 </p>
 
 <table>
@@ -359,7 +359,7 @@ Modern AI coding models excel at generating functional code that satisfies the i
       <td>Discovers repository stack mechanically; builds living baseline; uncovers missing requirements; evaluates technology choices against "extend what we have"; records Architecture Decision Records (ADRs).</td>
     </tr>
     <tr>
-      <td><strong>Engineering Guardian</strong></td>
+      <td><strong>Igotchu</strong></td>
       <td>In-Flight Implementation</td>
       <td>Sizes tasks by risk tier; loads only relevant domain standards; surfaces overlooked failure modes before code is written; challenges dangerous shortcuts; verifies changes with the project's own test suite.</td>
     </tr>
@@ -373,13 +373,13 @@ Modern AI coding models excel at generating functional code that satisfies the i
 
 <h2>Progressive Disclosure Architecture</h2>
 <p>
-Engineering Guardian avoids context window exhaustion through a strict four-level progressive disclosure hierarchy:
+Igotchu avoids context window exhaustion through a strict four-level progressive disclosure hierarchy:
 </p>
 <ul>
   <li><strong>Level 1 (Discovery):</strong> Agent host always inspects the ~1,000-character description trigger to activate when sensitive domains (auth, payments, db, infra, AI) are touched.</li>
   <li><strong>Level 2 (Core SKILL.md):</strong> Loaded into context when triggered. Contains the 9 non-negotiables, task-sizing logic, interaction policy, and routing tables (~2k tokens).</li>
   <li><strong>Level 3 (Targeted Knowledge):</strong> Loaded strictly on-demand. Touching a database only loads <code>domains/data.md</code>; touching billing only loads <code>domains/payments-commerce.md</code>.</li>
-  <li><strong>Level 4 (Deterministic Tools):</strong> The 168-check catalog and Python scanners (<code>scripts/eg.py</code>) are executed via shell commands rather than read into context, minimizing token consumption.</li>
+  <li><strong>Level 4 (Deterministic Tools):</strong> The 168-check catalog and Python scanners (<code>scripts/igc.py</code>) are executed via shell commands rather than read into context, minimizing token consumption.</li>
 </ul>
 
 <div class="page-break"></div>
@@ -486,7 +486,7 @@ The guardian actively monitors dialogue for common developer rationalizations th
     html.append("""
 <h1>3. Project Footprint & The Risk Engine</h1>
 <p>
-When initialized via <code>eg.py init</code>, Engineering Guardian creates a standardized directory inside the target project: <code>.engineering-guardian/</code>.
+When initialized via <code>igc.py init</code>, Igotchu creates a standardized directory inside the target project: <code>.igotchu/</code>.
 </p>
 
 <table>
@@ -589,7 +589,7 @@ Every change is classified into one of four risk tiers, determining the depth of
     html.append("""
 <h1>4. The 12 Operational Modes & Workflows</h1>
 <p>
-Engineering Guardian operates across 12 distinct workflows designed for every stage of software engineering:
+Igotchu operates across 12 distinct workflows designed for every stage of software engineering:
 </p>
 
 <table>
@@ -604,12 +604,12 @@ Engineering Guardian operates across 12 distinct workflows designed for every st
     <tr>
       <td><code>init</code></td>
       <td>Repository onboarding</td>
-      <td>Runs <code>eg.py init</code> to discover stack; verifies entry points; fills <code>PROFILE.md</code>; asks &le;3&ndash;5 critical business questions; derives project baseline rules; prints setup recommendations.</td>
+      <td>Runs <code>igc.py init</code> to discover stack; verifies entry points; fills <code>PROFILE.md</code>; asks &le;3&ndash;5 critical business questions; derives project baseline rules; prints setup recommendations.</td>
     </tr>
     <tr>
       <td><code>context</code></td>
       <td>Review/update baseline</td>
-      <td>Runs <code>eg.py context</code>; detects technological drift (e.g., newly added dependencies or signals); flags newly applicable catalog checks; updates <code>BASELINE.md</code>.</td>
+      <td>Runs <code>igc.py context</code>; detects technological drift (e.g., newly added dependencies or signals); flags newly applicable catalog checks; updates <code>BASELINE.md</code>.</td>
     </tr>
     <tr>
       <td><code>plan</code></td>
@@ -619,7 +619,7 @@ Engineering Guardian operates across 12 distinct workflows designed for every st
     <tr>
       <td><code>review</code></td>
       <td>Code / PR review</td>
-      <td>Runs <code>eg.py triage</code>; reviews diff in architectural context (callers, guards, schemas, DB); verifies trust boundaries and data integrity; runs tests; outputs findings by severity.</td>
+      <td>Runs <code>igc.py triage</code>; reviews diff in architectural context (callers, guards, schemas, DB); verifies trust boundaries and data integrity; runs tests; outputs findings by severity.</td>
     </tr>
     <tr>
       <td><code>architecture</code></td>
@@ -669,11 +669,11 @@ Engineering Guardian operates across 12 distinct workflows designed for every st
 The audit workflow follows a six-phase evidence progression for every in-scope check:
 </p>
 <pre><code>1. Scope & Permissions    &rarr; Confirm target, focus, depth, --run-tests, --online
-2. Deterministic Stage    &rarr; eg.py audit &rarr; ledger.json + review-queue.md
-3. Review Queue Pass      &rarr; Agent reads code & records evidence via eg.py record
+2. Deterministic Stage    &rarr; igc.py audit &rarr; ledger.json + review-queue.md
+3. Review Queue Pass      &rarr; Agent reads code & records evidence via igc.py record
 4. Dynamic & Ops Probes   &rarr; Part B (localhost probes) + Part C (user operational artifacts)
-5. Deterministic Verify   &rarr; eg.py verify &rarr; checks hashes, kinds, stale lines &rarr; challenge.md
-6. Independent Challenge  &rarr; eg-verifier subagent re-derives claims fresh &rarr; eg.py report</code></pre>
+5. Deterministic Verify   &rarr; igc.py verify &rarr; checks hashes, kinds, stale lines &rarr; challenge.md
+6. Independent Challenge  &rarr; igc-verifier subagent re-derives claims fresh &rarr; igc.py report</code></pre>
 
 <div class="page-break"></div>
 """)
@@ -745,7 +745,7 @@ The core knowledge base consists of <strong>168 validated checks</strong> distri
 <h2>The 3 Evidence Categories</h2>
 <ul>
   <li><strong>Part A &mdash; Repository / Configuration (145 checks):</strong> Facts decidable from git repository files (source code, manifests, lockfiles, migrations, tests, CI definitions, local tool outputs). Validated using AST/regex detectors or agent code inspection.</li>
-  <li><strong>Part B &mdash; Runtime / Application (9 checks):</strong> Facts requiring an active, running instance or test environment (route exposure, authentication headers, query execution plans, load tests). Validated via safe loopback probes (<code>eg.py probe auth</code>, <code>eg.py probe headers</code>) or recorded runtime logs.</li>
+  <li><strong>Part B &mdash; Runtime / Application (9 checks):</strong> Facts requiring an active, running instance or test environment (route exposure, authentication headers, query execution plans, load tests). Validated via safe loopback probes (<code>igc.py probe auth</code>, <code>igc.py probe headers</code>) or recorded runtime logs.</li>
   <li><strong>Part C &mdash; External / Operational (14 checks):</strong> Facts external to the repository (backup restore drill logs, alert routing exports, disaster recovery rehearsals, on-call rotations, cloud budget alerts). Must be provided by humans via <code>--evidence-kind user</code>. Stays <code>BLOCKED</code> until submitted.</li>
 </ul>
 
@@ -756,7 +756,7 @@ The core knowledge base consists of <strong>168 validated checks</strong> distri
     html.append("""
 <h1>6. The Python Toolkit & Verification Engine</h1>
 <p>
-The deterministic core (<code>scripts/eg.py</code>) is written strictly in Python 3.9+ standard library with <strong>zero third-party dependencies</strong>.
+The deterministic core (<code>scripts/igc.py</code>) is written strictly in Python 3.9+ standard library with <strong>zero third-party dependencies</strong>.
 </p>
 
 <table>
@@ -813,7 +813,7 @@ The deterministic core (<code>scripts/eg.py</code>) is written strictly in Pytho
 
 <h2>Rule-Based Audit Dispositions (No Percentages)</h2>
 <p>
-Engineering Guardian rejects misleading percentage scores (e.g., "85% ready"). Its disposition is strictly rule-derived:
+Igotchu rejects misleading percentage scores (e.g., "85% ready"). Its disposition is strictly rule-derived:
 </p>
 
 <table>
@@ -855,7 +855,7 @@ Engineering Guardian rejects misleading percentage scores (e.g., "85% ready"). I
     html.append("""
 <h1>7. Complete Check Catalog Index (168 Checks)</h1>
 <p>
-Below is the full catalog of all 168 checks defined in the Engineering Guardian specification, indexed by domain, requirement, severity, and acceptance criteria:
+Below is the full catalog of all 168 checks defined in the Igotchu specification, indexed by domain, requirement, severity, and acceptance criteria:
 </p>
 """)
 

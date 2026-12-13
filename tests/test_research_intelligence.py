@@ -1,11 +1,11 @@
-"""Comprehensive unit tests for Upgraded Research Intelligence (scripts/eg/research.py)."""
+"""Comprehensive unit tests for Upgraded Research Intelligence (scripts/igc/research.py)."""
 import os
 import shutil
 import tempfile
 import unittest
 
 from helpers import ROOT, read, load
-from eg.research import (
+from igc.research import (
     reconstruct_components,
     list_sources,
     get_source,
@@ -23,13 +23,13 @@ from eg.research import (
 
 class TestResearchIntelligence(unittest.TestCase):
     def setUp(self):
-        self.temp_dir = tempfile.mkdtemp(prefix="eg-test-res-intel-")
+        self.temp_dir = tempfile.mkdtemp(prefix="igc-test-res-intel-")
         self.fixture_dir = os.path.join(ROOT, "tests", "fixtures", "backend-express-payments")
 
     def tearDown(self):
         shutil.rmtree(self.temp_dir, ignore_errors=True)
-        fixture_eg = os.path.join(self.fixture_dir, ".engineering-guardian")
-        shutil.rmtree(fixture_eg, ignore_errors=True)
+        fixture_igc = os.path.join(self.fixture_dir, ".igotchu")
+        shutil.rmtree(fixture_igc, ignore_errors=True)
 
     def test_source_registry_integrity(self):
         self.assertGreaterEqual(len(SOURCE_REGISTRY), 10)

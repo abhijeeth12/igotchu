@@ -4,21 +4,21 @@
 
 | Host | How to invoke | Auto-activation |
 |---|---|---|
-| Claude Code (plugin) | `/engineering-guardian:<command> [args]` | core skill activates from its description for risky work |
-| Claude Code (skill only) | `/engineering-guardian <command> [args]` or ask in words | yes |
-| Codex | `$engineering-guardian <command>` or `/skills` | yes |
-| Cursor / Copilot / OpenCode | `/engineering-guardian` (or the host's skill picker) + the command in words | yes |
-| Gemini CLI / Antigravity | the host's skill activation (`/engineering-guardian`, `activate_skill`) | yes |
+| Claude Code (plugin) | `/igotchu:<command> [args]` | core skill activates from its description for risky work |
+| Claude Code (skill only) | `/igotchu <command> [args]` or ask in words | yes |
+| Codex | `$igotchu <command>` or `/skills` | yes |
+| Cursor / Copilot / OpenCode | `/igotchu` (or the host's skill picker) + the command in words | yes |
+| Gemini CLI / Antigravity | the host's skill activation (`/igotchu`, `activate_skill`) | yes |
 
-Outside the Claude Code plugin there are no namespaced commands; say the mode ("engineering-guardian:
+Outside the Claude Code plugin there are no namespaced commands; say the mode ("igotchu:
 plan adding refunds") and the skill routes to the matching workflow.
 
 ## Commands
 
 | Command | Purpose | Writes |
 |---|---|---|
-| `init [repo]` | Discover the project; create `.engineering-guardian/` profile, baseline, decision log, config; ask ≤5 essential questions | `.engineering-guardian/` only |
-| `context [what changed]` | Detect drift (new technologies/signals → newly applicable checks); update profile/baseline; supersede decisions via ADR | `.engineering-guardian/` |
+| `init [repo]` | Discover the project; create `.igotchu/` profile, baseline, decision log, config; ask ≤5 essential questions | `.igotchu/` only |
+| `context [what changed]` | Detect drift (new technologies/signals → newly applicable checks); update profile/baseline; supersede decisions via ADR | `.igotchu/` |
 | `plan <task>` | Pre-implementation assessment: touched contracts/data/boundaries, missing requirements bucketed (this change / before release / separate / optional), simplest design, verification plan | nothing (ADR if a significant decision) |
 | `review [--staged \| --base REF]` | Risk-triaged review of current changes in architectural context; findings with evidence, confidence, fix, verification | nothing |
 | `architecture <proposal>` | Options incl. "extend what we have"; trade-offs; recommendation with revisit trigger; ADR | ADR |
@@ -30,7 +30,7 @@ plan adding refunds") and the skill routes to the matching workflow.
 | `security-audit` | Focus: security, supply chain, compliance, AI safety | audit output dir only |
 | `production-check` | Focus: release (mandatory + operations, infrastructure, data, testing, reliability) | audit output dir only |
 
-## Toolkit (`python3 skills/engineering-guardian/scripts/eg.py …`)
+## Toolkit (`python3 skills/igotchu/scripts/igc.py …`)
 
 | Subcommand | Notes |
 |---|---|
@@ -46,7 +46,7 @@ plan adding refunds") and the skill routes to the matching workflow.
 | `probe headers\|auth --base-url http://localhost:PORT [--paths /,/app] [--ledger L] [--allow-host H]` | safe Part B evidence |
 | `validate [--catalog] [--ledger L]` | schema and consistency validation |
 
-## Project files (`.engineering-guardian/`)
+## Project files (`.igotchu/`)
 
 | File | Owner | Purpose |
 |---|---|---|
@@ -62,18 +62,18 @@ Commit everything except `audits/`.
 
 ## Optional automation (enable only with team agreement)
 
-- Claude Code hook: set `"hooks": {"risk_reminders": true}` in `.engineering-guardian/config.json`.
+- Claude Code hook: set `"hooks": {"risk_reminders": true}` in `.igotchu/config.json`.
   After the agent edits a high/critical-risk file it receives a short reminder of related checks and any
   deterministic findings in that file (once per risk category per session).
-- CI: `adapters/ci/engineering-guardian-scan.yml` (fails on blocker findings, prints PR triage).
+- CI: `adapters/ci/igotchu-scan.yml` (fails on blocker findings, prints PR triage).
 - Pre-commit: `adapters/pre-commit/pre-commit.sh` (blocks high-confidence secrets, warns on the rest).
-- Rules: `adapters/cursor/engineering-guardian.mdc`, `adapters/antigravity/engineering-guardian.md`,
+- Rules: `adapters/cursor/igotchu.mdc`, `adapters/antigravity/igotchu.md`,
   `adapters/agents-md-snippet.md` (for AGENTS.md / CLAUDE.md).
 
 ## Example session (abridged)
 
 ```
-> /engineering-guardian:plan add POST /orders/:id/refund via Stripe
+> /igotchu:plan add POST /orders/:id/refund via Stripe
 Plan: refund a paid order through Stripe and mark it refunded
 Risk: high — money movement, public API, state change
 Requirements

@@ -1,8 +1,8 @@
 {
-  "name": "engineering-guardian",
+  "name": "igotchu",
   "version": "0.1.0",
   "description": "Proactive senior-engineering partner for AI coding agents: discovers the project, builds a project-specific engineering baseline, surfaces overlooked requirements before and during implementation, reviews changes in context, and runs evidence-gated production-readiness audits (PASS / ISSUE FOUND / UNVERIFIED / NOT APPLICABLE / BLOCKED) with independent verification.",
-  "author": { "name": "Engineering Guardian contributors" },
+  "author": { "name": "Igotchu contributors" },
   "license": "MIT",
   "keywords": ["engineering", "code-review", "architecture", "security", "production-readiness", "audit", "testing", "agent-skills"],
   "experimental": { "evals": "evals" }

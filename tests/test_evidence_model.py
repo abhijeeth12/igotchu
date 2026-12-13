@@ -6,9 +6,9 @@ import os
 import tempfile
 import unittest
 
-from helpers import FAKE, load, read, audit, check, eg, materialize, tree_hash
+from helpers import FAKE, load, read, audit, check, igc, materialize, tree_hash
 
-from eg.report import disposition
+from igc.report import disposition
 
 
 
@@ -19,34 +19,34 @@ class RecordRules(unittest.TestCase):
         self.ledger = audit(self.repo)["_path"]
 
     def test_pass_without_evidence_rejected(self):
-        p = eg("record", self.ledger, "--check", "PAY-STATE-001", "--state", "PASS", "--reasoning", "looks fine", check=False)
+        p = igc("record", self.ledger, "--check", "PAY-STATE-001", "--state", "PASS", "--reasoning", "looks fine", check=False)
         self.assertEqual(p.returncode, 2)
         self.assertIn("requires at least one --evidence", p.stderr)
 
     def test_reasoning_required(self):
-        p = eg("record", self.ledger, "--check", "PAY-STATE-001", "--state", "UNVERIFIED", check=False)
+        p = igc("record", self.ledger, "--check", "PAY-STATE-001", "--state", "UNVERIFIED", check=False)
         self.assertEqual(p.returncode, 2)
 
     def test_evidence_must_point_at_real_lines(self):
-        p = eg("record", self.ledger, "--check", "PAY-STATE-001", "--state", "PASS", "--reasoning", "x",
+        p = igc("record", self.ledger, "--check", "PAY-STATE-001", "--state", "PASS", "--reasoning", "x",
                "--evidence", "src/routes/orders.js:999::nope", check=False)
         self.assertEqual(p.returncode, 2)
         self.assertIn("out of range", p.stderr)
-        p = eg("record", self.ledger, "--check", "PAY-STATE-001", "--state", "PASS", "--reasoning", "x",
+        p = igc("record", self.ledger, "--check", "PAY-STATE-001", "--state", "PASS", "--reasoning", "x",
                "--evidence", "src/nope.js:1::nope", check=False)
         self.assertIn("does not exist", p.stderr)
 
     def test_issue_requires_severity_and_confidence(self):
-        p = eg("record", self.ledger, "--check", "BE-AUTHZ-001", "--state", "ISSUE", "--reasoning", "x",
+        p = igc("record", self.ledger, "--check", "BE-AUTHZ-001", "--state", "ISSUE", "--reasoning", "x",
                "--evidence", "src/routes/orders.js:9::no owner filter", check=False)
         self.assertEqual(p.returncode, 2)
 
     def test_env_file_evidence_is_redacted_everywhere(self):
         secret = FAKE["{{FAKE_GENERIC}}"]
-        eg("record", self.ledger, "--check", "SEC-SECRETS-002", "--state", "ISSUE", "--severity", "major", "--confidence", "high",
+        igc("record", self.ledger, "--check", "SEC-SECRETS-002", "--state", "ISSUE", "--severity", "major", "--confidence", "high",
            "--reasoning", "env file holds a real secret", "--evidence", ".env:1::JWT_SECRET defined")
-        eg("verify", self.ledger)
-        eg("report", self.ledger)
+        igc("verify", self.ledger)
+        igc("report", self.ledger)
         for f in ("ledger.json", "report.md", "challenge.md"):
             self.assertNotIn(secret, read(os.path.join(os.path.dirname(self.ledger), f)), f)
 
@@ -57,12 +57,12 @@ class RecordRules(unittest.TestCase):
                                            "excerpt": f"JWT_SECRET={secret}"})
         with open(self.ledger, "w") as fh:
             json.dump(l, fh)
-        eg("verify", self.ledger)
+        igc("verify", self.ledger)
         self.assertNotIn(secret, read(self.ledger))
         self.assertTrue(any(x["rule"] == "redaction" for x in load(self.ledger)["verification_log"]))
 
     def test_excerpt_is_captured_from_file_not_agent(self):
-        eg("record", self.ledger, "--check", "BE-AUTHZ-001", "--state", "ISSUE", "--severity", "blocker", "--confidence", "high",
+        igc("record", self.ledger, "--check", "BE-AUTHZ-001", "--state", "ISSUE", "--severity", "blocker", "--confidence", "high",
            "--reasoning", "GET /:id returns any order; no owner check", "--evidence", "src/routes/orders.js:11::query not scoped to user")
         ev = check(load(self.ledger), "BE-AUTHZ-001")["evidence"][-1]
         self.assertIn("SELECT * FROM orders", ev["excerpt"])
@@ -75,11 +75,11 @@ class VerifyRules(unittest.TestCase):
         self.ledger = audit(self.repo)["_path"]
 
     def verify(self):
-        eg("verify", self.ledger)
+        igc("verify", self.ledger)
         return load(self.ledger)
 
     def test_agent_pass_contradicted_by_detector(self):
-        eg("record", self.ledger, "--check", "PAY-IDEMP-001", "--state", "PASS", "--reasoning", "Stripe dedupes",
+        igc("record", self.ledger, "--check", "PAY-IDEMP-001", "--state", "PASS", "--reasoning", "Stripe dedupes",
            "--evidence", "src/services/payments.js:6::create call")
         l = self.verify()
         self.assertEqual(check(l, "PAY-IDEMP-001")["final"]["state"], "ISSUE FOUND")
@@ -88,17 +88,17 @@ class VerifyRules(unittest.TestCase):
     def test_dismissed_findings_allow_pass(self):
         c = check(load(self.ledger), "UNI-ERR-001")
         fid = str(c["findings"][0]["id"])
-        eg("record", self.ledger, "--check", "UNI-ERR-001", "--state", "PASS", "--reasoning", "refund errors are handled upstream (fixture)",
+        igc("record", self.ledger, "--check", "UNI-ERR-001", "--state", "PASS", "--reasoning", "refund errors are handled upstream (fixture)",
            "--evidence", "src/routes/orders.js:23::try block", "--dismiss", f"{fid}::intentional for fixture")
         l = self.verify()
         self.assertEqual(check(l, "UNI-ERR-001")["final"]["state"], "PASS")
 
     def test_part_c_cannot_pass_on_repository_evidence(self):
-        eg("record", self.ledger, "--check", "DATA-BACKUP-001", "--state", "PASS", "--reasoning", "there is a migration dir",
+        igc("record", self.ledger, "--check", "DATA-BACKUP-001", "--state", "PASS", "--reasoning", "there is a migration dir",
            "--evidence", "migrations/001_init.sql:1::schema exists")
         l = self.verify()
         self.assertEqual(check(l, "DATA-BACKUP-001")["final"]["state"], "UNVERIFIED")
-        eg("record", self.ledger, "--check", "DATA-BACKUP-001", "--state", "PASS", "--evidence-kind", "user",
+        igc("record", self.ledger, "--check", "DATA-BACKUP-001", "--state", "PASS", "--evidence-kind", "user",
            "--reasoning", "restore drill performed", "--evidence", "ops-ticket-123::RDS PITR restore to staging on 2026-10-20, RPO 5 min verified by SRE")
         l = self.verify()
         self.assertEqual(check(l, "DATA-BACKUP-001")["final"]["state"], "PASS")
@@ -115,7 +115,7 @@ class VerifyRules(unittest.TestCase):
         d = disposition(l)
         self.assertEqual(d["label"], "NOT READY")
         clean = audit(materialize("backend-fastapi-clean"))["_path"]
-        eg("verify", clean)
+        igc("verify", clean)
         dc = disposition(load(clean))
         self.assertNotEqual(dc["label"], "READY WITHIN AUDITED SCOPE", "Part C backup check is BLOCKED; readiness must not be claimed")
 
@@ -124,12 +124,12 @@ class VerifyRules(unittest.TestCase):
         c = check(l, "SEC-MT-001")
         self.assertEqual(c["provisional"]["state"], "NOT APPLICABLE")
         self.assertEqual(c["final"]["state"], "UNVERIFIED")
-        eg("record", self.ledger, "--check", "SEC-MT-001", "--state", "NA", "--reasoning", "single-tenant: users own rows directly, no org model",
+        igc("record", self.ledger, "--check", "SEC-MT-001", "--state", "NA", "--reasoning", "single-tenant: users own rows directly, no org model",
            "--evidence", "migrations/001_init.sql:1::orders keyed by user_id only")
         self.assertEqual(check(self.verify(), "SEC-MT-001")["final"]["state"], "NOT APPLICABLE")
 
     def test_stale_evidence_rejected(self):
-        eg("record", self.ledger, "--check", "PAY-STATE-001", "--state", "PASS", "--reasoning", "fixture",
+        igc("record", self.ledger, "--check", "PAY-STATE-001", "--state", "PASS", "--reasoning", "fixture",
            "--evidence", "src/routes/webhooks.js:7::marks order paid")
         with open(os.path.join(self.repo, "src/routes/webhooks.js"), "w") as fh:
             fh.write("// rewritten\n" * 20)
@@ -139,19 +139,19 @@ class VerifyRules(unittest.TestCase):
 
     def test_independent_verification_recorded_and_hard_mode(self):
         hard = audit(materialize("backend-express-payments"), "--depth", "hard")["_path"]
-        eg("record", hard, "--check", "SEC-AUTH-001", "--state", "PASS", "--reasoning", "jwt.verify used",
+        igc("record", hard, "--check", "SEC-AUTH-001", "--state", "PASS", "--reasoning", "jwt.verify used",
            "--evidence", "src/auth.js:6::jwt.verify with secret")
-        eg("verify", hard)
+        igc("verify", hard)
         self.assertEqual(check(load(hard), "SEC-AUTH-001")["final"]["state"], "UNVERIFIED")
-        eg("record", hard, "--verify", "--by", "verifier", "--check", "SEC-AUTH-001", "--state", "PASS",
+        igc("record", hard, "--verify", "--by", "verifier", "--check", "SEC-AUTH-001", "--state", "PASS",
            "--reasoning", "re-derived: only verify() path accepts tokens", "--evidence", "src/auth.js:6::verify")
-        eg("verify", hard)
+        igc("verify", hard)
         f = check(load(hard), "SEC-AUTH-001")["final"]
         self.assertEqual(f["state"], "PASS")
         self.assertTrue(f["independently_verified"])
 
     def test_challenge_list_omits_reasoning(self):
-        eg("record", self.ledger, "--check", "PAY-STATE-001", "--state", "PASS", "--reasoning", "SECRET-REASONING-MARKER",
+        igc("record", self.ledger, "--check", "PAY-STATE-001", "--state", "PASS", "--reasoning", "SECRET-REASONING-MARKER",
            "--evidence", "src/routes/webhooks.js:7::marks order paid")
         self.verify()
         with open(os.path.join(os.path.dirname(self.ledger), "challenge.md")) as fh:
@@ -163,13 +163,13 @@ class VerifyRules(unittest.TestCase):
 class AcceptedRisk(unittest.TestCase):
     def test_trade_off_recorded_not_passed(self):
         repo = materialize("frontend-react-vite")
-        os.makedirs(os.path.join(repo, ".engineering-guardian"))
-        with open(os.path.join(repo, ".engineering-guardian", "accepted-risks.json"), "w") as fh:
+        os.makedirs(os.path.join(repo, ".igotchu"))
+        with open(os.path.join(repo, ".igotchu", "accepted-risks.json"), "w") as fh:
             json.dump([{"check_id": "FE-A11Y-003", "reason": "internal admin tool, keyboard support scheduled Q1", "accepted_by": "dev lead",
                         "expires": "2099-01-01"},
                        {"check_id": "SEC-SECRETS-004", "reason": "we like it", "accepted_by": "dev"}], fh)
         led = audit(repo)["_path"]
-        eg("verify", led)
+        igc("verify", led)
         l = load(led)
         a = check(l, "FE-A11Y-003")
         self.assertEqual(a["final"]["state"], "ISSUE FOUND")
@@ -185,11 +185,11 @@ class ReadOnly(unittest.TestCase):
         repo = materialize("backend-express-payments", git=True)
         before = tree_hash(repo)
         out = tempfile.mkdtemp()
-        eg("audit", repo, "--out", out)
-        eg("verify", os.path.join(out, "ledger.json"))
-        eg("report", os.path.join(out, "ledger.json"))
+        igc("audit", repo, "--out", out)
+        igc("verify", os.path.join(out, "ledger.json"))
+        igc("report", os.path.join(out, "ledger.json"))
         self.assertEqual(before, tree_hash(repo))
-        eg("audit", repo)  # default output lives in .engineering-guardian/audits only
+        igc("audit", repo)  # default output lives in .igotchu/audits only
         self.assertEqual(before, tree_hash(repo))
 
     def test_git_tracked_env_file(self):
@@ -201,8 +201,8 @@ class ReadOnly(unittest.TestCase):
     def test_report_sections(self):
         repo = materialize("backend-express-payments")
         led = audit(repo)["_path"]
-        eg("verify", led)
-        eg("report", led)
+        igc("verify", led)
+        igc("report", led)
         with open(os.path.join(os.path.dirname(led), "report.md")) as fh:
             md = fh.read()
         for section in ("## Disposition", "## Confirmed issues", "## Unverified requirements", "## Blocked checks",
@@ -212,8 +212,8 @@ class ReadOnly(unittest.TestCase):
 
     def test_ledger_schema(self):
         led = audit(materialize("monorepo"))["_path"]
-        eg("verify", led)
-        eg("validate", "--ledger", led)
+        igc("verify", led)
+        igc("validate", "--ledger", led)
 
 
 if __name__ == "__main__":

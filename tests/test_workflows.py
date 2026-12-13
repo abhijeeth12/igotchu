@@ -6,10 +6,10 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from helpers import load, read, audit, check, eg, materialize, tree_hash
+from helpers import load, read, audit, check, igc, materialize, tree_hash
 
-from eg.probe import ProbeRefused, probe_auth, probe_headers
-from eg.triage import triage
+from igc.probe import ProbeRefused, probe_auth, probe_headers
+from igc.triage import triage
 
 
 def commit_change(repo, rel, content):
@@ -63,10 +63,10 @@ class InitAndDrift(unittest.TestCase):
         with open(os.path.join(repo, "CLAUDE.md"), "w") as fh:
             fh.write("# team rules\n")
         before = tree_hash(repo)
-        p = eg("init", repo)
+        p = igc("init", repo)
         self.assertEqual(before, tree_hash(repo))
         self.assertIn("CLAUDE.md", p.stdout)
-        base = os.path.join(repo, ".engineering-guardian")
+        base = os.path.join(repo, ".igotchu")
         for f in ("profile.json", "PROFILE.md", "BASELINE.md", "decisions/0000-template.md", "accepted-risks.json", "config.json"):
             self.assertTrue(os.path.exists(os.path.join(base, f)), f)
         baseline = read(os.path.join(base, "BASELINE.md"))
@@ -74,18 +74,18 @@ class InitAndDrift(unittest.TestCase):
         self.assertNotIn("PAY-IDEMP-001", baseline)
         with open(os.path.join(base, "PROFILE.md"), "a") as fh:
             fh.write("\nDeveloper edit\n")
-        eg("init", repo)
+        igc("init", repo)
         self.assertIn("Developer edit", read(os.path.join(base, "PROFILE.md")), "init must not overwrite edited files")
 
     def test_drift_detects_new_payment_integration(self):
         repo = materialize("backend-fastapi-clean")
-        eg("init", repo)
+        igc("init", repo)
         commit_change(repo, "app/billing.py", "import stripe\n\ndef charge(order):\n    return stripe.PaymentIntent.create(amount=order.total, currency='usd')\n")
         with open(os.path.join(repo, "pyproject.toml")) as fh:
             text = fh.read().replace('"slowapi>=0.1.9",', '"slowapi>=0.1.9",\n  "stripe>=10",')
         with open(os.path.join(repo, "pyproject.toml"), "w") as fh:
             fh.write(text)
-        r = json.loads(eg("context", repo, "--json").stdout)
+        r = json.loads(igc("context", repo, "--json").stdout)
         self.assertIn("payments", r["signals_added"])
         self.assertTrue(any(c.startswith("PAY-IDEMP-001") for c in r["newly_applicable_checks"]))
         self.assertTrue(r["baseline_review_needed"])
@@ -140,8 +140,8 @@ class Probes(unittest.TestCase):
 
     def test_probe_records_runtime_evidence(self):
         led = audit(materialize("backend-express-payments"))["_path"]
-        eg("probe", "headers", "--base-url", self.base, "--ledger", led)
-        eg("verify", led)
+        igc("probe", "headers", "--base-url", self.base, "--ledger", led)
+        igc("verify", led)
         c = check(load(led), "SEC-HDR-002")
         self.assertEqual(c["final"]["state"], "ISSUE FOUND")
         self.assertEqual(c["evidence"][-1]["kind"], "runtime")

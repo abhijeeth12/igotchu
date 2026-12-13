@@ -1,10 +1,10 @@
-# Install the portable Engineering Guardian skill on Windows.
-# Copies (or symlinks) skills/engineering-guardian into the target AI coding environment's skill directory.
+# Install the portable Igotchu skill on Windows.
+# Copies (or symlinks) skills/igotchu into the target AI coding environment's skill directory.
 # Supported agents: claude, cursor, codex, agents, antigravity, copilot, gemini, opencode, windsurf, all.
 #
 # Supports both local and remote execution:
 #   Local:  .\install.ps1 -Agent cursor
-#   Remote: irm https://raw.githubusercontent.com/abhijeeth12/engineering-guardian/main/install.ps1 | iex
+#   Remote: irm https://raw.githubusercontent.com/abhijeeth12/igotchu/main/install.ps1 | iex
 
 [CmdletBinding()]
 param(
@@ -36,22 +36,22 @@ try {
         $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
     }
 
-    $Src = if ($ScriptDir) { Join-Path $ScriptDir "skills\engineering-guardian" } else { "" }
+    $Src = if ($ScriptDir) { Join-Path $ScriptDir "skills\igotchu" } else { "" }
 
     # If running remotely (irm | iex) or script directory lacks skills, download repository archive
     if (-not $ScriptDir -or -not (Test-Path (Join-Path $Src "SKILL.md"))) {
-        Write-Host "Remote/standalone execution detected. Downloading latest Engineering Guardian..." -ForegroundColor Cyan
-        $ZipUrl = "https://github.com/abhijeeth12/engineering-guardian/archive/refs/heads/main.zip"
-        $TempZip = Join-Path $env:TEMP ("eg-main-" + (Get-Date -Format "yyyyMMddHHmmss") + ".zip")
-        $TempExtractDir = Join-Path $env:TEMP ("eg-install-" + (Get-Date -Format "yyyyMMddHHmmss"))
+        Write-Host "Remote/standalone execution detected. Downloading latest Igotchu..." -ForegroundColor Cyan
+        $ZipUrl = "https://github.com/abhijeeth12/igotchu/archive/refs/heads/main.zip"
+        $TempZip = Join-Path $env:TEMP ("igc-main-" + (Get-Date -Format "yyyyMMddHHmmss") + ".zip")
+        $TempExtractDir = Join-Path $env:TEMP ("igc-install-" + (Get-Date -Format "yyyyMMddHHmmss"))
         $CleanUpTemp = $true
 
         Invoke-WebRequest -Uri $ZipUrl -OutFile $TempZip -UseBasicParsing
         Expand-Archive -Path $TempZip -DestinationPath $TempExtractDir -Force
         Remove-Item -Path $TempZip -Force -ErrorAction SilentlyContinue
 
-        $ScriptDir = Join-Path $TempExtractDir "engineering-guardian-main"
-        $Src = Join-Path $ScriptDir "skills\engineering-guardian"
+        $ScriptDir = Join-Path $TempExtractDir "igotchu-main"
+        $Src = Join-Path $ScriptDir "skills\igotchu"
     }
 
     if (-not (Test-Path (Join-Path $Src "SKILL.md"))) {
@@ -118,7 +118,7 @@ try {
     foreach ($CurrentAgent in $TargetAgents) {
         $Base = Get-AgentBaseDir $CurrentAgent $Scope $Project
         if (-not $Base) { continue }
-        $Dest = Join-Path $Base "engineering-guardian"
+        $Dest = Join-Path $Base "igotchu"
 
         Write-Host "`n--> Installing for $CurrentAgent ($Scope scope) to $Dest..." -ForegroundColor Cyan
 
@@ -132,7 +132,7 @@ try {
             if (-not (Test-Path $BackupDir)) {
                 New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
             }
-            $Backup = Join-Path $BackupDir "engineering-guardian-bak-$Timestamp"
+            $Backup = Join-Path $BackupDir "igotchu-bak-$Timestamp"
             if (-not $DryRun) {
                 Move-Item -Path $Dest -Destination $Backup -Force
             }
@@ -172,11 +172,11 @@ try {
             }
         }
 
-        Write-Host "Installed Engineering Guardian for $($CurrentAgent)." -ForegroundColor Green
+        Write-Host "Installed Igotchu for $($CurrentAgent)." -ForegroundColor Green
     }
 
     # Run self-check
-    $ValidateScript = Join-Path $Src "scripts\eg.py"
+    $ValidateScript = Join-Path $Src "scripts\igc.py"
     if (Test-Path $ValidateScript) {
         $PyCmd = if (Get-Command python -ErrorAction SilentlyContinue) { "python" } elseif (Get-Command python3 -ErrorAction SilentlyContinue) { "python3" } else { $null }
         if ($PyCmd) {

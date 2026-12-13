@@ -1,10 +1,10 @@
-# Extending Engineering Guardian
+# Extending Igotchu
 
 All extension points are data or small functions; nothing requires restructuring.
 
 ## Add a check
 
-1. Pick the domain file in `skills/engineering-guardian/checks/` (or create `<domain>.json` with
+1. Pick the domain file in `skills/igotchu/checks/` (or create `<domain>.json` with
    `domain`, `description`, `checks`).
 2. Add an entry following `schemas/check.schema.json`: new stable ID (`<PREFIX>-<AREA>-NNN`, never
    reused), title, category, description, `applies.signals` (+ `when`, optional `na_policy: confirm`),
@@ -13,13 +13,13 @@ All extension points are data or small functions; nothing requires restructuring
    - Part B → `method: runtime`; Part C → `method: external` (validated).
    - `pass_on_clean: true` only if a clean detector run fully decides the acceptance criterion within
      the detector's stated scope.
-3. `python3 skills/engineering-guardian/scripts/eg.py validate --catalog` and
+3. `python3 skills/igotchu/scripts/igc.py validate --catalog` and
    `python3 tools/gen_checklist.py`.
 4. Cite the ID from the relevant domain file's "Commonly overlooked" list (test enforces IDs exist).
 
 ## Add a detector
 
-1. In `scripts/eg/detectors.py` write `@detector("name") def d_name(ctx, res): ...`.
+1. In `scripts/igc/detectors.py` write `@detector("name") def d_name(ctx, res): ...`.
    Use `res.finding(check, file, line, message, confidence, excerpt)`, `res.observe(check, note, file,
    line, satisfies=bool)`, `res.na[check] = reason` (only with evidence of absence),
    `res.inconclusive[check] = reason` (scope incomplete), and set `res.coverage`.
@@ -31,7 +31,7 @@ All extension points are data or small functions; nothing requires restructuring
 
 ## Add a signal
 
-Add detection in `scripts/eg/discover.py` (dependency map `TECH` + `CATEGORY_SIGNALS`, or a code/file
+Add detection in `scripts/igc/discover.py` (dependency map `TECH` + `CATEGORY_SIGNALS`, or a code/file
 pattern) **and** an entry in `SIGNAL_INDICATORS` describing what is searched (used as N/A evidence).
 
 ## Add a domain or technology knowledge file
@@ -57,4 +57,4 @@ docs/compatibility.md; do not claim support you have not tested.
 
 Ship an organization profile by adding checks (new domain file, e.g. `checks/org.json`), a team
 baseline template, and `accepted-risks.json` conventions. Teams can pin a version of the skill and
-override via `.engineering-guardian/config.json` (`exclude`, release policy).
+override via `.igotchu/config.json` (`exclude`, release policy).

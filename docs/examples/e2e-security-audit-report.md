@@ -1,4 +1,4 @@
-# Engineering Guardian — Production-Readiness Audit
+# Igotchu — Production-Readiness Audit
 
 - Target: `shop-api` @ `841e55b948d1`
 - Audit id: 20261031T201503Z · scope: focus=`security`, depth=`standard` · tool v0.1.0
@@ -286,8 +286,8 @@ Prerequisites were unavailable. Part B needs a running environment; Part C needs
 |---|---|---|---|
 | SC-DEP-002 No dependencies with known vulnerabilities in affected, used ranges | A | major | Detector 'deps_vulns' blocked: Online advisory lookup not enabled. Re-run with --online (sends dependency names/versions to OSV or the package registry) or run osv-scanner yourself and attach the output. |
 | SEC-SECRETS-003 Git history is free of secrets | A | major | Detector 'gitleaks' blocked: gitleaks is not installed; history was not scanned. Install: https://github.com/gitleaks/gitleaks |
-| BE-AUTH-002 Unauthenticated requests are rejected at runtime | B | blocker | eg.py probe auth results against a local/staging instance, or automated tests asserting 401/403. |
-| SEC-HDR-002 Effective security headers verified on a running instance | B | minor | HTTP response headers captured from a running instance (eg.py probe headers). |
+| BE-AUTH-002 Unauthenticated requests are rejected at runtime | B | blocker | igc.py probe auth results against a local/staging instance, or automated tests asserting 401/403. |
+| SEC-HDR-002 Effective security headers verified on a running instance | B | minor | HTTP response headers captured from a running instance (igc.py probe headers). |
 | SEC-PENTEST-001 Independent security testing for high-risk systems | C | info | Pentest report summary and remediation status. |
 
 ## Not-applicable decisions (39)

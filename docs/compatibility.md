@@ -6,13 +6,13 @@
 
 | Host | Skill install path | Invocation | Commands | Subagent verifier | Hook | Status |
 |---|---|---|---|---|---|---|
-| Claude Code (plugin) | plugin `skills/` | `/engineering-guardian:<cmd>`, auto | 12 namespaced commands | `eg-verifier` | opt-in PostToolUse | **Verified**: `claude plugin validate --strict` passes; hook script and command wrappers tested; behavioral evals via `claude plugin eval` (see testing-results.md) |
-| Claude Code (skill only) | `~/.claude/skills`, `.claude/skills` | `/engineering-guardian`, auto | via words | general subagent | — | **Verified**: install.sh copies a self-checking skill; frontmatter spec-only |
-| Codex | `~/.agents/skills`, `.agents/skills` | `$engineering-guardian`, `/skills`, auto | via words | fresh session | Codex hooks not packaged | Documented |
+| Claude Code (plugin) | plugin `skills/` | `/igotchu:<cmd>`, auto | 12 namespaced commands | `igc-verifier` | opt-in PostToolUse | **Verified**: `claude plugin validate --strict` passes; hook script and command wrappers tested; behavioral evals via `claude plugin eval` (see testing-results.md) |
+| Claude Code (skill only) | `~/.claude/skills`, `.claude/skills` | `/igotchu`, auto | via words | general subagent | — | **Verified**: install.sh copies a self-checking skill; frontmatter spec-only |
+| Codex | `~/.agents/skills`, `.agents/skills` | `$igotchu`, `/skills`, auto | via words | fresh session | Codex hooks not packaged | Documented |
 | Cursor | `~/.cursor/skills`, `.cursor/skills`, `.agents/skills` (also reads `.claude/skills`) | `/` skill menu, auto | via words | — | Cursor hooks not packaged | Documented; rule adapter provided |
-| GitHub Copilot | `~/.copilot/skills`, `.github/skills`, `.agents/skills`, `.claude/skills` | `/engineering-guardian` (VS Code), auto | via words | — | — | Documented |
+| GitHub Copilot | `~/.copilot/skills`, `.github/skills`, `.agents/skills`, `.claude/skills` | `/igotchu` (VS Code), auto | via words | — | — | Documented |
 | Gemini CLI | `~/.gemini/skills`, `.gemini/skills`, `.agents/skills` | `activate_skill` / `/skills` | via words | — | — | Documented |
-| Antigravity | `~/.gemini/config/skills`, `.agents/skills` | `/engineering-guardian`, auto | via words | — | — | Documented; rule adapter (`trigger: model_decision`) provided |
+| Antigravity | `~/.gemini/config/skills`, `.agents/skills` | `/igotchu`, auto | via words | — | — | Documented; rule adapter (`trigger: model_decision`) provided |
 | OpenCode | `~/.config/opencode/skills`, `.opencode/skills`, `.agents/skills`, `.claude/skills` | `skill` tool | via words | — | — | Documented |
 
 Portability measures: the core SKILL.md uses only Agent Skills spec frontmatter (`name`, `description`,

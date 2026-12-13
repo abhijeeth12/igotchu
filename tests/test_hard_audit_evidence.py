@@ -4,10 +4,10 @@ import shutil
 import tempfile
 import unittest
 
-from helpers import ROOT, audit, eg
-from eg.ledger import record, RecordError
-from eg.verify import verify, challenge_list
-from eg.util import read_json
+from helpers import ROOT, audit, igc
+from igc.ledger import record, RecordError
+from igc.verify import verify, challenge_list
+from igc.util import read_json
 
 
 class TestHardAuditEvidence(unittest.TestCase):

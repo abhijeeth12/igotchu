@@ -1,0 +1,106 @@
+# Workflow: audit — evidence-gated production-readiness assessment
+
+Variants share one pipeline, catalog, evidence model and report:
+
+| Command | Flags | Character |
+|---|---|---|
+| audit / full-scan | `--focus all --depth standard` | Full Part A; review queue limited to non-optional checks |
+| hard-audit / full-hard-scan | `--depth hard` | Every UNVERIFIED item reviewed; agent PASS on mandatory blocker/major checks needs independent verification |
+| security-audit | `--focus security` | Security, supply-chain, compliance, AI-safety checks |
+| production-check | `--focus release` | Mandatory checks + operations, infrastructure, data, testing, reliability |
+
+**Audit-only.** Do not modify the target application, configuration, databases or deployments. Do not
+fix findings. The only files written are the audit output directory. Suggesting patches is fine;
+applying them requires the developer to switch to a fixing task explicitly.
+
+## Pipeline (lifecycle per check: applicability → research → evidence → evaluation → provisional → verification → challenge → coverage closure → final)
+
+1. **Scope & Permissions.** Confirm the target, focus and depth. Ask whether tests may be executed (they may need
+   services or write to a DB) and whether online advisory lookup is allowed (it sends dependency names
+   and versions to OSV/npm). Defaults: neither.
+
+2. **Project Reconnaissance & Mandatory Multi-Stage Research.**
+   - Reconstruct architecture, components, and research plan:
+     `python3 SKILL_DIR/scripts/igc.py research-plan <repo> --focus <F> --depth <D> --init-audit-dir <out_dir>`
+     Initializes `<out_dir>/research/`: `research-plan.md`, `architecture-map.md`, `component-inventory.json`,
+     `source-registry.json`, `contradiction-register.md`, `tool-integration-matrix.md`.
+   - Scan for applicable emerging threats, novel exploit classes, and Agentic AI hazards:
+     `python3 SKILL_DIR/scripts/igc.py horizon-scan <repo>`
+   - Query authoritative primary standards (NIST, OWASP, W3C, CISA):
+     `python3 SKILL_DIR/scripts/igc.py sources --category <standards|ai-security|vulnerability-intelligence>`
+   - Inspect `.igotchu/research.json` and perform fresh targeted research across the 7 layers
+     (General, Industry, Stack, Feature, Version, Emerging, Incidents):
+     `python3 SKILL_DIR/scripts/igc.py research <repo> --freshness`
+     Record findings: `python3 SKILL_DIR/scripts/igc.py research <repo> --component <C> --topic <T> --findings "..." --source-url "..."`
+   - Audit research completeness & close bidirectional gaps before proceeding:
+     `python3 SKILL_DIR/scripts/igc.py research-verify <out_dir> <repo>`
+
+3. **Run the deterministic stage.**
+   `python3 SKILL_DIR/scripts/igc.py audit <repo> [--focus F] [--depth D] [--run-tests] [--online] [--out DIR]`
+   → `ledger.json` (every in-scope check with applicability, evidence, detector findings and a
+   provisional state) and `review-queue.md` (checks needing judgement, highest stakes first).
+   Default output: `<repo>/.igotchu/audits/<id>/` (git-ignored by init).
+
+4. **Work the review queue (14-Point Evidence Packages).**
+   For each check: read the cited code yourself (detector text is a pointer, not evidence), search beyond
+   the pointer for alternative implementations, and record a structured evidence package:
+   ```
+   igc.py record LEDGER --check ID --state PASS|ISSUE|NA|UNVERIFIED \
+     --reasoning "<how evidence meets/violates the criterion>" \
+     --evidence "path:line::what it shows" [--evidence ...] \
+     [--severity S --confidence C] \
+     [--counterevidence "<counterevidence or alternative explanations considered>"] \
+     [--scope-searched "path/to/searched/dir"] \
+     [--limitations "<testing limitations or remaining uncertainty>"] \
+     [--dismiss "<finding id>::<why false positive>"]
+   ```
+   `record` captures the actual file line and SHA-256 hash itself, rejects nonexistent files/lines,
+   rejects vague statements ("looks fine"), requires reasoning, requires evidence for PASS/NA/ISSUE,
+   and requires severity+confidence for ISSUE.
+   - **PASS** only when the evidence satisfies the acceptance criterion (`igc.py checks --id ID`).
+   - **N/A** only after investigating alternative implementations, external services, and indirect
+     dependencies; cite what was searched. Unsure → UNVERIFIED.
+   - **ISSUE** with honest confidence. Uncertain but potentially critical → ISSUE with low confidence
+     or UNVERIFIED with the suspected severity in the reasoning — never silently drop it.
+   - Dismissed false positives require an explicit reason; undismissed findings contradict PASS at verification.
+
+5. **Part B (runtime) & Part C (external/operational).**
+   - *Part B (runtime)* — only with an environment the developer controls and authorizes:
+     `igc.py probe auth --base-url http://localhost:PORT --ledger LEDGER`, `igc.py probe headers ...`.
+     Other runtime evidence (integration test output, load test summary) is recorded with `--evidence-kind runtime`.
+     Never probe non-local hosts without explicit authorization (`--allow-host`), never use mutating requests.
+   - *Part C (external/operational)* — ask the team for evidence: backup restore drill record, alert
+     routing exports, rollback rehearsal, on-call rotation docs. Record with `--evidence-kind user --evidence "<artifact id>::<what it shows>"`.
+     Without external evidence, Part C checks stay BLOCKED.
+
+6. **Verify deterministically.**
+   `python3 SKILL_DIR/scripts/igc.py verify LEDGER`
+   Re-checks every evidence reference (file exists, line in range, excerpt still present → else stale),
+   rejects PASS without the required evidence kind for its Part, turns PASS contradicted by open detector
+   findings into ISSUE, downgrades unconfirmed low-confidence detector issues to UNVERIFIED, requires
+   investigation for signal-based N/A on mandatory high-impact checks, applies accepted risks (blockers
+   need `release_override: true`), redacts secrets, and writes `challenge.md`.
+
+7. **Blind Adversarial Independent Challenge.**
+   The claims in `challenge.md` must be re-derived by a reviewer that did not make them, using the
+   domain adversarial challenge questions (bypass routes, tenant leakage, concurrency races):
+   - Claude Code / Antigravity subagent: dispatch the `igc-verifier` subagent with the ledger path.
+     The verifier inspects source code fresh without reading original reasoning first.
+   - Other hosts: a fresh session or a disciplined second pass where claims are re-derived from source.
+   Verifier records with `record --verify --by verifier ...`. Then re-run `igc.py verify`.
+
+8. **Coverage Closure, Report & SARIF Export.**
+   - Audit bidirectional completeness:
+     `python3 SKILL_DIR/scripts/igc.py coverage <repo> LEDGER`
+     Confirms every discovered route, model, and background worker has received audit evaluation.
+   - Render consolidated report:
+     `python3 SKILL_DIR/scripts/igc.py report LEDGER`
+   - Export for CI/CD and Code Scanning:
+     `python3 SKILL_DIR/scripts/igc.py export LEDGER --format sarif --out LEDGER_DIR/report.sarif`
+   - Summarize to developer in ≤15 lines: disposition, blockers, top majors, missing evidence, and report path.
+
+## Severity guidance
+
+Use the catalog severity unless project context justifies a change; lowering a blocker requires
+`--severity-rationale`. Severity (impact if real) and confidence (strength of evidence) are
+independent; a low-confidence blocker is still shown as a suspected blocker.

@@ -1,5 +1,5 @@
 {
-  "description": "Engineering Guardian risk reminders (opt-in). After Edit/Write, if the project has enabled `hooks.risk_reminders` in .engineering-guardian/config.json, classifies the edited file and, only for high/critical-risk changes (auth, payments, migrations, secrets, infra, CI, webhooks), adds a short reminder of the relevant checks to Claude's context. Silent otherwise; at most one reminder per risk category per session.",
+  "description": "Igotchu risk reminders (opt-in). After Edit/Write, if the project has enabled `hooks.risk_reminders` in .igotchu/config.json, classifies the edited file and, only for high/critical-risk changes (auth, payments, migrations, secrets, infra, CI, webhooks), adds a short reminder of the relevant checks to Claude's context. Silent otherwise; at most one reminder per risk category per session.",
   "hooks": {
     "PostToolUse": [
       {

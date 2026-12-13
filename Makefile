@@ -1,4 +1,4 @@
-EG := python3 skills/engineering-guardian/scripts/eg.py
+IGC := python3 skills/igotchu/scripts/igc.py
 
 .PHONY: test validate docs eval check
 
@@ -6,7 +6,7 @@ test:            ## deterministic test suite (stdlib only)
 	python3 -m unittest discover -s tests
 
 validate:        ## catalog schema + Claude Code plugin manifest
-	$(EG) validate --catalog
+	$(IGC) validate --catalog
 	@command -v claude >/dev/null && claude plugin validate . --strict || echo "claude CLI not found; skipped plugin validation"
 
 docs:            ## regenerate docs/checklist.md from the catalog

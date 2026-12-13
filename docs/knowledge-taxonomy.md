@@ -43,7 +43,7 @@ tied to a check ID) · Standards (Mandatory / Conditionally mandatory / Strongly
 `file_upload`, `llm`, `rag`, `llm_tools`, `ml`, `mobile`, `docker`, `kubernetes`, `terraform`,
 `github_actions`, `ci`, `deploy_config`, `data_pipeline`, `multitenant`, `pii`, `service`, `library`,
 `has_tests`, `e2e_tests`. Each has a recorded search description used as N/A evidence
-(`scripts/eg/discover.py: SIGNAL_INDICATORS`). Strength: *strong* (observed in code/config) vs *weak*
+(`scripts/igc/discover.py: SIGNAL_INDICATORS`). Strength: *strong* (observed in code/config) vs *weak*
 (declared dependency / env name only).
 
 ## Requirement levels

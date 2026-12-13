@@ -1,10 +1,10 @@
-"""Tests for SARIF 2.1.0 exporter (scripts/eg/export.py)."""
+"""Tests for SARIF 2.1.0 exporter (scripts/igc/export.py)."""
 import json
 import os
 import unittest
 
 from helpers import ROOT, audit
-from eg.export import to_sarif, SARIF_SCHEMA
+from igc.export import to_sarif, SARIF_SCHEMA
 
 
 class TestExportSarif(unittest.TestCase):
@@ -18,7 +18,7 @@ class TestExportSarif(unittest.TestCase):
         self.assertEqual(len(sarif["runs"]), 1)
 
         run = sarif["runs"][0]
-        self.assertEqual(run["tool"]["driver"]["name"], "Engineering Guardian")
+        self.assertEqual(run["tool"]["driver"]["name"], "Igotchu")
         self.assertEqual(run["tool"]["driver"]["semanticVersion"], "0.2.0")
 
         # Validate rules array

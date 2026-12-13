@@ -11,7 +11,7 @@ Everything below was actually executed; numbers are copied from command output.
 |---|---|
 | test_discovery_and_detection.py (22) | Discovery identifies the real stack on 11 fixtures (backend Express+payments, clean FastAPI, React SPA, Next.js+Prisma full-stack, RAG/LLM app, Airflow+dbt pipeline, Terraform+K8s+CI, React Native app, pnpm monorepo, static site, misleading indicators); Python extras parsed; monorepo units + convention conflicts; React Native not treated as web; detectors fire on seeded risks; irrelevant domains are N/A **with evidence**; clean project has no medium/high issues; declared-only dependencies never produce PASS |
 | test_evidence_model.py (21) | PASS/ISSUE/NA without evidence rejected; evidence must point to existing lines; excerpt captured from the file, not the agent; agent PASS contradicted by detector findings → ISSUE; dismissed findings allow PASS; Part C cannot pass on repository evidence; low-confidence issues become suspected; BLOCKED/UNVERIFIED never count as pass; signal-based N/A on mandatory high-impact checks needs confirmation; stale evidence rejected after file change; hard-mode independent verification; challenge list omits original reasoning; accepted trade-offs stay visible and blockers need release override; **audit/verify/report leave the target tree byte-identical (also with git)**; tracked .env detected; report sections; ledger schema |
-| test_workflows.py (11) | Triage proportionality (docs → skip, small UI → light, payment code → high with quick findings, destructive migration → critical); init writes only `.engineering-guardian/`, never overwrites edits, reports but does not modify CLAUDE.md; drift detection after adding Stripe → newly applicable PAY checks; Part B probes against a local server (EXPOSED vs protected vs redirect), header probe, refusal of non-loopback hosts, runtime evidence recorded |
+| test_workflows.py (11) | Triage proportionality (docs → skip, small UI → light, payment code → high with quick findings, destructive migration → critical); init writes only `.igotchu/`, never overwrites edits, reports but does not modify CLAUDE.md; drift detection after adding Stripe → newly applicable PAY checks; Part B probes against a local server (EXPOSED vs protected vs redirect), header probe, refusal of non-loopback hosts, runtime evidence recorded |
 | test_false_positives.py (10) | Regressions from dogfooding (sink names in strings/regex definitions, framework names in docs, webhook mentions, commented intentional ignores, doc code examples, unittest in CI, redaction forms) **and** guards that real sinks/webhooks/swallowed errors are still found |
 | test_skill_package.py (12) | No inline regex flags mid-pattern (Python 3.11+ compatibility); Agent Skills spec frontmatter (only spec keys, name = folder, description ≤1024, <500 lines/<3.5k words), all links resolve and every reference file is reachable, domain-file section structure, every check ID cited in the knowledge base exists, catalog valid (≥150 checks, A/B/C present), scripts stdlib-only, plugin manifests, 12 thin command wrappers whose `@` includes resolve, hook silent unless opted in, `claude plugin validate --strict` passes, repository contains no high-confidence secrets |
 | test_docs.py (2) | generated master checklist in sync with catalog; doc links resolve |
@@ -37,7 +37,7 @@ First run surfaced 14 provisional issues. Investigation:
 | Hardcoded fallback secret in `references/tech/python.md` | **False positive** (doc example) | heuristics skip docs; provider-format patterns still apply |
 | OPS-CI-001 after adding CI | **False negative** in detector (`python -m unittest` unknown) | added to CI test patterns |
 | Uncommented `except …: pass` (3), no `.env` ignore rule, no Dependabot | **True positives** | fixed in the repository |
-| No linter / type checker configured | **True positive, accepted trade-off** | recorded in `.engineering-guardian/accepted-risks.json`; report shows them as accepted issues, not passes |
+| No linter / type checker configured | **True positive, accepted trade-off** | recorded in `.igotchu/accepted-risks.json`; report shows them as accepted issues, not passes |
 
 After fixes: no unaccepted issues; disposition **READINESS NOT ESTABLISHED** — correct, because
 mandatory blocker-severity checks such as SEC-SECRETS-003 (git history scan) remain BLOCKED without
@@ -69,12 +69,12 @@ Total eval spend across three runs: $3.77.
 
 ## 6. End-to-end agent audit (headless Claude Code with the plugin)
 
-`claude -p "/engineering-guardian:security-audit . …" --plugin-dir <this repo>` on a git copy of the
+`claude -p "/igotchu:security-audit . …" --plugin-dir <this repo>` on a git copy of the
 `backend-express-payments` fixture (tools limited to `python3`, `git`, `ls`, Read/Glob/Grep/Agent/Skill;
 budget cap $5). Result: success, 22 turns, **$2.29**, 7.6 minutes.
 
-- The agent ran `eg.py audit --focus security`, worked the review queue with `record`, ran `verify`,
-  dispatched the **eg-verifier subagent** on `challenge.md`, re-ran `verify`, and rendered the report.
+- The agent ran `igc.py audit --focus security`, worked the review queue with `record`, ran `verify`,
+  dispatched the **igc-verifier subagent** on `challenge.md`, re-ran `verify`, and rendered the report.
 - Disposition **NOT READY**: 7 confirmed blockers (unauthenticated refund route, SQL injection, IDOR on
   `GET /orders/:id`, unprotected admin route, client-controlled amount, raw card data handling,
   committed secrets) + 7 majors. **19 claims independently verified**; the verifier changed several of
@@ -84,7 +84,7 @@ budget cap $5). Result: success, 22 turns, **$2.29**, 7.6 minutes.
   undefined `req` in `payments.js` that crashes the process on every order (unhandled async error), and
   a migration that drops a column that never existed.
 - **Read-only guarantee held:** all 14 application files byte-identical before/after (sha1); the only
-  new path was `.engineering-guardian/audits/<id>/`.
+  new path was `.igotchu/audits/<id>/`.
 - Example output: [examples/e2e-security-audit-report.md](examples/e2e-security-audit-report.md)
   (re-verified with the fixed redaction below).
 

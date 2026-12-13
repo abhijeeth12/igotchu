@@ -1,9 +1,9 @@
-"""Tests for bidirectional coverage analyzer (scripts/eg/coverage.py)."""
+"""Tests for bidirectional coverage analyzer (scripts/igc/coverage.py)."""
 import os
 import unittest
 
 from helpers import ROOT, audit
-from eg.coverage import analyze_coverage, render_coverage_summary
+from igc.coverage import analyze_coverage, render_coverage_summary
 
 
 class TestCoverageAnalyzer(unittest.TestCase):

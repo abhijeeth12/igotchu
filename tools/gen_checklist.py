@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Generate docs/checklist.md (the master checklist) from skills/engineering-guardian/checks/*.json.
+"""Generate docs/checklist.md (the master checklist) from skills/igotchu/checks/*.json.
 Run after editing the catalog; tests/test_docs.py fails if the file is stale."""
 import os
 import sys
 from collections import Counter, defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "skills", "engineering-guardian", "scripts"))
-from eg.catalog import load_catalog  # noqa: E402
+sys.path.insert(0, os.path.join(ROOT, "skills", "igotchu", "scripts"))
+from igc.catalog import load_catalog  # noqa: E402
 
 PART = {"A": "A — repository/config", "B": "B — runtime", "C": "C — external/operational"}
 
@@ -23,7 +23,7 @@ def render() -> str:
            f"{len(checks)} checks · Part A {parts['A']} · Part B {parts['B']} · Part C {parts['C']} · "
            f"implemented (deterministic detector) {status['implemented']} · agent-guided {status['agent-guided']} · designed (needs runtime/user evidence) {status['designed']}",
            "", "Full definitions (applicability, evidence, acceptance criteria, references, limitations): "
-           "`python3 skills/engineering-guardian/scripts/eg.py checks --id <ID>` or `skills/engineering-guardian/checks/*.json`.", ""]
+           "`python3 skills/igotchu/scripts/igc.py checks --id <ID>` or `skills/igotchu/checks/*.json`.", ""]
     for dom in sorted(by_dom):
         out += [f"## {dom}", "", "| ID | Check | Req. | Severity | Part | Status | Applies when |", "|---|---|---|---|---|---|---|"]
         for c in by_dom[dom]:

@@ -1,7 +1,7 @@
 # Audit methodology and evidence model
 
-The normative rules live in the skill (`skills/engineering-guardian/references/core/evidence-model.md`
-and `references/workflows/audit.md`) and are enforced by `scripts/eg/verify.py`. This page explains
+The normative rules live in the skill (`skills/igotchu/references/core/evidence-model.md`
+and `references/workflows/audit.md`) and are enforced by `scripts/igc/verify.py`. This page explains
 them for humans.
 
 ## Three evidence categories
@@ -22,7 +22,7 @@ them for humans.
 3. **Evaluation against acceptance criteria** — each check states its criterion.
 4. **Provisional disposition** — by detector (`by: script`), probe, or agent.
 5. **Independent verification** — deterministic rules (`verify`) + a reviewer who did not make the claim
-   (`eg-verifier` subagent or a fresh session) using `challenge.md` (claims and refs, reasoning omitted).
+   (`igc-verifier` subagent or a fresh session) using `challenge.md` (claims and refs, reasoning omitted).
 6. **Final disposition** — computed by `verify`; never narrated.
 
 ## Rules enforced by `verify`

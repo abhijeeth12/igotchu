@@ -100,7 +100,7 @@ All licenses and latest releases come from the GitHub API (accessed 2026-11-01).
 
 ---
 
-## D. Key implications for Engineering Guardian
+## D. Key implications for Igotchu
 1. **Differentiate on evidence:**
    - Every audit finding carries a location (`file:line`), evidence (tool output or a reproducible command, recorded with tool version), a standard mapping (ASVS 5.0.0, OWASP Top 10:2025 or API 2023, SSDF 1.1, SLSA 1.2, WCAG 2.2) and a confidence score.
    - A separate verifier step must confirm each finding before it is reported.

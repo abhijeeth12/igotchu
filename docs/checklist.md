@@ -4,7 +4,7 @@
 
 189 checks · Part A 166 · Part B 9 · Part C 14 · implemented (deterministic detector) 108 · agent-guided 60 · designed (needs runtime/user evidence) 21
 
-Full definitions (applicability, evidence, acceptance criteria, references, limitations): `python3 skills/engineering-guardian/scripts/eg.py checks --id <ID>` or `skills/engineering-guardian/checks/*.json`.
+Full definitions (applicability, evidence, acceptance criteria, references, limitations): `python3 skills/igotchu/scripts/igc.py checks --id <ID>` or `skills/igotchu/checks/*.json`.
 
 ## ai-ml
 

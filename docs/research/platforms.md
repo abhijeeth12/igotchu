@@ -17,7 +17,7 @@ Scope: where each agent host finds skills, what SKILL.md frontmatter it accepts,
 | GitHub Copilot (VS Code, CLI, cloud agent) | `.github/skills/`, `.claude/skills/`, `.agents/skills/` | `~/.copilot/skills/`, `~/.agents/skills/` (VS Code also reads `~/.claude/skills/`) | `/skill-name` (VS Code) | yes | VS Code has hooks (separate page, not fetched) |
 | OpenCode | `.opencode/skills/`, `.claude/skills/`, `.agents/skills/` (walks up to the git worktree) | `~/.config/opencode/skills/`, `~/.claude/skills/`, `~/.agents/skills/` | `skill` tool | yes | not covered |
 
-**Takeaways for Engineering Guardian:**
+**Takeaways for Igotchu:**
 - `.agents/skills/` is now the common project location for Codex, Cursor, Antigravity, Gemini CLI, Copilot and OpenCode. **Claude Code does not list `.agents/skills/` in its skill locations table.** Claude Code reads only `.claude/skills/`, `~/.claude/skills/`, plugin `skills/`, managed and `--add-dir` locations. Its AGENTS.md docs also say "anything under a `.agents/` directory" is not read.
   - Practical consequence: ship one canonical skill folder. Install or symlink it into `.claude/skills/` for Claude Code, either directly or through the plugin. Use `.agents/skills/` for everyone else. `.claude/skills/` is also read by Cursor, Copilot and OpenCode.
 - Keep frontmatter portable. Use only the six spec fields (`name`, `description`, `license`, `compatibility`, `metadata`, `allowed-tools`) in the canonical SKILL.md.
@@ -274,7 +274,7 @@ Sources: https://code.claude.com/docs/en/plugins/marketplace-reference and https
 **`.claude-plugin/marketplace.json`** (at the marketplace root):
 ```json
 { "name": "eng-guardian", "owner": { "name": "..." }, "description": "...",
-  "plugins": [ { "name": "engineering-guardian", "source": "./", "description": "..." } ] }
+  "plugins": [ { "name": "igotchu", "source": "./", "description": "..." } ] }
 ```
 - Required fields: `name`, `owner.name`, `plugins[]`. Each entry needs `name` and `source`.
 - Marketplace names may use letters, digits, `.`, `_` and `-`, starting alphanumeric.
@@ -304,7 +304,7 @@ Sources: https://code.claude.com/docs/en/plugins/marketplace-reference and https
 - Other commands: `claude plugin list`, `claude plugin details <name>` (shows always-on token cost), `claude plugin validate`, `claude plugin eval`.
 - **Auto-update** is off by default for third-party marketplaces.
 - **Namespacing:**
-  - Plugin skills: `/<plugin>:<skill>`, e.g. `/engineering-guardian:audit`.
+  - Plugin skills: `/<plugin>:<skill>`, e.g. `/igotchu:audit`.
   - Agents: `<plugin>:<agent>`.
   - MCP servers: `plugin:<plugin>:<server>`.
   - When a plugin command collides with a built-in such as `/review`, users must type the namespaced form.
@@ -547,10 +547,10 @@ Source: https://opencode.ai/docs/skills/ (acc. 2026-11-01)
 ---
 
 ## 10. Implementation implications (summary)
-1. **Canonical skill:** `skills/engineering-guardian/SKILL.md` using spec-only frontmatter. Reference files live in `references/` one level deep, and `scripts/` are invoked by relative path. In Claude, run scripts through `${CLAUDE_SKILL_DIR}/scripts/...`, because the Bash tool's env does not contain the plugin vars.
+1. **Canonical skill:** `skills/igotchu/SKILL.md` using spec-only frontmatter. Reference files live in `references/` one level deep, and `scripts/` are invoked by relative path. In Claude, run scripts through `${CLAUDE_SKILL_DIR}/scripts/...`, because the Bash tool's env does not contain the plugin vars.
 2. **Claude Code plugin wrapper:**
    - `.claude-plugin/plugin.json` with `name` (no `claude-` prefix), `version`, `description`, `author` and `license`.
-   - `skills/` for the main skill plus thin user-invoked entry skills (`disable-model-invocation: true`, `argument-hint`) for `/engineering-guardian:review` and similar.
+   - `skills/` for the main skill plus thin user-invoked entry skills (`disable-model-invocation: true`, `argument-hint`) for `/igotchu:review` and similar.
    - `agents/*.md` without `hooks`, `mcpServers` or `permissionMode`.
    - `hooks/hooks.json` with the `{"hooks":{...}}` wrapper.
    - `.claude-plugin/marketplace.json` with `"source": "./"`, so `/plugin marketplace add owner/repo` works.

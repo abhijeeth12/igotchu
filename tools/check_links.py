@@ -11,7 +11,7 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKILL = os.path.join(ROOT, "skills", "engineering-guardian")
+SKILL = os.path.join(ROOT, "skills", "igotchu")
 
 
 def collect():
@@ -27,7 +27,7 @@ def collect():
 
 
 def probe(url):
-    req = urllib.request.Request(url.split("#")[0], headers={"User-Agent": "Mozilla/5.0 (engineering-guardian link check)"})
+    req = urllib.request.Request(url.split("#")[0], headers={"User-Agent": "Mozilla/5.0 (igotchu link check)"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             return url, r.status

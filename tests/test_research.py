@@ -1,19 +1,19 @@
-"""Tests for project research ledger engine (scripts/eg/research.py)."""
+"""Tests for project research ledger engine (scripts/igc/research.py)."""
 import os
 import shutil
 import tempfile
 import unittest
 
 from helpers import ROOT, read, load
-from eg.research import (
+from igc.research import (
     init_research, load_research, record_research,
-    evaluate_freshness, summarize_research, RESEARCH_FILE, EG_DIR
+    evaluate_freshness, summarize_research, RESEARCH_FILE, IGC_DIR
 )
 
 
 class TestResearchEngine(unittest.TestCase):
     def setUp(self):
-        self.temp_dir = tempfile.mkdtemp(prefix="eg-test-research-")
+        self.temp_dir = tempfile.mkdtemp(prefix="igc-test-research-")
 
     def tearDown(self):
         shutil.rmtree(self.temp_dir, ignore_errors=True)
@@ -22,7 +22,7 @@ class TestResearchEngine(unittest.TestCase):
         res = init_research(self.temp_dir)
         self.assertEqual(res["schema_version"], "1.0")
         self.assertEqual(res["entries"], [])
-        self.assertTrue(os.path.exists(os.path.join(self.temp_dir, EG_DIR, RESEARCH_FILE)))
+        self.assertTrue(os.path.exists(os.path.join(self.temp_dir, IGC_DIR, RESEARCH_FILE)))
 
     def test_record_research_and_registry(self):
         sources = [

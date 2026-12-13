@@ -4,7 +4,7 @@ import unittest
 
 from helpers import audit, check, materialize, prov
 
-from eg.discover import discover
+from igc.discover import discover
 
 
 class Discovery(unittest.TestCase):

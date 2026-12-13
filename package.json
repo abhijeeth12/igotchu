@@ -1,11 +1,11 @@
 {
-  "name": "engineering-guardian",
+  "name": "igotchu",
   "version": "1.0.0",
   "description": "Unified, research-driven engineering assurance & evidence-gated production auditing for AI-built software.",
-  "main": "bin/eg.js",
+  "main": "bin/igotchu.js",
   "bin": {
-    "engineering-guardian": "./bin/eg.js",
-    "eg": "./bin/eg.js"
+    "igotchu": "./bin/igotchu.js",
+    "igc": "./bin/igotchu.js"
   },
   "keywords": [
     "ai",
@@ -29,12 +29,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/abhijeeth12/engineering-guardian#main"
+    "url": "https://github.com/abhijeeth12/igotchu#main"
   },
   "bugs": {
-    "url": "https://github.com/abhijeeth12/engineering-guardian/issues"
+    "url": "https://github.com/abhijeeth12/igotchu/issues"
   },
-  "homepage": "https://github.com/abhijeeth12/engineering-guardian#readme",
+  "homepage": "https://github.com/abhijeeth12/igotchu#readme",
   "files": [
     "bin",
     "skills",
@@ -48,8 +48,8 @@
     "node": ">=16.0.0"
   },
   "scripts": {
-    "test": "node bin/eg.js doctor",
-    "doctor": "node bin/eg.js doctor",
-    "validate": "node bin/eg.js doctor"
+    "test": "node bin/igotchu.js doctor",
+    "doctor": "node bin/igotchu.js doctor",
+    "validate": "node bin/igotchu.js doctor"
   }
 }

@@ -7,9 +7,9 @@ import shutil
 import subprocess
 import unittest
 
-from helpers import load, read, EG, ROOT, SKILL, eg
+from helpers import load, read, IGC, ROOT, SKILL, igc
 
-from eg.catalog import load_catalog
+from igc.catalog import load_catalog
 
 SPEC_KEYS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
 DOMAIN_HEADINGS = ["## When this applies", "## Commonly overlooked — by task", "## Standards", "## Decisions and trade-offs",
@@ -70,7 +70,7 @@ class CoreSkillSpec(unittest.TestCase):
         self.assertEqual(missing, [], f"references cite unknown checks: {missing}")
 
     def test_catalog_valid_and_detectors_exist(self):
-        eg("validate", "--catalog")
+        igc("validate", "--catalog")
         checks = load_catalog()
         self.assertGreaterEqual(len(checks), 150)
         for part in "ABC":
@@ -78,7 +78,7 @@ class CoreSkillSpec(unittest.TestCase):
 
     def test_scripts_stdlib_only(self):
         allowed = {"__future__", "argparse", "collections", "datetime", "fnmatch", "glob", "hashlib", "http", "json", "os", "pathlib",
-                   "re", "shlex", "shutil", "subprocess", "sys", "tempfile", "threading", "time", "typing", "urllib", "eg"}
+                   "re", "shlex", "shutil", "subprocess", "sys", "tempfile", "threading", "time", "typing", "urllib", "igc"}
         for f in glob.glob(os.path.join(SKILL, "scripts/**/*.py"), recursive=True):
             for m in re.finditer(r"^\s*(?:from|import)\s+([\w.]+)", read(f), re.M):
                 root = m.group(1).split(".")[0]
@@ -106,7 +106,7 @@ class CoreSkillSpec(unittest.TestCase):
 class ClaudeCodePlugin(unittest.TestCase):
     def test_manifest(self):
         p = load(os.path.join(ROOT, ".claude-plugin/plugin.json"))
-        self.assertEqual(p["name"], "engineering-guardian")
+        self.assertEqual(p["name"], "igotchu")
         m = load(os.path.join(ROOT, ".claude-plugin/marketplace.json"))
         self.assertEqual(m["plugins"][0]["source"], "./")
 
@@ -146,22 +146,22 @@ class NpmCliPackage(unittest.TestCase):
         pkg_path = os.path.join(ROOT, "package.json")
         self.assertTrue(os.path.exists(pkg_path))
         pkg = load(pkg_path)
-        self.assertEqual(pkg["name"], "engineering-guardian")
-        self.assertIn("engineering-guardian", pkg["bin"])
-        self.assertIn("eg", pkg["bin"])
-        self.assertTrue(os.path.exists(os.path.join(ROOT, pkg["bin"]["engineering-guardian"])))
+        self.assertEqual(pkg["name"], "igotchu")
+        self.assertIn("igotchu", pkg["bin"])
+        self.assertIn("igc", pkg["bin"])
+        self.assertTrue(os.path.exists(os.path.join(ROOT, pkg["bin"]["igotchu"])))
 
     @unittest.skipUnless(shutil.which("node"), "Node.js not installed")
     def test_node_cli_doctor(self):
-        cli = os.path.join(ROOT, "bin", "eg.js")
+        cli = os.path.join(ROOT, "bin", "igotchu.js")
         p = subprocess.run(["node", cli, "doctor"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("Engineering Guardian", p.stdout)
+        self.assertIn("Igotchu", p.stdout)
         self.assertIn("Diagnostics", p.stdout)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js not installed")
     def test_node_cli_list(self):
-        cli = os.path.join(ROOT, "bin", "eg.js")
+        cli = os.path.join(ROOT, "bin", "igotchu.js")
         p = subprocess.run(["node", cli, "list"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("cursor", p.stdout)
@@ -169,7 +169,7 @@ class NpmCliPackage(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "Node.js not installed")
     def test_node_cli_dry_run_install(self):
-        cli = os.path.join(ROOT, "bin", "eg.js")
+        cli = os.path.join(ROOT, "bin", "igotchu.js")
         p = subprocess.run(["node", cli, "install", "cursor", "--dry-run"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("Dry run", p.stdout)
@@ -177,7 +177,7 @@ class NpmCliPackage(unittest.TestCase):
 
 class Dogfood(unittest.TestCase):
     def test_repo_contains_no_secrets(self):
-        p = subprocess.run(["python3", EG, "scan", ROOT, "--json", "--fail-on", "none"], capture_output=True, text=True)
+        p = subprocess.run(["python3", IGC, "scan", ROOT, "--json", "--fail-on", "none"], capture_output=True, text=True)
         issues = json.loads(p.stdout)
         secrets = [f for c in issues if c["id"].startswith("SEC-SECRETS-001") for f in c["findings"] if f["confidence"] == "high"]
         self.assertEqual(secrets, [])

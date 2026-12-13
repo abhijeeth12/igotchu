@@ -1,10 +1,10 @@
 {
-  "name": "engineering-guardian-marketplace",
-  "owner": { "name": "Engineering Guardian contributors" },
-  "metadata": { "description": "Engineering Guardian plugin for Claude Code" },
+  "name": "igotchu-marketplace",
+  "owner": { "name": "Igotchu contributors" },
+  "metadata": { "description": "Igotchu plugin for Claude Code" },
   "plugins": [
     {
-      "name": "engineering-guardian",
+      "name": "igotchu",
       "source": "./",
       "description": "Proactive engineering partner and evidence-gated production auditor.",
       "version": "0.1.0"
