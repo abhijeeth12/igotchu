@@ -112,8 +112,8 @@ igc list            # View all supported AI coding assistants and their resolved
 Run these commands directly in your AI chat inside the repository you want to inspect.
 ```
 ┌────────────────────────────────┐     ┌────────────────────────────────┐     ┌────────────────────────────────┐
-│   1. One Command to Install    │ ──> │ 2. One Slash Command to Init   │ ──> │  3. One Slash Command to Audit │
-│   npx igotchu     │     │             /init              │     │          /hard-audit           │
+│   1. One Command to Install    │ ──> │ 2. One Slash Command to Init   │ ──> │ 3. One Slash Command to Audit  │
+│      npx igotchu install       │     │             /init              │     │          /hard-audit           │
 └────────────────────────────────┘     └────────────────────────────────┘     └────────────────────────────────┘
 ```
 
@@ -186,7 +186,7 @@ Once installed, use any of the specialized commands based on your current task:
   <em>"Wait... you're leaving without dropping a GitHub star?"</em>
 </p>
 
-If **Igotchu** had your back and saved you from a 2:00 AM production outage, an unauthenticated admin route, an unpinned CI action, or a subtle database double-spend, **please drop a star on the repo!** It keeps the Senior Auditor stocked up on treats and looking adorable while guarding your codebase.
+If **Igotchu** caught a production hazard, an unauthenticated admin route, an unpinned CI action, or a subtle database double-spend before you shipped, **consider starring the repo to save it for later!** It keeps the Senior Auditor stocked up on treats and looking adorable while guarding your codebase.
 
 ---
 
