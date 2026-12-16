@@ -219,14 +219,96 @@ class ReadOnly(unittest.TestCase):
         from pathlib import Path
         from igc.discover import discover
 
+        # Internal Next.js dashboard with default layout metadata must remain 'weak'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "package.json").write_text('{"name": "internal-admin", "dependencies": {"next": "16.0.0"}}', encoding="utf-8")
+            app = root / "src" / "app"
+            app.mkdir(parents=True)
+            (app / "layout.tsx").write_text('export const metadata = { title: "Internal Admin" };', encoding="utf-8")
+            d = discover(str(root))
+            self.assertEqual(d["signals"]["content_site"]["strength"], "weak")
+
+        # Public SSR site with explicit SEO metadata/robots becomes 'strong'
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "package.json").write_text('{"name": "hybrid-saas", "dependencies": {"next": "16.0.0"}}', encoding="utf-8")
             app = root / "src" / "app"
             app.mkdir(parents=True)
-            (app / "layout.tsx").write_text('export const metadata = { title: "App" };', encoding="utf-8")
+            (app / "layout.tsx").write_text(
+                'export const metadata = { metadataBase: new URL("https://example.com"), openGraph: { title: "Home" } };',
+                encoding="utf-8",
+            )
             d = discover(str(root))
             self.assertEqual(d["signals"]["content_site"]["strength"], "strong")
+
+    def test_finding_kind_classification_and_reasoning_propagation(self):
+        repo = materialize("backend-express-payments")
+        led = audit(repo)["_path"]
+        # Record a genuine issue (major, --kind issue) and a meaningful improvement (major, --kind improvement)
+        igc("record", led, "--check", "BE-AUTHZ-001", "--state", "ISSUE", "--severity", "major", "--confidence", "high",
+            "--kind", "issue", "--reasoning", "Practical impact: users can modify any order record by guessing IDs.",
+            "--evidence", "src/routes/orders.js:9::order query lacks owner filter")
+        igc("record", led, "--check", "ARCH-MOD-001", "--state", "ISSUE", "--severity", "major", "--confidence", "medium",
+            "--kind", "improvement", "--reasoning", "Practical impact: extracting service helpers speeds up unit tests.",
+            "--evidence", "src/routes/orders.js:1::route mixes validation and persistence")
+        igc("verify", led)
+        igc("report", led)
+        md = read(os.path.join(os.path.dirname(led), "report.md"))
+        self.assertIn("## Production-Readiness Improvements", md)
+        self.assertIn("## Optional Recommendations", md)
+        # Practical impact reasoning survives into report.md
+        self.assertIn("Practical impact: users can modify any order record by guessing IDs.", md)
+        self.assertIn("Practical impact: extracting service helpers speeds up unit tests.", md)
+        # Confirmed issues section contains BE-AUTHZ-001, NOT ARCH-MOD-001 improvement
+        confirmed_part = md.split("## Confirmed issues")[1].split("## Production-Readiness Improvements")[0]
+        impr_part = md.split("## Production-Readiness Improvements")[1].split("## Optional Recommendations")[0]
+        self.assertIn("BE-AUTHZ-001", confirmed_part)
+        self.assertNotIn("ARCH-MOD-001", confirmed_part)
+        self.assertIn("ARCH-MOD-001", impr_part)
+
+    def test_dimension_readiness_partially_verified_and_ai_dim(self):
+        from igc.catalog import catalog_index, dimension, load_catalog
+        from igc.report import dimension_readiness
+        cat = catalog_index(load_catalog())
+        self.assertEqual(dimension(cat["AI-EVAL-001"]), "AI & ML")
+        self.assertEqual(dimension(cat["AI-ML-002"]), "AI & ML")
+
+        led = audit(materialize("ai-rag-python"))["_path"]
+        igc("verify", led)
+        l = load(led)
+        rows = {r["dimension"]: r for r in dimension_readiness(l)}
+        self.assertIn("AI & ML", rows)
+        for row in rows.values():
+            if row["unverified_blocked"] > 0 and row["critical"] == 0 and row["high_impact"] == 0:
+                self.assertNotEqual(row["status"], "Strong")
+
+        # Explicit synthetic ledger: 1 PASS + 4 UNVERIFIED must be Partially Verified, never Strong
+        synth = {
+            "checks": [
+                {"id": f"SEO-{i}", "category": "seo", "domain": "content-seo",
+                 "final": {"state": "PASS" if i == 0 else "UNVERIFIED", "severity": None, "finding_kind": None}}
+                for i in range(5)
+            ]
+        }
+        srows = dimension_readiness(synth)
+        self.assertEqual(len(srows), 1)
+        self.assertEqual(srows[0]["status"], "Partially Verified")
+
+    def test_review_queue_round_robin_and_release_focus(self):
+        from igc.catalog import catalog_index, in_focus, load_catalog
+        cat = catalog_index(load_catalog())
+        for cid in ("ARCH-MOD-001", "BE-SCALE-001", "FE-PERF-001", "FE-UX-002", "SEO-META-001"):
+            self.assertTrue(in_focus(cat[cid], "release"), f"{cid} should be included in release focus")
+        self.assertFalse(in_focus(cat["SEO-SD-001"], "release"))
+
+        out_dir = tempfile.mkdtemp()
+        led = audit(materialize("fullstack-nextjs-prisma"))["_path"]
+        rq = read(os.path.join(os.path.dirname(led), "review-queue.md"))
+        # Tier 1 should interleave non-security dimensions near the top
+        tier1_section = rq.split("## Tier 1:")[1].split("## Tier 2:")[0]
+        first_dims = [line.split(",")[-1].strip(" ]") for line in tier1_section.splitlines() if line.startswith("### ")]
+        self.assertGreater(len(set(first_dims[:6])), 2, first_dims)
 
     def test_ledger_schema(self):
         led = audit(materialize("monorepo"))["_path"]

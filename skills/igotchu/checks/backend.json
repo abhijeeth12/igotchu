@@ -399,7 +399,7 @@
       "id": "BE-API-001",
       "title": "Public API changes are backward compatible or versioned",
       "category": "maintainability",
-      "description": "External consumers and older mobile clients break on removed or renamed fields.",
+      "description": "External consumers and older mobile clients break on removed fields, changed types, or undocumented rate-limit responses.",
       "applies": {
         "signals": [
           "http_server"
@@ -409,15 +409,15 @@
       },
       "requirement": "conditional",
       "evidence_category": "A",
-      "evidence": "Versioning strategy, API schema, deprecation process.",
+      "evidence": "Versioning strategy (/v1, header versioning), additive OpenAPI/schema contracts, Deprecation/Sunset headers, and Retry-After headers on 429/503 responses.",
       "method": "agent",
-      "acceptance": "A versioning/deprecation approach exists and recent changes are additive.",
+      "acceptance": "External API changes are versioned or additive, breaking deprecations signal Deprecation/Sunset headers or migration windows, and throttled responses return standard Retry-After / error envelopes.",
       "severity": "minor",
       "escalation": "Major when mobile clients cannot be force-updated.",
       "references": [
         "https://swagger.io/specification/"
       ],
-      "limitations": "Consumer inventory is business context \u2014 ask.",
+      "limitations": "Consumer inventory is business context: confirm whether external clients exist before requiring versioning.",
       "status": "agent-guided"
     },
     {
@@ -619,42 +619,43 @@
       "id": "BE-ASYNC-001",
       "title": "Async request handlers do not block the event loop",
       "category": "performance",
-      "description": "Calling synchronous HTTP, file, or heavy CPU libraries inside async handlers stalls concurrent requests.",
+      "description": "Calling synchronous HTTP, sleep, file, or heavy CPU libraries inside async handlers stalls concurrent requests.",
       "applies": {
         "signals": ["http_server"],
-        "when": "The backend uses an async event loop (FastAPI, asyncio, Node.js)."
+        "when": "The backend runs an async event loop (FastAPI/Starlette/aiohttp, asyncio workers, or Node.js)."
       },
       "requirement": "mandatory",
       "evidence_category": "A",
-      "evidence": "Async route handlers and outbound/blocking library calls inside them.",
-      "method": "agent",
-      "acceptance": "Async routes use non-blocking async clients (httpx/aiohttp/fetch) or offload blocking work to a thread/worker pool.",
+      "evidence": "Async route handlers and outbound/blocking calls (requests.*, time.sleep, sync fs) inside them.",
+      "method": "detector+agent",
+      "detector": "async_blocking",
+      "acceptance": "Async routes use non-blocking async clients (httpx/aiohttp/fetch) or offload blocking work to a thread/worker pool; mark N/A for synchronous WSGI frameworks (Flask/Django sync views) unless async views exist.",
       "severity": "major",
       "references": [
         "https://fastapi.tiangolo.com/async/"
       ],
-      "limitations": "Judgement-based.",
-      "status": "agent-guided"
+      "limitations": "Deterministic check scans Python async def blocks for synchronous HTTP/sleep calls; Node.js sync fs/crypto calls in request handlers require agent review.",
+      "status": "implemented"
     },
     {
       "id": "BE-CACHE-002",
       "title": "Expensive reads use bounded caching with stampede protection",
       "category": "performance",
-      "description": "Hot, expensive read queries or third-party lookups without TTL bounds or coalescing degrade latency under traffic spikes.",
+      "description": "Configured cache layers without TTL bounds, eviction limits, or coalescing degrade latency or exhaust memory under traffic spikes.",
       "applies": {
-        "signals": ["http_server", "cache"],
-        "when": "Service performs expensive read queries or repeated external lookups."
+        "signals": ["cache"],
+        "when": "Service uses Redis, Memcached, or an in-process cache for expensive reads or repeated external lookups."
       },
       "requirement": "recommended",
       "evidence_category": "A",
-      "evidence": "Cache TTLs, max-entry bounds, and request coalescing or stale-while-revalidate patterns.",
+      "evidence": "Cache TTLs, max-entry/maxmemory bounds, and request coalescing or stale-while-revalidate patterns.",
       "method": "agent",
       "acceptance": "Caches specify explicit TTLs and size bounds, and hot keys avoid unbounded thundering-herd recomputation.",
       "severity": "minor",
       "references": [
         "https://aws.amazon.com/builders-library/caching-challenges-and-strategies/"
       ],
-      "limitations": "Judgement-based.",
+      "limitations": "Applies only when caching is present or when clearly redundant expensive reads warrant introducing a cache.",
       "status": "agent-guided"
     }
   ]

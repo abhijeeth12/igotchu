@@ -225,26 +225,28 @@
     },
     {
       "id": "FE-PERF-001",
-      "title": "Bundle cost is controlled",
+      "title": "Bundle and asset payload cost is controlled",
       "category": "performance",
-      "description": "Heavy libraries imported wholesale and no route-level code splitting inflate load time.",
+      "description": "Wholesale library imports, missing route splitting, unoptimized raw images, and oversized static assets inflate page load and LCP.",
       "applies": {
         "signals": [
-          "spa"
+          "spa",
+          "frontend_web"
         ],
-        "when": "Client-side bundles are shipped."
+        "when": "Client-side bundles or frontend media assets are shipped."
       },
       "requirement": "recommended",
       "evidence_category": "A",
-      "evidence": "Full-library imports of known heavy packages; lazy loading usage.",
+      "evidence": "Full-library imports of heavy packages, lazy loading usage, image optimization (<Image>/dimensions/lazy), and oversized static asset files.",
       "method": "detector+agent",
       "detector": "frontend",
-      "acceptance": "No wholesale imports of heavy libraries where modular imports exist; large routes are split.",
+      "acceptance": "No wholesale imports of heavy libraries where modular imports exist, large routes are split, oversized static images (>500KB) are compressed/optimized, and image components set sizing or lazy loading.",
       "severity": "minor",
       "references": [
-        "https://web.dev/articles/reduce-javascript-payloads-with-code-splitting"
+        "https://web.dev/articles/reduce-javascript-payloads-with-code-splitting",
+        "https://web.dev/articles/choose-the-right-image-format"
       ],
-      "limitations": "Real bundle size needs a build (Part B).",
+      "limitations": "Real compressed bundle and transfer sizes need a build (Part B).",
       "status": "implemented"
     },
     {
@@ -468,24 +470,25 @@
     },
     {
       "id": "FE-UX-002",
-      "title": "Core layouts and interactive views are responsive across desktop and mobile",
+      "title": "Core layouts define mobile viewports and handle narrow-screen overflow",
       "category": "ux",
-      "description": "Fixed pixel widths, overflowing tables/modals, or unreachable controls break usability on mobile viewports.",
+      "description": "Missing viewport configuration, disabled pinch-zoom, or unconstrained tables/modals break usability on mobile devices.",
       "applies": {
         "signals": ["spa", "frontend_web"],
         "when": "Web UI is accessed on desktop and mobile devices."
       },
       "requirement": "recommended",
       "evidence_category": "A",
-      "evidence": "Viewport meta tag, responsive CSS/Tailwind breakpoints, and overflow handling on tables/dialogs.",
-      "method": "agent",
-      "acceptance": "Pages set a responsive viewport and core navigation, forms, and data views adapt cleanly to narrow viewports.",
+      "evidence": "Viewport meta tag or Next.js Viewport export, zoom allowance (no user-scalable=no/maximum-scale=1), and overflow/responsive handling on tables and dialogs.",
+      "method": "detector+agent",
+      "detector": "frontend",
+      "acceptance": "HTML/layout roots define a responsive viewport without disabling zoom (user-scalable=no or maximum-scale=1), and primary navigation, tables, and forms use responsive containers/breakpoints rather than fixed overflow widths.",
       "severity": "minor",
       "references": [
         "https://web.dev/articles/responsive-web-design-basics"
       ],
-      "limitations": "Static check; visual layout verification requires browser rendering.",
-      "status": "agent-guided"
+      "limitations": "Deterministic checks inspect viewport configuration in HTML/layouts; pixel-level layout breakage requires browser verification.",
+      "status": "implemented"
     }
   ]
 }

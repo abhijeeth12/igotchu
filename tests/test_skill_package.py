@@ -77,7 +77,7 @@ class CoreSkillSpec(unittest.TestCase):
             self.assertTrue(any(c["evidence_category"] == part for c in checks), part)
 
     def test_scripts_stdlib_only(self):
-        allowed = {"__future__", "argparse", "collections", "datetime", "fnmatch", "glob", "hashlib", "http", "json", "os", "pathlib",
+        allowed = {"__future__", "argparse", "ast", "collections", "datetime", "fnmatch", "glob", "hashlib", "http", "json", "os", "pathlib",
                    "re", "shlex", "shutil", "subprocess", "sys", "tempfile", "threading", "time", "typing", "urllib", "igc"}
         for f in glob.glob(os.path.join(SKILL, "scripts/**/*.py"), recursive=True):
             for m in re.finditer(r"^\s*(?:from|import)\s+([\w.]+)", read(f), re.M):

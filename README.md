@@ -10,8 +10,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![npm: package](https://img.shields.io/badge/npm-igotchu-CB3837.svg?logo=npm&logoColor=white)](https://www.npmjs.com/package/igotchu)
 [![Python: 3.9+](https://img.shields.io/badge/Python-3.9+-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
-[![Catalog: 189 Checks](https://img.shields.io/badge/Checks-189_Validated-success.svg)](docs/checklist.md)
-[![Tests: 101 Passing](https://img.shields.io/badge/Tests-101%20Passed-brightgreen.svg)](docs/testing-results.md)
+[![Catalog: 198 Checks](https://img.shields.io/badge/Checks-198_Validated-success.svg)](docs/checklist.md)
+[![Tests: 109 Passing](https://img.shields.io/badge/Tests-109%20Passed-brightgreen.svg)](docs/testing-results.md)
 [![SARIF: 2.1.0](https://img.shields.io/badge/SARIF-2.1.0_Export-orange.svg)](docs/audit-methodology.md)
 [![Dependencies: Zero](https://img.shields.io/badge/Dependencies-Zero_(Stdlib)-blueviolet.svg)](docs/architecture.md)
 
@@ -215,7 +215,7 @@ Static checklists assume all applications are the same. Igotchu first analyzes t
 - Discovered components (public vs protected routes, database migrations, background workers, external webhooks).
 - Trust boundaries and irreversible operations (payments, balance deductions, file uploads, role changes).
 
-It uses these discoveries to formulate targeted research questions. The built-in 189-check catalog is the **starting baseline, not the ceiling**—the research engine identifies custom, stack-specific requirements that no pre-compiled checklist could anticipate.
+It uses these discoveries to formulate targeted research questions. The built-in 198-check catalog is the **starting baseline, not the ceiling**: the research engine identifies custom, stack-specific requirements that no pre-compiled checklist could anticipate.
 
 ### B. Multi-Stage Research & Horizon Scanning
 During audits, Igotchu activates its **7-Layer Research Methodology**:
@@ -240,23 +240,23 @@ Igotchu eliminates the hallucination problem by decoupling **assertion** from **
 | **Adversarial Challenge** | Mandatory blocker and major passes are challenged with domain adversarial questions by the independent verifier subagent. |
 | **Contradiction Register** | When authoritative sources or framework versions disagree, the divergence is recorded in `contradiction-register.md` rather than forcing false agreement. |
 
-### D. Comprehensive 189-Check Master Catalog
-Igotchu provides deep coverage across **12 engineering domains**:
+### D. Comprehensive 198-Check Master Catalog
+Igotchu provides balanced coverage across **12 engineering domains** (and reports readiness across 7 engineering dimensions):
 
 | Domain | Checks | Primary Focus & Risk Areas |
 |---|:---:|---|
 | **Security** | 31 | Authentication, RBAC/BOLA, JWT algorithm confusion, SSRF/IMDSv2, timing attacks, secrets in code, prototype pollution |
-| **Backend** | 24 | Route protection, Server Action authorization, rate limiting, GraphQL query depth, distributed locks, input validation |
-| **Frontend** | 18 | Content Security Policy, XSS, RSC/ISR cache poisoning, SSR hydration mismatch, client storage security, sensitive data in bundle |
-| **Data & Databases** | 16 | Read-modify-write concurrency races, migration reversibility, connection pool limits, vacuum health, missing transaction boundaries |
-| **Operations** | 16 | Circuit breakers on external HTTP, unhandled promise rejections, memory leak lifecycle, health check validity, graceful shutdown |
+| **Backend** | 27 | Route protection, Server Action authorization, rate limiting, async blocking, caching bounds, API versioning, scalability |
+| **Frontend** | 20 | CSP, XSS, RSC/ISR cache isolation, SSR hydration, responsive UX, accessibility, bundle & image performance |
+| **Data & Databases** | 17 | Read-modify-write concurrency races, migration reversibility, query/index efficiency, connection pools, vacuum health |
+| **Operations** | 16 | Circuit breakers and graceful fallbacks, unhandled rejections, memory leak lifecycle, health checks, graceful shutdown |
 | **Infrastructure** | 16 | Container non-root execution, egress filtering, Docker secret leaks, Kubernetes securityContext, Terraform drift |
 | **Supply Chain** | 13 | GitHub Actions commit SHA pinning, workflow script injection, lockfile integrity, dependency advisory scanning |
 | **AI / ML & Agents** | 15 | Autonomous agent loop runaway, indirect prompt injection via RAG, tool boundary isolation, model denial of service |
 | **Payments** | 12 | Server-side price calculation, webhook signature verification, timestamp tolerance windows, integer minor unit arithmetic |
-| **Mobile** | 10 | Secure credential storage (Keychain/Keystore), deep link validation, certificate pinning, screenshot security |
-| **Content & SEO** | 8 | Canonical tags, robots.txt, Open Graph meta tags, structured data validation, sitemap generation |
-| **Universal Quality** | 9 | Test coverage for failure paths, error message leakage, logging hygiene, documentation sync |
+| **Mobile** | 7 | Secure credential storage (Keychain/Keystore), deep link validation, certificate pinning, screenshot security |
+| **Content & SEO** | 11 | Canonical tags, robots.txt, Open Graph meta tags, structured data validation, sitemaps, indexation hygiene |
+| **Universal Quality** | 13 | Architecture decoupling, test coverage for failure paths, error handling, logging hygiene, documentation sync |
 
 *Explore full check definitions and acceptance criteria in the [Master Checklist](docs/checklist.md).*
 
@@ -286,11 +286,11 @@ Igotchu does not slow down ordinary development with unnecessary paperwork:
 - **Safe Probing**: Part B runtime probes operate strictly against local loopback interfaces (`127.0.0.1`) using read-only HTTP GET requests.
 
 ### H. Actionable Reports & Ecosystem Export
-Instead of arbitrary percentage scores (e.g. "92% secure"), Igotchu produces deterministic, rule-based dispositions:
+Instead of arbitrary percentage scores (e.g. "92% secure"), Igotchu produces deterministic, rule-based dispositions alongside a **Readiness by Dimension** matrix (Critical Issues, High-Impact Issues, Improvements Available, Partially Verified, Unverified / Blocked, Strong) and separates **Confirmed issues**, **Production-Readiness Improvements**, and **Optional Recommendations**:
 - **`NOT READY`**: Confirmed blocker issue exists without an accepted release override.
-- **`READINESS NOT ESTABLISHED`**: Mandatory blocker or major checks remain unverified.
-- **`CONDITIONALLY READY`**: Major issues exist but team has documented mitigation.
-- **`READY WITHIN AUDITED SCOPE`**: All in-scope checks satisfy acceptance criteria with physical evidence.
+- **`READINESS NOT ESTABLISHED`**: Mandatory blocker checks or suspected blockers remain unverified or blocked.
+- **`CONDITIONALLY READY`**: High-impact major issues or mandatory major checks remain unresolved or unverified.
+- **`READY WITHIN AUDITED SCOPE`**: No unaccepted blocker or high-impact major issues; remaining improvements and partially verified dimensions are listed explicitly.
 
 Reports are exported directly to standard **SARIF 2.1.0** (`igc.py export <ledger> --format sarif`), enabling turnkey integration into **GitHub Code Scanning alerts**, GitLab Security Dashboards, and IDE diagnostic panels.
 
@@ -347,7 +347,7 @@ Dive deeper into Igotchu's architecture, methodologies, and technical specificat
 
 - **[Technical Architecture Manual](docs/architecture.md)** — Architectural principles, progressive disclosure, and component models.
 - **[Audit Methodology & Evidence Model](docs/audit-methodology.md)** — Deep dive into 14-point evidence packages and verification rules.
-- **[Master Checklist Catalog](docs/checklist.md)** — Complete catalog of all 189 schema-validated checks and acceptance criteria.
+- **[Master Checklist Catalog](docs/checklist.md)**: Complete catalog of all 198 schema-validated checks and acceptance criteria.
 - **[Research Protocol & Source Registry](skills/igotchu/references/core/research-protocol.md)** — 7-layer research methodology and primary citation standards.
 - **[Emerging Developments & Horizon Scanning](skills/igotchu/references/core/emerging-developments.md)** — Novel exploit classes and Agentic AI failure modes.
 - **[Tool Ecosystem Integration Matrix](skills/igotchu/references/core/tool-ecosystem.md)** — Integration guidance for Semgrep, Trivy, OSV, and MCP servers.

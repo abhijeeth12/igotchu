@@ -12,6 +12,7 @@ Confidence: high (pattern is the problem), medium (likely), low (needs review).
 """
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -1364,20 +1365,96 @@ def d_headers(ctx: Ctx, res: Result) -> None:
 # ---------------------------------------------------------------------------
 # Frontend, SEO, AI, mobile, tests
 # ---------------------------------------------------------------------------
+@detector("async_blocking")
+def d_async_blocking(ctx: Ctx, res: Result) -> None:
+    py_files = ctx.code_files(PY_EXT)
+    js_files = ctx.code_files(JS_EXT)
+    fw_names = {
+        t["name"]
+        for u in ctx.d["units"]
+        for cat in ("backend_framework", "fullstack_framework")
+        for t in u["technologies"].get(cat, [])
+    }
+    sync_py_fw = fw_names & {"flask", "django"}
+    async_py_fw = fw_names & {"fastapi", "starlette", "aiohttp", "litestar", "sanic", "tornado"}
+    async_fns = 0
+    for f in py_files:
+        text = ctx.repo.read(f)
+        if not text or "async def" not in text:
+            continue
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            continue
+
+        def _visit_async(node: ast.AST, fn_name: str) -> None:
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    continue
+                if isinstance(child, ast.Call):
+                    callee = _dotted_name(child.func)
+                    if callee in (
+                        "requests.get", "requests.post", "requests.put", "requests.patch",
+                        "requests.delete", "requests.head", "requests.request", "requests.Session",
+                        "time.sleep", "urllib.request.urlopen",
+                        "httpx.get", "httpx.post", "httpx.put", "httpx.patch",
+                        "httpx.delete", "httpx.head", "httpx.Client",
+                    ):
+                        lines_list = text.splitlines()
+                        ex = lines_list[child.lineno - 1] if 0 < child.lineno <= len(lines_list) else ""
+                        res.finding(
+                            "BE-ASYNC-001", f, child.lineno,
+                            f"Blocking call `{callee}()` inside async function `{fn_name}` stalls the event loop",
+                            "high", ex,
+                        )
+                _visit_async(child, fn_name)
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.AsyncFunctionDef):
+                async_fns += 1
+                _visit_async(node, node.name)
+    if py_files and not js_files and sync_py_fw and not async_py_fw and async_fns == 0:
+        res.na["BE-ASYNC-001"] = "Synchronous Python web framework (Flask/Django) with no async handlers in source."
+        res.coverage = f"{len(py_files)} Python files (0 async handlers)"
+        return
+    if async_fns:
+        res.observe("BE-ASYNC-001", f"Scanned {async_fns} Python async function(s) across {len(py_files)} files")
+    elif js_files:
+        res.observe("BE-ASYNC-001", f"Node.js/JS codebase ({len(js_files)} files): confirm handlers avoid heavy *Sync I/O/CPU calls")
+    res.coverage = f"{len(py_files)} Python, {len(js_files)} JS/TS files ({async_fns} async Python functions)"
+
+
+def _dotted_name(node: ast.AST) -> str:
+    parts = []
+    cur = node
+    while isinstance(cur, ast.Attribute):
+        parts.append(cur.attr)
+        cur = cur.value
+    if isinstance(cur, ast.Name):
+        parts.append(cur.id)
+        return ".".join(reversed(parts))
+    return ""
+
+
 @detector("frontend")
 def d_frontend(ctx: Ctx, res: Result) -> None:
     ui = [f for f in ctx.repo.files if f.endswith(UI_EXT) and not is_test_path(f) and not is_fixture_path(f) and "/stories/" not in f]
     if not ui:
-        for c in ("FE-A11Y-001", "FE-A11Y-002", "FE-A11Y-003", "FE-ERR-001", "FE-PERF-001"):
+        for c in ("FE-A11Y-001", "FE-A11Y-002", "FE-A11Y-003", "FE-ERR-001", "FE-PERF-001", "FE-UX-002"):
             res.na[c] = "No UI source files (.jsx/.tsx/.vue/.svelte/.astro/.html) found."
         return
-    shells, boundary = [], None
+    uses_next = any(t["name"] == "next" for u in ctx.d["units"] for ts in u["technologies"].values() for t in ts)
+    shells, boundary, viewport_ref = [], None, None
     for f in ui + ctx.code_files(JS_EXT):
         text = ctx.repo.read(f) or ""
         if f in ui:
             for m in re.finditer(r"<(?:img|Image)\b[^>]*?/?>", text, re.S):
-                if not re.search(r"\balt\s*=", m.group(0)) and "{...props}" not in m.group(0) and "{...rest}" not in m.group(0):
-                    res.finding("FE-A11Y-001", f, text.count("\n", 0, m.start()) + 1, "Image without alt attribute", "high", m.group(0).split("\n")[0])
+                tag = m.group(0)
+                if not re.search(r"\balt\s*=", tag) and "{...props}" not in tag and "{...rest}" not in tag:
+                    res.finding("FE-A11Y-001", f, text.count("\n", 0, m.start()) + 1, "Image without alt attribute", "high", tag.split("\n")[0])
+                if uses_next and tag.startswith("<img") and not re.search(r"\.svg\b", tag, re.I) and "{...props}" not in tag and "{...rest}" not in tag:
+                    if not (re.search(r"\bwidth\s*=", tag) and re.search(r"\bheight\s*=", tag)):
+                        res.finding("FE-PERF-001", f, text.count("\n", 0, m.start()) + 1, "Unoptimized raw <img> in Next.js app (prefer next/image or explicit dimensions)", "low", tag.split("\n")[0])
             for m in re.finditer(r"<(div|span|li|td|tr|p|section|article)\b[^>]*?(?:onClick|@click|on:click|v-on:click)\s*=[^>]*>", text, re.S):
                 tag = m.group(0)
                 if not re.search(r"\brole\s*=", tag) or not re.search(r"onKey(?:Down|Up|Press)|@key|on:key|tabIndex|tabindex", tag):
@@ -1386,14 +1463,38 @@ def d_frontend(ctx: Ctx, res: Result) -> None:
                 shells.append(f)
                 if not re.search(r"<html\b[^>]*\blang\s*=", text):
                     res.finding("FE-A11Y-002", f, text.count("\n", 0, text.find("<html")) + 1, "<html> without lang attribute", "high")
+            for vm in re.finditer(r"<meta\b[^>]*\bname\s*=\s*['\"]viewport['\"][^>]*>", text, re.I):
+                vline = text.count("\n", 0, vm.start()) + 1
+                viewport_ref = viewport_ref or (f, vline)
+                if re.search(r"user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:\.0+)?(?![0-9])", vm.group(0), re.I):
+                    res.finding("FE-UX-002", f, vline, "Viewport meta disables user pinch-zoom", "high", vm.group(0))
+        if not viewport_ref and re.search(r"export\s+(?:const|async\s+function)\s+(?:generateV|v)iewport\b", text):
+            m_vp = re.search(r"export\s+(?:const|async\s+function)\s+(?:generateV|v)iewport\b", text)
+            if m_vp:
+                viewport_ref = (f, text.count("\n", 0, m_vp.start()) + 1)
+                if re.search(r"userScalable\s*:\s*false", text):
+                    res.finding("FE-UX-002", f, viewport_ref[1], "Next.js viewport export disables user pinch-zoom", "high")
         if re.search(r"ErrorBoundary|componentDidCatch|getDerivedStateFromError|onErrorCaptured|errorElement|handleError", text) or re.search(r"(?:^|/)(?:global-)?error\.(?:t|j)sx?$|\+error\.svelte$|error\.vue$", f):
             boundary = boundary or f
         for m in re.finditer(r"import\s+(?:_|\*\s+as\s+_)\s+from\s+['\"]lodash['\"]|from\s+['\"]moment['\"]|import\s+\*\s+as\s+\w*Icons?\s+from", text):
             res.finding("FE-PERF-001", f, text.count("\n", 0, m.start()) + 1, "Wholesale import of a heavy library", "low", m.group(0))
+    for asset in ctx.repo.files:
+        if asset.lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".gif")) and not is_test_path(asset) and not is_fixture_path(asset):
+            full_asset = os.path.join(ctx.repo.root, asset)
+            try:
+                sz = os.path.getsize(full_asset)
+            except OSError:
+                sz = 0
+            if sz > 512 * 1024:
+                res.finding("FE-PERF-001", asset, 1, f"Oversized frontend image asset ({sz // 1024} KB > 512 KB)", "medium")
+    if viewport_ref:
+        res.observe("FE-UX-002", f"Viewport configuration present ({viewport_ref[0]}:{viewport_ref[1]})", viewport_ref[0], viewport_ref[1])
+    elif shells:
+        res.finding("FE-UX-002", shells[0], 1, "HTML document shell lacks <meta name=\"viewport\"> configuration", "medium")
     if shells:
         res.observe("FE-A11Y-002", f"Document shells: {', '.join(shells[:3])}")
     else:
-        res.observe("FE-A11Y-002", "No HTML document shell found in source (framework or hosting may generate it — confirm lang)")
+        res.observe("FE-A11Y-002", "No HTML document shell found in source (framework or hosting may generate it; confirm lang)")
     if boundary:
         res.observe("FE-ERR-001", "Error boundary / error route present", boundary, 1, satisfies=True)
     else:

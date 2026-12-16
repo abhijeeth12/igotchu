@@ -278,6 +278,42 @@ EMERGING_THREATS_CATALOG: List[Dict[str, Any]] = [
         "scenario": "JWT verification library accepts algorithm 'none' or allows an attacker to verify an asymmetric public key using HMAC symmetric verification.",
         "mitigation": "Explicitly specify `algorithms: ['RS256']` or `algorithms: ['HS256']` during verification; reject token header algorithm switching.",
     },
+    {
+        "id": "THREAT_PERF_001",
+        "title": "Async Event-Loop Starvation from Synchronous Blocking Calls",
+        "technologies": ["fastapi", "starlette", "aiohttp", "litestar"],
+        "domains": ["backend", "performance", "scalability"],
+        "threat_class": "event-loop-blocking",
+        "scenario": "Synchronous HTTP clients (`requests.*`), `time.sleep`, or heavy synchronous crypto/file calls inside `async def` handlers stall worker threads across concurrent requests.",
+        "mitigation": "Use async non-blocking clients (`httpx.AsyncClient`, `aiohttp`) with explicit timeouts, or offload blocking calls via `asyncio.to_thread` / worker queues.",
+    },
+    {
+        "id": "THREAT_FE_PERF_001",
+        "title": "SSR Hydration Mismatches, Oversized Client Bundles & Unoptimized LCP Assets",
+        "technologies": ["next", "react", "nuxt", "vue", "@sveltejs/kit", "@remix-run/react"],
+        "domains": ["frontend", "performance", "ux"],
+        "threat_class": "hydration-and-lcp-degradation",
+        "scenario": "Reading `window`/`localStorage` before mount, shipping coarse client boundaries, or serving large raw `<img>` assets degrades Core Web Vitals (LCP/CLS) and breaks interactivity.",
+        "mitigation": "Isolate browser-only reads to effects, code-split heavy interactive views, and serve sized responsive images via framework image optimizers.",
+    },
+    {
+        "id": "THREAT_DATA_PERF_001",
+        "title": "Connection Pool Exhaustion & Deep OFFSET Pagination Latency Cliff",
+        "technologies": ["pg", "postgres", "prisma", "drizzle-orm", "sqlalchemy", "typeorm"],
+        "domains": ["data", "backend", "scalability"],
+        "threat_class": "pool-exhaustion-and-offset-cliff",
+        "scenario": "Serverless/worker bursts open unbounded DB connections, while unindexed filters and deep `OFFSET` pagination trigger linear full-table scans under traffic growth.",
+        "mitigation": "Cap pool sizes or deploy connection pooling (PgBouncer), enforce cursor/keyset pagination on large lists, and index hot filter/foreign-key columns.",
+    },
+    {
+        "id": "THREAT_SEO_001",
+        "title": "Public SSR Site Indexability Hazards (Accidental Disallow, Soft-404s, Missing Canonicals)",
+        "technologies": ["next", "nuxt", "astro", "gatsby", "@sveltejs/kit"],
+        "domains": ["content-seo", "frontend"],
+        "threat_class": "crawl-and-indexation-failure",
+        "scenario": "Shipping staging `robots.txt` rules (`Disallow: /`), missing `<link rel=\"canonical\">` on parameterized pages, or returning HTTP 200 on not-found routes prevents search indexing.",
+        "mitigation": "Verify production `robots.txt`/sitemap rules, emit canonical URLs and Open Graph metadata on public templates, and return proper 404/noindex on error and auth routes.",
+    },
 ]
 
 
@@ -324,8 +360,11 @@ def record_research(
     research_type: str = "framework-docs",
     author: str = "agent",
     contradictions: Optional[List[str]] = None,
+    finding_status: str = "verified-applicable",
 ) -> Dict[str, Any]:
     """Record a research entry into the persistent research ledger."""
+    if finding_status not in ("verified-applicable", "external-recommendation"):
+        finding_status = "verified-applicable"
     data = load_research(repo_root)
     entry_id = f"RES-{len(data.get('entries', [])) + 1:04d}"
     entry = {
@@ -335,6 +374,7 @@ def record_research(
         "component": component,
         "topic": topic,
         "research_type": research_type,
+        "finding_status": finding_status,
         "questions": questions,
         "sources": sources,
         "findings": findings,
@@ -402,16 +442,21 @@ def summarize_research(repo_root: str) -> str:
     lines = [
         f"### Project Research Ledger ({len(entries)} Entries, {len(data.get('sources_registry', {}))} Sources)",
         "",
-        "| ID | Component | Topic | Type | Sources | Status |",
-        "|---|---|---|---|---|---|",
+        "| ID | Component | Topic | Type | Classification | Sources | Status |",
+        "|---|---|---|---|---|---|---|",
     ]
     freshness = {f["entry_id"]: f for f in evaluate_freshness(repo_root)}
     for e in entries:
         eid = e["id"]
         f = freshness.get(eid, {})
         status = "STALE" if f.get("stale") else "FRESH"
+        classification = (
+            "External Best-Practice Recommendation (verify before reporting)"
+            if e.get("finding_status") == "external-recommendation"
+            else "Verified Codebase Applicability"
+        )
         src_count = len(e.get("sources", []))
-        lines.append(f"| `{eid}` | {e.get('component')} | {e.get('topic')} | {e.get('research_type')} | {src_count} | {status} |")
+        lines.append(f"| `{eid}` | {e.get('component')} | {e.get('topic')} | {e.get('research_type')} | {classification} | {src_count} | {status} |")
     return "\n".join(lines)
 
 
@@ -495,15 +540,20 @@ def reconstruct_components(repo_root: str, discovery: Optional[Dict[str, Any]] =
         "external_integrations": [],
         "async_background": [],
         "ai_agent_infrastructure": [],
+        "frontend_ui": [],
+        "seo_surface": [],
         "infrastructure_cicd": [],
     }
 
-    # Search for models, migrations, DB drivers
+    # Search for models, migrations, DB drivers, frontend & SEO surfaces
+    from .util import is_fixture_path, is_test_path
     for f in root.glob("**/*"):
-        if f.is_dir() or any(p.startswith(".") for p in f.parts):
+        if f.is_dir() or any(p.startswith(".") and p != ".github" for p in f.parts):
             continue
         rel = str(f.relative_to(root)).replace("\\", "/")
         low = rel.lower()
+        if is_test_path(rel) or is_fixture_path(rel):
+            continue
 
         # Persistence
         if any(w in low for w in ["schema", "model", "entities", "prisma/schema", "drizzle", "migrations/"]):
@@ -527,14 +577,24 @@ def reconstruct_components(repo_root: str, discovery: Optional[Dict[str, Any]] =
         if any(w in low for w in ["agent", "rag", "langchain", "prompt", "vector", "openai", "claude", "mcp"]):
             components["ai_agent_infrastructure"].append({"file": rel, "type": "ai-component"})
 
+        # Frontend UI views
+        if f.suffix in [".tsx", ".jsx", ".vue", ".svelte", ".astro"]:
+            components["frontend_ui"].append({"file": rel, "type": "ui-component"})
+
+        # SEO surface artifacts
+        if low.endswith(("robots.txt", "sitemap.xml", "robots.ts", "robots.js", "sitemap.ts", "sitemap.js")) or "next-sitemap" in low:
+            components["seo_surface"].append({"file": rel, "type": "seo-artifact"})
+
         # CI/CD & Infra
         if "dockerfile" in low or ".github/workflows" in low or "k8s" in low or "helm" in low:
             components["infrastructure_cicd"].append({"file": rel, "type": "infra-or-cicd"})
 
+    strong_signals = [k for k, v in disc.get("signals", {}).items() if v.get("strength") == "strong"]
     return {
         "repo_root": repo_root,
         "scanned_at": now_iso(),
         "tech_stack": tech,
+        "strong_signals": strong_signals,
         "components": components,
         "summary": {k: len(v) for k, v in components.items()},
     }
@@ -668,38 +728,70 @@ def generate_research_plan(
     # 5. reliability-researcher task
     tasks.append({
         "role": "reliability-researcher",
-        "objective": "Investigate failure propagation, concurrency lost updates, circuit breakers, and recovery",
+        "objective": "Investigate failure propagation, concurrency lost updates, database scaling/indexing, circuit breakers, and horizontal scalability bottlenecks",
         "scope": f"{comp_data['summary']['persistence']} datastores, {comp_data['summary']['async_background']} background workers",
         "deliverable": "reliability-failure-modes.md",
-        "focus_areas": ["Read-modify-write concurrency races", "Idempotency keys for payment/job processing", "Circuit breakers on external HTTP"],
+        "focus_areas": [
+            "Read-modify-write concurrency races and connection pool sizing",
+            "N+1 query patterns, index coverage, and offset vs cursor pagination",
+            "Graceful degradation and circuit breakers for external APIs",
+            "Shared state (sessions, rate limits, file uploads) vs multi-instance scaling",
+        ],
     })
 
     # 6. emerging-researcher task
     tasks.append({
         "role": "emerging-researcher",
-        "objective": "Horizon scanning for 2024-2026 novel exploit techniques, Agentic AI bypasses, and recent CVEs",
-        "scope": f"{len(horizon)} identified emerging threat vectors",
+        "objective": "Horizon scanning for 2024-2026 exploit techniques, Agentic AI bypasses, async/ORM performance cliffs, SSR hydration/LCP regressions, and recent CVEs",
+        "scope": f"{len(horizon)} identified emerging risk vectors",
         "deliverable": "emerging-threat-assessment.md",
-        "threats_to_evaluate": [t["title"] for t in horizon[:6]],
+        "threats_to_evaluate": [t["title"] for t in horizon[:8]],
     })
 
     # 7. incident-researcher task
     tasks.append({
         "role": "incident-researcher",
-        "objective": "Investigate real-world postmortems and production outages in comparable tech stacks",
-        "scope": "Production failure case studies",
+        "objective": "Investigate real-world postmortems across security outages, database locks, scaling bottlenecks, and frontend/SEO regressions",
+        "scope": "Production failure and degradation case studies",
         "deliverable": "incident-postmortems.md",
-        "focus_areas": ["Database migration locks", "Cascading timeouts", "Credential leak via error responses"],
+        "focus_areas": [
+            "Database migration locks and connection pool exhaustion",
+            "Cascading third-party timeouts and missing graceful fallbacks",
+            "Bundle/LCP regressions, hydration mismatches, and unintended disallow rules",
+        ],
     })
 
     # 8. independent-verifier task
     tasks.append({
         "role": "independent-verifier",
-        "objective": "Blind verification of source credibility, primary citation validation, and contradiction audit",
+        "objective": "Blind verification of source credibility, primary citation validation, separation of verified codebase findings from external recommendations, and contradiction audit",
         "scope": "All specialist deliverables and research findings",
         "deliverable": "independent-research-review.md",
-        "rules": ["Reject secondary blog posts", "Verify publication dates & semver ranges", "Document unresolved contradictions"],
+        "rules": [
+            "Reject secondary blog posts",
+            "Distinguish verified codebase applicability from generic external best practices (--finding-status external-recommendation)",
+            "Document unresolved contradictions",
+        ],
     })
+
+    strong_sigs = set(comp_data.get("strong_signals", []))
+    dimension_guidance: Dict[str, List[str]] = {
+        "architecture_and_scalability": [
+            "Evaluate module separation between transport handlers, domain workflows, and persistence.",
+            "Identify stateless scaling blockers (in-memory sessions/rate limits/local disk uploads).",
+        ],
+        "performance": [
+            "Inspect async handlers for blocking synchronous calls, hot loops for N+1 queries, and caches for TTL/stampede bounds.",
+        ],
+    }
+    if comp_data["summary"].get("frontend_ui", 0) > 0 or strong_sigs & {"frontend_web", "spa"}:
+        dimension_guidance["frontend_and_ux"] = [
+            "Research SSR/hydration safety, error boundaries, bundle splitting, image optimization, and responsive viewport/accessibility standards.",
+        ]
+    if "content_site" in strong_sigs:
+        dimension_guidance["seo_and_discoverability"] = [
+            "Research SSR/SSG crawlability, unique titles/descriptions, canonical links, Open Graph tags, robots.txt, and sitemaps via Google Search Central.",
+        ]
 
     return {
         "repo_root": repo_root,
@@ -708,6 +800,7 @@ def generate_research_plan(
         "depth": depth,
         "component_summary": comp_data["summary"],
         "emerging_threats_count": len(horizon),
+        "dimension_guidance": dimension_guidance,
         "tasks": tasks,
     }
 
@@ -832,18 +925,32 @@ def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, An
     ledger_data = load_research(repo_root)
     researched_components = {e.get("component") for e in ledger_data.get("entries", []) if e.get("component")}
 
+    summary = comps.get("summary", {})
+    strong_sigs = set(comps.get("strong_signals", []))
     gaps: List[str] = []
     # Check entrypoints
-    if comps["summary"].get("entrypoints", 0) > 0 and "entrypoints" not in researched_components and "routes" not in researched_components:
-        gaps.append(f"{comps['summary']['entrypoints']} route entrypoints lack specific authorization/input validation research")
+    if summary.get("entrypoints", 0) > 0 and not (researched_components & {"entrypoints", "routes", "backend"}):
+        gaps.append(f"{summary['entrypoints']} route entrypoints lack specific authorization/input validation research")
+
+    # Check persistence / datastore scalability & performance
+    if summary.get("persistence", 0) > 0 and not (researched_components & {"persistence", "database", "data", "performance", "scalability"}):
+        gaps.append(f"{summary['persistence']} schema/migration files lack database performance, indexing, connection pool, or concurrency research")
 
     # Check external integrations
-    if comps["summary"].get("external_integrations", 0) > 0 and "external_integrations" not in researched_components and "webhooks" not in researched_components:
-        gaps.append(f"{comps['summary']['external_integrations']} external integration files lack webhook signature/idempotency research")
+    if summary.get("external_integrations", 0) > 0 and not (researched_components & {"external_integrations", "webhooks", "payments"}):
+        gaps.append(f"{summary['external_integrations']} external integration files lack webhook signature, idempotency, or fallback research")
 
     # Check AI agent infrastructure
-    if comps["summary"].get("ai_agent_infrastructure", 0) > 0 and "ai_agent_infrastructure" not in researched_components and "ai-ml" not in researched_components:
-        gaps.append(f"{comps['summary']['ai_agent_infrastructure']} AI/agent files lack prompt injection / tool boundary research")
+    if summary.get("ai_agent_infrastructure", 0) > 0 and not (researched_components & {"ai_agent_infrastructure", "ai-ml", "ai"}):
+        gaps.append(f"{summary['ai_agent_infrastructure']} AI/agent files lack prompt injection / tool boundary research")
+
+    # Check frontend UI & UX/performance
+    if summary.get("frontend_ui", 0) > 0 and not (researched_components & {"frontend_ui", "frontend", "ux", "accessibility", "performance"}):
+        gaps.append(f"{summary['frontend_ui']} frontend UI files lack SSR hydration, bundle performance, accessibility, or responsive UX research")
+
+    # Check public SEO surface only when confirmed as content_site
+    if "content_site" in strong_sigs and not (researched_components & {"seo", "seo_surface", "content-seo", "content_site"}):
+        gaps.append("Confirmed public content site lacks SEO metadata, canonical, crawlability, and SSR indexing research")
 
     complete = len(gaps) == 0
     return {

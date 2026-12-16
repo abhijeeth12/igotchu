@@ -8,9 +8,9 @@ them for humans.
 
 | Part | Evidence | Status in this release |
 |---|---|---|
-| A — repository/config | source, config, manifests, lockfiles, migrations, tests, CI, git history, local commands | **Implemented**: 145 checks; 97 backed by deterministic detectors (31 detector families), the rest agent-guided with explicit acceptance criteria |
-| B — runtime | running app / test environment | **Designed + partly implemented**: 9 checks; `probe auth` (unauthenticated GET against the route inventory) and `probe headers`; any other runtime evidence (integration test output, load tests, migration rehearsals) is recorded with `--evidence-kind runtime` |
-| C — external/operational | backups/restores, alerting, rollback drills, on-call, DR, cloud posture, cost | **Designed**: 14 checks with evidence requirements; recorded with `--evidence-kind user` (artifact id + description, date, who); BLOCKED until supplied |
+| A: repository/config | source, config, manifests, lockfiles, migrations, tests, CI, git history, local commands | **Implemented**: 175 checks; 110 backed by deterministic detectors (35 detector families), the rest agent-guided with explicit acceptance criteria |
+| B: runtime | running app / test environment | **Designed + partly implemented**: 9 checks; `probe auth` (unauthenticated GET against the route inventory) and `probe headers`; any other runtime evidence (integration test output, load tests, migration rehearsals) is recorded with `--evidence-kind runtime` |
+| C: external/operational | backups/restores, alerting, rollback drills, on-call, DR, cloud posture, cost | **Designed**: 14 checks with evidence requirements; recorded with `--evidence-kind user` (artifact id + description, date, who); BLOCKED until supplied |
 
 ## Lifecycle per check
 
@@ -54,12 +54,7 @@ Severity (impact if real) and confidence (strength of evidence) are separate fie
 
 ## Report contents
 
-Disposition and its rules · state × severity summary · confirmed issues (evidence with excerpts,
-why it matters, recommendation = acceptance criterion, verification, references, accepted-risk status)
-· unverified requirements (with suspected severity) · blocked checks with what is needed (Part B/C
-deferred items) · N/A decisions with what was searched and who decided · passes with scope and
-"not independently verified" flags · technology profile and convention conflicts · detector coverage
-(ran / blocked / error, scope) · verification log · next actions · limitations.
+Disposition and its rules, readiness-by-dimension matrix (Critical Issues, High-Impact Issues, Improvements Available, Partially Verified, Unverified / Blocked, Strong), state x severity summary, confirmed genuine issues (blocker/major or `--kind issue`, with recorded practical impact, evidence excerpts, recommendations, and accepted-risk status), production-readiness improvements, optional recommendations, unverified requirements (with suspected severity), blocked checks with what is needed (Part B/C deferred items), N/A decisions with what was searched and who decided, passes with scope and "not independently verified" flags, technology profile and convention conflicts, detector coverage (ran / blocked / error, scope), verification log, next actions, and limitations.
 
 ## Audit-only guarantee
 

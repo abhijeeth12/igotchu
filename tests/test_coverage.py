@@ -40,6 +40,13 @@ class TestCoverageAnalyzer(unittest.TestCase):
         self.assertIn("Migrations", rendered)
         self.assertIn("Potential Coverage Blind Spots", rendered)
 
+    def test_monorepo_routes_not_multiplied_by_units(self):
+        fixture = os.path.join(ROOT, "tests", "fixtures", "monorepo")
+        cov = analyze_coverage(fixture)
+        uncov_routes = cov["uncovered_components"].get("routes", [])
+        self.assertEqual(len(uncov_routes), len(set(uncov_routes)))
+        self.assertEqual(cov["repository_components"]["routes"], len(set(uncov_routes)))
+
 
 if __name__ == "__main__":
     unittest.main()

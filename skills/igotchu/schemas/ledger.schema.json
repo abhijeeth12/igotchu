@@ -44,7 +44,8 @@
             "type": ["object", "null"],
             "properties": {
               "state": {"type": "string", "enum": ["PASS", "ISSUE FOUND", "UNVERIFIED", "NOT APPLICABLE", "BLOCKED"]},
-              "severity": {"type": ["string", "null"], "enum": ["blocker", "major", "minor", "info", null]}
+              "severity": {"type": ["string", "null"], "enum": ["blocker", "major", "minor", "info", null]},
+              "finding_kind": {"type": ["string", "null"], "enum": ["issue", "improvement", null]}
             }
           }
         }
@@ -57,7 +58,8 @@
       "properties": {
         "state": {"type": "string", "enum": ["PASS", "ISSUE FOUND", "UNVERIFIED", "NOT APPLICABLE", "BLOCKED"]},
         "severity": {"type": ["string", "null"], "enum": ["blocker", "major", "minor", "info", null]},
-        "confidence": {"type": ["string", "null"], "enum": ["high", "medium", "low", null]}
+        "confidence": {"type": ["string", "null"], "enum": ["high", "medium", "low", null]},
+        "finding_kind": {"type": ["string", "null"], "enum": ["issue", "improvement", null]}
       }
     }
   }

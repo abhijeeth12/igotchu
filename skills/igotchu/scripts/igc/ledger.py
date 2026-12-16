@@ -45,7 +45,8 @@ def parse_evidence(spec: str, kind: str, repo: Optional[Repo], by: str) -> Dict:
 def record(ledger_path: str, check_id: str, state: Optional[str] = None, reasoning: str = "", evidence_specs: Optional[List[str]] = None,
            evidence_kind: str = "file", severity: Optional[str] = None, confidence: Optional[str] = None, by: str = "agent",
            verify: bool = False, dismiss: Optional[List[str]] = None, severity_rationale: str = "",
-           counterevidence: str = "", scope_searched: Optional[List[str]] = None, limitations: str = "") -> Dict:
+           counterevidence: str = "", scope_searched: Optional[List[str]] = None, limitations: str = "",
+           finding_kind: Optional[str] = None) -> Dict:
     ledger = read_json(ledger_path)
     check = next((c for c in ledger["checks"] if c["id"] == check_id), None)
     if check is None:
@@ -66,11 +67,18 @@ def record(ledger_path: str, check_id: str, state: Optional[str] = None, reasoni
         f["dismissed"] = {"reason": redact(why.strip()), "by": by, "at": now_iso()}
     if new_state == "ISSUE FOUND" and not (severity and confidence):
         raise RecordError("ISSUE requires --severity and --confidence")
+    if finding_kind is not None:
+        if finding_kind not in ("issue", "improvement"):
+            raise RecordError(f"unknown --kind '{finding_kind}'; expected 'issue' or 'improvement'")
+        if new_state and new_state != "ISSUE FOUND":
+            raise RecordError("--kind is only valid when recording --state ISSUE")
     if new_state in ("PASS", "NOT APPLICABLE", "ISSUE FOUND") and not (evs or check["evidence"] or check["findings"]):
         raise RecordError(f"{new_state} requires at least one --evidence item")
     if clean_reasoning.lower() in ("looks good", "looks fine", "seems fine", "is secure", "checked", "ok", "fine"):
         raise RecordError(f"--reasoning '{reasoning}' is too vague. State concrete observations, files, and controls inspected.")
     entry = {"state": new_state, "severity": severity, "confidence": confidence, "reasoning": redact(reasoning), "by": by, "at": now_iso()}
+    if finding_kind:
+        entry["finding_kind"] = finding_kind
     if severity_rationale:
         entry["severity_rationale"] = redact(severity_rationale)
     if counterevidence:

@@ -10,7 +10,7 @@ import os
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
-from .catalog import SEVERITY_ORDER, evaluate_applicability, in_focus, load_catalog, requires_na_confirmation
+from .catalog import DIMENSION_ORDER, SEVERITY_ORDER, dimension, evaluate_applicability, in_focus, load_catalog, requires_na_confirmation
 from .detectors import Ctx
 from .discover import discover
 from .util import TOOL_VERSION, Repo, evidence, load_config, now_iso, write_json
@@ -162,19 +162,29 @@ def _load_accepted(root: str) -> List[Dict]:
         return []
 
 
-def _dimension(c: Dict) -> str:
-    cat = c.get("category", "")
-    if cat in ("security", "supply-chain", "compliance", "ai-safety"):
-        return "Security & Safety"
-    if cat in ("reliability", "data-integrity"):
-        return "Reliability & Data"
-    if cat in ("architecture", "scalability", "performance"):
-        return "Architecture, Scalability & Performance"
-    if cat in ("ux", "accessibility"):
-        return "Frontend & UX"
-    if cat == "seo":
-        return "SEO & Discoverability"
-    return "Testing, Maintainability & Operations"
+_dimension = dimension
+
+
+def _interleave_tier(tier_items: List[Dict], sort_key) -> List[Dict]:
+    """Round-robin interleave checks across dimensions within the same priority tier."""
+    buckets: Dict[str, List[Dict]] = {}
+    for c in tier_items:
+        buckets.setdefault(_dimension(c), []).append(c)
+    for b in buckets.values():
+        b.sort(key=sort_key)
+    ordered_dims = [d for d in DIMENSION_ORDER if d in buckets] + [d for d in buckets if d not in DIMENSION_ORDER]
+    out: List[Dict] = []
+    idx = 0
+    while True:
+        added = False
+        for d in ordered_dims:
+            if idx < len(buckets[d]):
+                out.append(buckets[d][idx])
+                added = True
+        if not added:
+            break
+        idx += 1
+    return out
 
 
 def review_queue(ledger: Dict, depth: str = "standard") -> str:
@@ -189,11 +199,17 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
         dim = _dimension(c)
         if sev == "blocker" or (sev == "major" and c["requirement"] == "mandatory"):
             return 0
-        if sev == "major" or dim in ("Architecture, Scalability & Performance", "Frontend & UX", "SEO & Discoverability"):
+        if sev == "major" or dim in ("Architecture, Scalability & Performance", "Frontend & UX", "SEO & Discoverability", "AI & ML"):
             return 1
         return 2
 
-    items.sort(key=lambda c: (_tier(c), SEVERITY_ORDER.index(c["catalog_severity"]), req_rank[c["requirement"]], c["id"]))
+    def _within_tier_key(c: Dict):
+        return (SEVERITY_ORDER.index(c["catalog_severity"]), req_rank[c["requirement"]], c["id"])
+
+    by_tier: Dict[int, List[Dict]] = {0: [], 1: [], 2: []}
+    for c in items:
+        by_tier[_tier(c)].append(c)
+    items = [c for t in (0, 1, 2) for c in _interleave_tier(by_tier[t], _within_tier_key)]
 
     dim_counts: Dict[str, int] = {}
     for c in items:

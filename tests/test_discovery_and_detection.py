@@ -175,6 +175,53 @@ class OtherDomains(unittest.TestCase):
             d = discover(str(root))
             self.assertGreaterEqual(len(d["units"]), 2)
 
+    def test_async_blocking_and_sync_framework_applicability(self):
+        import tempfile
+        from pathlib import Path
+
+        # FastAPI async def calling requests.get triggers BE-ASYNC-001
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "requirements.txt").write_text("fastapi==0.115.0\nrequests==2.32.0\n", encoding="utf-8")
+            (root / "app.py").write_text(
+                "import requests\nfrom fastapi import FastAPI\napp = FastAPI()\n"
+                "@app.get('/items')\nasync def get_items():\n    return requests.get('https://api.example.com', timeout=5).json()\n",
+                encoding="utf-8",
+            )
+            l = audit(str(root))
+            self.assertEqual(prov(l, "BE-ASYNC-001"), "ISSUE FOUND")
+            self.assertEqual(check(l, "BE-CACHE-002")["provisional"]["state"], "NOT APPLICABLE")
+
+        # Pure synchronous Flask app without async handlers marks BE-ASYNC-001 N/A
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "requirements.txt").write_text("flask==3.0.0\nrequests==2.32.0\n", encoding="utf-8")
+            (root / "app.py").write_text(
+                "import requests\nfrom flask import Flask\napp = Flask(__name__)\n"
+                "@app.get('/items')\ndef get_items():\n    return requests.get('https://api.example.com', timeout=5).json()\n",
+                encoding="utf-8",
+            )
+            l = audit(str(root))
+            self.assertEqual(prov(l, "BE-ASYNC-001"), "NOT APPLICABLE")
+
+    def test_frontend_viewport_and_oversized_asset_detection(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "package.json").write_text('{"name": "ui", "dependencies": {"react": "^18.0.0"}}', encoding="utf-8")
+            (root / "index.html").write_text(
+                '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"></head><body></body></html>',
+                encoding="utf-8",
+            )
+            pub = root / "public"
+            pub.mkdir()
+            (pub / "hero.png").write_bytes(b"0" * (600 * 1024))
+            l = audit(str(root))
+            self.assertEqual(prov(l, "FE-UX-002"), "ISSUE FOUND")
+            self.assertEqual(prov(l, "FE-PERF-001"), "ISSUE FOUND")
+
 
 if __name__ == "__main__":
     unittest.main()

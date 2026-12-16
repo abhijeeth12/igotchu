@@ -347,25 +347,26 @@
     },
     {
       "id": "OPS-BRK-001",
-      "title": "Outbound HTTP calls to third-party services implement circuit breakers and fallbacks",
+      "title": "Third-party integrations implement circuit breakers and graceful degradation",
       "domain": "operations",
       "category": "reliability",
-      "description": "Third-party API downtime without circuit breakers exhausts application thread pools and cascades into full system outages.",
+      "description": "Third-party API downtime without failure isolation or fallbacks exhausts thread pools and turns optional dependency outages into full site crashes.",
       "applies": {
         "signals": [
           "service"
         ],
-        "when": "The application communicates synchronously with external SaaS, payment, or partner APIs.",
+        "when": "The application communicates synchronously with external SaaS, AI, payment, analytics, or partner APIs.",
         "na_policy": "auto"
       },
       "requirement": "mandatory",
       "evidence_category": "A",
-      "evidence": "Circuit breaker libraries, failure thresholds, reset timeouts, and fallback error handlers on external client calls.",
+      "evidence": "Circuit breaker libraries, failure thresholds, reset timeouts, and degraded fallback paths when non-critical dependencies fail.",
       "method": "agent",
-      "acceptance": "Calls to third-party APIs employ circuit breakers or bounded error thresholds with graceful fallbacks to prevent upstream service outages from exhausting local worker threads.",
+      "acceptance": "Critical external calls use circuit breakers or bounded failure thresholds, and failures in optional third-party dependencies (recommendations, analytics, notifications, search) degrade gracefully without failing the core user request.",
       "severity": "major",
       "references": [
-        "https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker"
+        "https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker",
+        "https://aws.amazon.com/builders-library/avoiding-fallback-in-distributed-systems/"
       ],
       "limitations": "May be handled at service mesh / proxy layer or within application HTTP clients.",
       "status": "agent-guided"

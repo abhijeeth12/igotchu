@@ -40,11 +40,11 @@ When performing a `hard-audit`, research is partitioned among specialized agents
   - `repo-analyst`: Reconstructs architecture, data flows, and trust boundaries.
   - `standards-researcher`: Identifies governing tier-1 standards (NIST, OWASP, W3C) via `igc.py sources`.
   - `security-researcher`: Conducts STRIDE threat modeling on authenticated and unauthenticated entry points.
-  - `technology-researcher`: Investigates locked versions and framework hardening requirements.
-  - `reliability-researcher`: Analyzes concurrency races, lost updates, and circuit breakers.
-  - `emerging-researcher`: Conducts horizon scanning (`igc.py horizon-scan <repo>`).
-  - `incident-researcher`: Researches failure postmortems and real-world outages.
-  - `independent-verifier`: Validates primary sources and audits the Contradiction Register.
+  - `technology-researcher`: Investigates locked versions, framework hardening, async/ORM performance cliffs, and SEO/UX standards.
+  - `reliability-researcher`: Analyzes concurrency races, lost updates, connection pooling, horizontal scalability, circuit breakers, and graceful fallbacks.
+  - `emerging-researcher`: Conducts horizon scanning (`igc.py horizon-scan <repo>`) across security, performance, hydration, and indexability risks.
+  - `incident-researcher`: Researches failure postmortems and real-world outages or latency incidents.
+  - `independent-verifier`: Validates primary sources, enforces separation between verified codebase issues and external best-practice recommendations (`--finding-status external-recommendation`), and audits the Contradiction Register.
 
 ---
 
@@ -55,6 +55,9 @@ When performing a `hard-audit`, research is partitioned among specialized agents
 2. **Tier 2 (Empirical & Incident Intelligence)**: Major cloud-provider architecture centers (AWS/GCP/Azure), peer-reviewed research, engineering postmortems from reputable engineering teams (Cloudflare, GitHub, Stripe, Netflix).
 3. **Tier 3 (Community Write-ups with Reproducible Evidence)**: Maintainer blogs, CVE proof-of-concepts with reproducible steps.
 4. **Banned Sources**: Content farms, generic AI-generated articles, undated listicles, and SEO spam.
+
+### External Recommendations vs Verified Findings
+External standards or best practices never become confirmed codebase findings automatically. When research surfaces a useful improvement whose direct codebase impact has not yet been confirmed, record it with `--finding-status external-recommendation`, then verify applicability in source code before using `igc.py record` on any ledger check.
 
 ### The Repository Correlation Invariant
 An external advisory or CVE is **never** reported as a project issue simply because the package is in `package.json`. A finding is confirmed only when:
@@ -81,10 +84,12 @@ When authoritative sources or version guides disagree:
 
 Before concluding Phase 2 and proceeding to deterministic audit execution:
 1. Run `python3 SKILL_DIR/scripts/igc.py research-verify <audit_dir> <repo>`.
-2. Confirm that:
-   - Every discovered route entry point has received authorization analysis.
-   - Every datastore has received concurrency and migration integrity analysis.
-   - Every external client or webhook has received signature and timeout analysis.
+2. Confirm that every applicable architectural area discovered in the project has been researched:
+   - Every discovered route entry point has received authorization and input validation analysis.
+   - Every datastore/migration has received concurrency, indexing, connection pooling, and migration safety analysis.
+   - Every external client or webhook has received signature, timeout, and graceful fallback analysis.
+   - Frontend UI codebases (when present) have received SSR/hydration, bundle performance, accessibility, and responsive UX research.
+   - Public content sites (only when `content_site` is confirmed strong, never internal dashboards) have received SEO metadata, canonical, and crawlability research.
 3. If any gaps are identified, spawn targeted follow-up research questions before finalizing the audit plan.
 
 ---

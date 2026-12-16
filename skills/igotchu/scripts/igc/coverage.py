@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional, Set
 
 from .catalog import in_focus, load_catalog
 from .discover import discover
-from .util import Repo, read_json
+from .util import Repo, is_fixture_path, is_test_path, read_json
 
 
 def analyze_coverage(repo_root: str, ledger: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -34,27 +34,44 @@ def analyze_coverage(repo_root: str, ledger: Optional[Dict[str, Any]] = None) ->
         "external_clients": [],
     }
 
-    # Discover routes
-    for u in disc.get("units", []):
-        for f in repo.files:
-            # Express / Koa / Fastify / Next.js / FastAPI / Flask routes
-            if any(part in f.lower() for part in ("route", "routes", "api", "controller", "endpoints")):
-                if f.endswith((".js", ".ts", ".py", ".go")):
-                    components["routes"].append({"file": f, "unit": u["name"]})
-            # Database schemas & models
-            if any(part in f.lower() for part in ("model", "models", "schema", "entity", "entities")) or f.endswith(".prisma"):
-                if f.endswith((".prisma", ".sql", ".py", ".ts", ".js")):
-                    components["schemas"].append({"file": f, "unit": u["name"]})
-            # Migrations
-            if "migration" in f.lower() or "alembic" in f.lower():
-                components["migrations"].append({"file": f, "unit": u["name"]})
-            # CI workflows
-            if f.startswith(".github/workflows/") and f.endswith((".yml", ".yaml")):
-                components["ci_workflows"].append({"file": f, "unit": u["name"]})
-            # Background jobs
-            if any(part in f.lower() for part in ("worker", "job", "queue", "celery", "task")):
-                if f.endswith((".py", ".ts", ".js", ".go")):
-                    components["background_jobs"].append({"file": f, "unit": u["name"]})
+    units = disc.get("units", [])
+
+    def _unit_for(path: str) -> str:
+        best_prefix = ""
+        best_name = units[0]["name"] if units else "repo"
+        for u in units:
+            up = (u.get("path") or ".").strip("./")
+            if up and (path == up or path.startswith(up + "/")) and len(up) > len(best_prefix):
+                best_prefix = up
+                best_name = u["name"]
+            elif not up and not best_prefix:
+                best_name = u["name"]
+        return best_name
+
+    # Single-pass component discovery attributed to the narrowest owning unit
+    for f in repo.files:
+        if is_fixture_path(f):
+            continue
+        unit_name = _unit_for(f)
+        low = f.lower()
+        # Express / Koa / Fastify / Next.js / FastAPI / Flask routes
+        if not is_test_path(f) and any(part in low for part in ("route", "routes", "api", "controller", "endpoints")):
+            if f.endswith((".js", ".ts", ".py", ".go")):
+                components["routes"].append({"file": f, "unit": unit_name})
+        # Database schemas & models
+        if not is_test_path(f) and (any(part in low for part in ("model", "models", "schema", "entity", "entities")) or f.endswith(".prisma")):
+            if f.endswith((".prisma", ".sql", ".py", ".ts", ".js")):
+                components["schemas"].append({"file": f, "unit": unit_name})
+        # Migrations
+        if "migration" in low or "alembic" in low:
+            components["migrations"].append({"file": f, "unit": unit_name})
+        # CI workflows
+        if f.startswith(".github/workflows/") and f.endswith((".yml", ".yaml")):
+            components["ci_workflows"].append({"file": f, "unit": unit_name})
+        # Background jobs
+        if not is_test_path(f) and any(part in low for part in ("worker", "job", "queue", "celery", "task")):
+            if f.endswith((".py", ".ts", ".js", ".go")):
+                components["background_jobs"].append({"file": f, "unit": unit_name})
 
     # If ledger is given, map evidence to checks and components
     inspected_files: Set[str] = set()

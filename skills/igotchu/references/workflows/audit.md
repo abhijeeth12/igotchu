@@ -62,10 +62,11 @@ applying them requires the developer to switch to a fixing task explicitly.
    - **PASS** only when the evidence satisfies the acceptance criterion (`igc.py checks --id ID`).
    - **N/A** only after investigating alternative implementations, external services, and indirect
      dependencies; cite what was searched. Unsure → UNVERIFIED.
-   - **ISSUE** with honest confidence and clear classification in the reasoning:
-     1. *Genuine Issue* (actual bug, vulnerability, or broken user/system behavior) vs. *Meaningful Improvement* (valuable SEO/discoverability, UX/a11y, performance, scalability, maintainability, or research-backed best-practice refinement). Clearly state which one it is, its practical impact, why it matters, and what goes wrong or improves.
-     2. *Exclude Low-Value & Intentional Items:* Do not record trivial style preferences, unnecessary refactors, or creator-intended configurable defaults / documented trade-offs / mitigated advisories as `ISSUE`. Dismiss those detector hits with an explicit reason and record `PASS` or `NA` as appropriate.
-     3. Uncertain but potentially critical -> `ISSUE` with low confidence or `UNVERIFIED` with the suspected severity in the reasoning; never silently drop it.
+   - **ISSUE** with honest confidence, `--kind issue|improvement`, and clear practical impact in the reasoning:
+     1. `--kind issue` (*Genuine Issue*): actual bug, vulnerability, concurrency race, broken UX, or production failure. Use `--severity blocker|major|minor`.
+     2. `--kind improvement` (*Meaningful Improvement*): valuable SEO/discoverability, UX/a11y, performance, scalability, maintainability, or research-backed refinement (reported under *Production-Readiness Improvements*, separate from *Confirmed issues*).
+     3. *Exclude Low-Value & Intentional Items:* Do not record trivial style preferences, unnecessary refactors, or creator-intended configurable defaults / documented trade-offs / mitigated advisories as `ISSUE`. Dismiss those detector hits with an explicit reason and record `PASS` or `NA` as appropriate.
+     4. Uncertain but potentially critical -> `ISSUE` with low confidence or `UNVERIFIED` with the suspected severity in the reasoning; never silently drop it.
    - Dismissed false positives require an explicit reason; undismissed findings contradict PASS at verification.
 
 5. **Part B (runtime) & Part C (external/operational).**

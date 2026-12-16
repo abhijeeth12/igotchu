@@ -127,7 +127,14 @@ def verify(ledger_path: str, out_dir: str = None) -> Dict:
                 c["accepted_risk"] = dict(acc, effective=False)
             else:
                 c["accepted_risk"] = dict(acc, effective=True)
+        fkind = src.get("finding_kind") if state == "ISSUE FOUND" else None
+        if state == "ISSUE FOUND":
+            if sev == "blocker":
+                fkind = "issue"
+            elif not fkind:
+                fkind = "improvement" if sev in ("minor", "info") else "issue"
         c["final"] = {"state": state, "severity": sev if state == "ISSUE FOUND" else None,
+                      "finding_kind": fkind if state == "ISSUE FOUND" else None,
                       "confidence": conf if state in ("ISSUE FOUND", "PASS", "NOT APPLICABLE") else None,
                       "independently_verified": bool(c["verification"]), "notes": notes, "at": now_iso()}
         for n in notes:
@@ -169,6 +176,22 @@ ADVERSARIAL_QUESTIONS = {
         "Does this endpoint validate input types, array bounds, and maximum payload size?",
         "Are error responses sanitized or do they leak stack traces and database internal structures?",
         "Can concurrent requests execute out-of-order and violate idempotency?",
+        "Do async handlers avoid blocking the event loop, and do list endpoints bound pagination and avoid N+1 queries?",
+    ],
+    "frontend": [
+        "Does SSR/RSC caching avoid leaking authenticated or user-specific state across requests?",
+        "Can untrusted user or API content reach dangerouslySetInnerHTML/innerHTML without sanitization?",
+        "Do mutating actions prevent double-submission, handle narrow mobile viewports cleanly, and surface recoverable errors?",
+        "Do large client bundles or unoptimized raw images degrade LCP and initial page load?",
+    ],
+    "content-seo": [
+        "Is this genuinely a public indexable site, or an internal authenticated app where SEO checks should be N/A?",
+        "Do public indexable routes server-render unique titles, meta descriptions, Open Graph metadata, and canonical URLs?",
+        "Do private, auth, preview, and 404 routes prevent indexing via noindex or proper 4xx status codes?",
+    ],
+    "universal": [
+        "Are non-trivial business rules decoupled from HTTP/UI handlers cleanly enough to test without a server?",
+        "Does error handling preserve structured codes and context without swallowing exceptions or leaking stack traces?",
     ],
     "data": [
         "Can concurrent transactions read stale state and overwrite each other (lost updates)?",

@@ -168,11 +168,29 @@ class TestResearchIntelligence(unittest.TestCase):
             findings="Signature check implemented on raw request body.",
             applicability="Applies to stripe webhooks handler.",
         )
+        # Without persistence researched yet, non-security datastore gap must still be flagged
+        res_mid = verify_research_completeness(audit_dir, self.fixture_dir)
+        self.assertEqual(res_mid["status"], "GAPS_IDENTIFIED")
+        record_research(
+            self.fixture_dir,
+            component="persistence",
+            topic="Postgres Concurrency & Migrations",
+            questions=["Are balance updates atomic and migrations non-locking?"],
+            sources=[{"url": "https://www.postgresql.org/docs/", "title": "PostgreSQL Docs"}],
+            findings="Atomic update pattern verified; external recommendation recorded separately.",
+            applicability="General best practice for high-traffic tables.",
+            finding_status="external-recommendation",
+        )
 
         res_after = verify_research_completeness(audit_dir, self.fixture_dir)
         self.assertEqual(res_after["status"], "COMPLETE")
         self.assertTrue(res_after["complete"])
         self.assertEqual(len(res_after["gaps"]), 0)
+
+        from igc.research import summarize_research
+        summary = summarize_research(self.fixture_dir)
+        self.assertIn("External Best-Practice Recommendation", summary)
+        self.assertIn("Verified Codebase Applicability", summary)
 
 
 if __name__ == "__main__":

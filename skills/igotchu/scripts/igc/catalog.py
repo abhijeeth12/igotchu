@@ -64,14 +64,49 @@ def requires_na_confirmation(check: Dict) -> bool:
             and check["severity"] in ("blocker", "major"))
 
 
+DIMENSION_ORDER = [
+    "Security & Safety",
+    "Reliability & Data",
+    "Architecture, Scalability & Performance",
+    "Frontend & UX",
+    "SEO & Discoverability",
+    "AI & ML",
+    "Testing, Maintainability & Operations",
+]
+
+
+def dimension(check: Dict) -> str:
+    """Map a check to its primary engineering dimension."""
+    if check.get("domain") == "ai-ml":
+        return "AI & ML"
+    cat = check.get("category", "")
+    if cat in ("security", "supply-chain", "compliance", "ai-safety"):
+        return "Security & Safety"
+    if cat in ("reliability", "data-integrity"):
+        return "Reliability & Data"
+    if cat in ("architecture", "scalability", "performance"):
+        return "Architecture, Scalability & Performance"
+    if cat in ("ux", "accessibility"):
+        return "Frontend & UX"
+    if cat == "seo":
+        return "SEO & Discoverability"
+    return "Testing, Maintainability & Operations"
+
+
 def in_focus(check: Dict, focus: str) -> bool:
     if focus == "all":
         return True
     if focus == "security":
         return check["category"] in ("security", "supply-chain", "compliance", "ai-safety") or check["domain"] in ("security", "supply-chain")
     if focus == "release":
-        return (check["requirement"] == "mandatory" or check["domain"] in ("operations", "infrastructure", "data")
-                or check["category"] in ("reliability", "operability", "testing"))
+        if check["requirement"] == "mandatory" or check["domain"] in ("operations", "infrastructure", "data"):
+            return True
+        if check["requirement"] != "optional" and (
+            check["domain"] == "ai-ml"
+            or check["category"] in ("reliability", "operability", "testing", "architecture", "scalability", "performance", "ux", "accessibility", "seo")
+        ):
+            return True
+        return False
     return check["domain"] == focus or check["category"] == focus
 
 

@@ -157,7 +157,8 @@ def cmd_record(a):
                               dismiss=a.dismiss, severity_rationale=a.severity_rationale or "",
                               counterevidence=getattr(a, "counterevidence", "") or "",
                               scope_searched=getattr(a, "scope_searched", None),
-                              limitations=getattr(a, "limitations", "") or "")
+                              limitations=getattr(a, "limitations", "") or "",
+                              finding_kind=getattr(a, "kind", None))
     except ledger_mod.RecordError as e:
         print(f"REJECTED: {e}", file=sys.stderr)
         sys.exit(2)
@@ -253,7 +254,8 @@ def cmd_research(a):
             candidate_checks=a.checks.split(",") if a.checks else [],
             unresolved_questions=a.unresolved.split(",") if a.unresolved else [],
             research_type=a.type or "framework-docs",
-            author=a.author or "agent"
+            author=a.author or "agent",
+            finding_status=getattr(a, "finding_status", "verified-applicable"),
         )
         print(f"Recorded research entry {entry['id']} in {repo}/.igotchu/research.json")
     else:
@@ -399,6 +401,7 @@ def main(argv=None):
     s.add_argument("--severity", choices=["blocker", "major", "minor", "info"])
     s.add_argument("--severity-rationale")
     s.add_argument("--confidence", choices=["high", "medium", "low"])
+    s.add_argument("--kind", choices=["issue", "improvement"], help="Classify ISSUE as a genuine bug/vulnerability ('issue') or production-readiness enhancement ('improvement')")
     s.add_argument("--counterevidence", help="counterevidence and alternative explanations considered")
     s.add_argument("--scope-searched", action="append", help="file paths searched during investigation (repeatable)")
     s.add_argument("--limitations", help="investigation limitations and remaining uncertainties")
@@ -443,6 +446,9 @@ def main(argv=None):
     s.add_argument("--checks", help="comma-separated candidate check IDs")
     s.add_argument("--unresolved", help="comma-separated open questions")
     s.add_argument("--author", default="agent")
+    s.add_argument("--finding-status", dest="finding_status", default="verified-applicable",
+                   choices=["verified-applicable", "external-recommendation"],
+                   help="Distinguish verified codebase applicability from general external best-practice recommendations")
     s.add_argument("--freshness", action="store_true", help="audit research freshness")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_research)
