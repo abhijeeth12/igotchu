@@ -106,58 +106,39 @@ igc list            # View all supported AI coding assistants and their resolved
 
 ---
 
-## Usage
-## 3-Step Effortless Workflow
+## Usage: 2-Step Effortless Workflow
 
-Run these commands directly in your AI chat inside the repository you want to inspect.
+Run `/audit` directly in your AI chat inside the repository you want to inspect.
+
 ```
-┌────────────────────────────────┐     ┌────────────────────────────────┐     ┌────────────────────────────────┐
-│   1. One Command to Install    │ ──> │ 2. One Slash Command to Init   │ ──> │ 3. One Slash Command to Audit  │
-│      npx igotchu install       │     │             /init              │     │          /hard-audit           │
-└────────────────────────────────┘     └────────────────────────────────┘     └────────────────────────────────┘
+┌────────────────────────────────┐     ┌────────────────────────────────┐
+│   1. One Command to Install    │ ──> │   2. One Slash Command to Run  │
+│      npx igotchu install       │     │             /audit             │
+└────────────────────────────────┘     └────────────────────────────────┘
 ```
 
-### Step 1: Initialize Your Repository with `/init`
 ### Step 1: Install
-Run `npx igotchu install` once on your machine. All core skills and top-level slash command wrappers (`/init`, `/hard-audit`, `/audit`, `/security`, `/plan`, etc.) are placed into your coding assistant's skill directory.
+Run `npx igotchu install` once on your machine. All core skills and top-level slash command wrappers (`/audit`, `/hard-audit`, `/security`, `/plan`, etc.) are placed into your coding assistant's skill directory.
 
-Before running audits or reviews on a new project, run `/init` once:
-### Step 2: Initialize with `/init`
+### Step 2: Run `/audit` (or `/hard-audit`)
 Open your AI coding assistant inside the repository you want to inspect, and run:
 
 ```text
-/init
+/audit
 ```
 
-**Why run `/init` first?**  
-`/init` inspects your codebase to detect your exact tech stack (frameworks, databases, auth providers, queues, and cloud SDKs) and creates a `.igotchu/` living baseline. This gives the Guardian the architectural context it needs so all subsequent checks and audits are tailored specifically to your project rather than generic best practices.
-*(Or run `igc init` directly in your terminal).*
-
-### Step 2: Available Slash Commands
-**What `/init` does:**  
-It inspects your codebase to detect your exact tech stack (frameworks, databases, auth providers, queues, and cloud SDKs) and creates a `.igotchu/` living baseline. This gives the Guardian the architectural context it needs so all subsequent checks and audits are tailored specifically to your project rather than generic best practices.
-
-Once initialized, use any of the specialized commands based on your current task:
-### Step 3: Run Evidence-Gated Audits with `/hard-audit`
-
-Execute your first audit:
-
-```text
-/hard-audit
-```
-
-Igotchu runs comprehensive architecture checks, gathers concrete physical proof of repository reality, and verifies release readiness.
+`/audit` automatically handles initialization (`.igotchu/` baseline), online research (CVEs, official docs, and advisories), and independent sub-agent execution in one command. You do not need to run `/init` beforehand.
 
 ---
 
 ### Available Slash Commands
 
-Once installed, use any of the specialized commands based on your current task:
+Use any of the specialized commands based on your current task:
 
 ```text
 # --- AUDIT COMMANDS (Pre-Deployment & Production Readiness) -------------------
-/hard-audit        Deepest multi-agent audit: full research, evidence ledger & adversarial verification
-/audit             Standard comprehensive production-readiness audit across all 12 domains
+/audit             One-command production-readiness audit (auto-init, online research & sub-agent)
+/hard-audit        Deepest multi-agent audit: exhaustive verification & adversarial challenge
 /security-audit    Targeted security audit: threat modeling, attack surface, supply chain & AI safety
 /production-check  Operational release check: runbooks, database concurrency, infrastructure & recovery
 
@@ -170,7 +151,7 @@ Once installed, use any of the specialized commands based on your current task:
 /explain           Plain-English breakdown of an engineering standard, pattern, or risk
 
 # --- LIVING BASELINE COMMANDS -------------------------------------------------
-/init              Discover tech stack, establish living baseline & create .igotchu/
+/init              (Optional) Manually initialize .igotchu/ baseline without running an audit
 /context           Check for drift in project dependencies or stale research in the baseline
 ```
 
