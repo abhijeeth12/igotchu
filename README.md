@@ -299,7 +299,7 @@ Reports are exported directly to standard **SARIF 2.1.0** (`igc.py export <ledge
 ## Direct CLI Usage
 
 The deterministic Python toolkit (`scripts/igc.py`) can be integrated into CI/CD pipelines, pre-commit hooks, or terminal workflows:
-The deterministic engine can be run directly from your terminal, CI/CD pipelines, or pre-commit hooks using either the global `eg` command or direct Python:
+The deterministic engine can be run directly from your terminal, CI/CD pipelines, or pre-commit hooks using either the global `igc` command or direct Python:
 
 ```bash
 # Discover architecture and tech stack signals

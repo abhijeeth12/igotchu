@@ -1365,6 +1365,44 @@ def d_headers(ctx: Ctx, res: Result) -> None:
 # ---------------------------------------------------------------------------
 # Frontend, SEO, AI, mobile, tests
 # ---------------------------------------------------------------------------
+BLOCKING_ASYNC_CALLS = {
+    "requests.get", "requests.post", "requests.put", "requests.patch",
+    "requests.delete", "requests.head", "requests.request", "requests.Session",
+    "time.sleep", "urllib.request.urlopen",
+    "httpx.get", "httpx.post", "httpx.put", "httpx.patch",
+    "httpx.delete", "httpx.head", "httpx.Client",
+}
+
+
+def _collect_py_aliases(tree: ast.AST) -> Dict[str, str]:
+    """Map local imported module/symbol names in a Python AST to canonical dotted paths."""
+    aliases: Dict[str, str] = {}
+    for node in getattr(tree, "body", []):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                local = alias.asname or alias.name.split(".")[0]
+                if alias.asname or "." not in alias.name:
+                    aliases[local] = alias.name
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                local = alias.asname or alias.name
+                aliases[local] = f"{node.module}.{alias.name}"
+    return aliases
+
+
+def _resolve_py_callee(node: ast.AST, aliases: Dict[str, str]) -> str:
+    raw = _dotted_name(node)
+    if not raw:
+        return ""
+    head, _, rest = raw.partition(".")
+    mapped = aliases.get(head)
+    if not mapped:
+        return raw
+    return f"{mapped}.{rest}" if rest else mapped
+
+
 @detector("async_blocking")
 def d_async_blocking(ctx: Ctx, res: Result) -> None:
     py_files = ctx.code_files(PY_EXT)
@@ -1386,20 +1424,15 @@ def d_async_blocking(ctx: Ctx, res: Result) -> None:
             tree = ast.parse(text)
         except SyntaxError:
             continue
+        aliases = _collect_py_aliases(tree)
 
         def _visit_async(node: ast.AST, fn_name: str) -> None:
             for child in ast.iter_child_nodes(node):
                 if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                     continue
                 if isinstance(child, ast.Call):
-                    callee = _dotted_name(child.func)
-                    if callee in (
-                        "requests.get", "requests.post", "requests.put", "requests.patch",
-                        "requests.delete", "requests.head", "requests.request", "requests.Session",
-                        "time.sleep", "urllib.request.urlopen",
-                        "httpx.get", "httpx.post", "httpx.put", "httpx.patch",
-                        "httpx.delete", "httpx.head", "httpx.Client",
-                    ):
+                    callee = _resolve_py_callee(child.func, aliases)
+                    if callee in BLOCKING_ASYNC_CALLS:
                         lines_list = text.splitlines()
                         ex = lines_list[child.lineno - 1] if 0 < child.lineno <= len(lines_list) else ""
                         res.finding(
@@ -1461,7 +1494,7 @@ def d_frontend(ctx: Ctx, res: Result) -> None:
                 tag = m.group(0)
                 if not re.search(r"\balt\s*=", tag) and "{...props}" not in tag and "{...rest}" not in tag:
                     res.finding("FE-A11Y-001", f, text.count("\n", 0, m.start()) + 1, "Image without alt attribute", "high", tag.split("\n")[0])
-                if _in_next(f) and not is_og_route and tag.startswith("<img") and not re.search(r"\.svg\b", tag, re.I) and "{...props}" not in tag and "{...rest}" not in tag:
+                if _in_next(f) and not is_og_route and tag.startswith("<img") and not re.search(r"\.svg\b|src\s*=\s*['\"](?:data|blob):", tag, re.I) and "{...props}" not in tag and "{...rest}" not in tag:
                     if not (re.search(r"\bwidth\s*=", tag) and re.search(r"\bheight\s*=", tag)):
                         res.finding("FE-PERF-001", f, text.count("\n", 0, m.start()) + 1, "Unoptimized raw <img> in Next.js app (prefer next/image or explicit dimensions)", "low", tag.split("\n")[0])
             for m in re.finditer(r"<(div|span|li|td|tr|p|section|article)\b[^>]*?(?:onClick|@click|on:click|v-on:click)\s*=[^>]*>", text, re.S):

@@ -28,7 +28,7 @@ plan adding refunds") and the skill routes to the matching workflow.
 | `audit [path]` | Evidence-gated production-readiness audit (focus all, standard depth) | audit output dir only |
 | `hard-audit` | Every unverified item reviewed; independent verification required for mandatory blocker/major PASS | audit output dir only |
 | `security-audit` | Focus: security, supply chain, compliance, AI safety | audit output dir only |
-| `production-check` | Focus: release (mandatory + operations, infrastructure, data, testing, reliability) | audit output dir only |
+| `production-check` | Focus: release (mandatory checks plus architecture, scalability, performance, UX, accessibility, SEO, AI/ML, operations, infrastructure, data, reliability, testing) | audit output dir only |
 
 ## Toolkit (`python3 skills/igotchu/scripts/igc.py …`)
 
@@ -40,7 +40,7 @@ plan adding refunds") and the skill routes to the matching workflow.
 | `init <repo> [--force]` · `context <repo> [--dry-run]` | profile/baseline scaffolding and drift detection |
 | `scan <repo> [--fail-on blocker\|major\|minor\|info\|none] [--focus F] [--online]` | detector-only, exit 1 at threshold; no PASS claims — for CI/pre-commit |
 | `audit <repo> [--focus all\|security\|release\|<domain>] [--depth standard\|hard] [--run-tests [CMD]] [--online] [--out DIR]` | ledger.json + review-queue.md |
-| `record <ledger> --check ID --state PASS\|ISSUE\|NA\|UNVERIFIED\|BLOCKED --reasoning … --evidence 'path:line::note' [--evidence-kind file\|command\|runtime\|user\|research] [--severity --confidence] [--severity-rationale] [--dismiss 'id::reason'] [--verify --by NAME]` | validated judgement entry; captures excerpt + file hash |
+| `record <ledger> --check ID --state PASS\|ISSUE\|NA\|UNVERIFIED\|BLOCKED --reasoning … --evidence 'path:line::note' [--evidence-kind file\|command\|runtime\|user\|research] [--severity --confidence --kind issue\|improvement] [--severity-rationale] [--dismiss 'id::reason'] [--verify --by NAME]` | validated judgement entry; captures excerpt + file hash |
 | `verify <ledger>` | final states, verification log, challenge.md, disposition |
 | `report <ledger> [--out FILE] [--print]` | report.md |
 | `probe headers\|auth --base-url http://localhost:PORT [--paths /,/app] [--ledger L] [--allow-host H]` | safe Part B evidence |

@@ -179,17 +179,24 @@ class OtherDomains(unittest.TestCase):
         import tempfile
         from pathlib import Path
 
-        # FastAPI async def calling requests.get triggers BE-ASYNC-001
+        # FastAPI async def calling requests.get (including import aliases) triggers BE-ASYNC-001
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "requirements.txt").write_text("fastapi==0.115.0\nrequests==2.32.0\n", encoding="utf-8")
             (root / "app.py").write_text(
-                "import requests\nfrom fastapi import FastAPI\napp = FastAPI()\n"
-                "@app.get('/items')\nasync def get_items():\n    return requests.get('https://api.example.com', timeout=5).json()\n",
+                "import asyncio\nimport requests as req\nimport time as t\nfrom time import sleep\n"
+                "from fastapi import FastAPI\napp = FastAPI()\n"
+                "@app.get('/items')\nasync def get_items():\n"
+                "    t.sleep(1)\n    sleep(1)\n"
+                "    return req.get('https://api.example.com', timeout=5).json()\n"
+                "@app.get('/ok')\nasync def offloaded():\n"
+                "    def _sync(): return req.get('https://api.example.com', timeout=5).json()\n"
+                "    return await asyncio.to_thread(_sync)\n",
                 encoding="utf-8",
             )
             l = audit(str(root))
             self.assertEqual(prov(l, "BE-ASYNC-001"), "ISSUE FOUND")
+            self.assertEqual(len(check(l, "BE-ASYNC-001")["findings"]), 3)
             self.assertEqual(check(l, "BE-CACHE-002")["provisional"]["state"], "NOT APPLICABLE")
 
         # Pure synchronous Flask app without async handlers marks BE-ASYNC-001 N/A
@@ -230,6 +237,7 @@ class OtherDomains(unittest.TestCase):
             (app / "og").mkdir(parents=True)
             (app / "layout.tsx").write_text('export default function L({children}:any){return <html lang="en"><body>{children}</body></html>;}', encoding="utf-8")
             (app / "og" / "route.tsx").write_text('import { ImageResponse } from "next/og"; export function GET(){ return new ImageResponse(<img src="x" alt="og" />); }', encoding="utf-8")
+            (app / "preview.tsx").write_text('export function Prev(){ return <img src="data:image/png;base64,AAA" alt="preview" />; }', encoding="utf-8")
             vr = root / "packages" / "app-tests" / "visual-regression"
             vr.mkdir(parents=True)
             (vr / "snap.png").write_bytes(b"0" * (700 * 1024))

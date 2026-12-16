@@ -20,7 +20,7 @@ from .util import Repo, is_fixture_path, is_test_path, read_json
 
 def analyze_coverage(repo_root: str, ledger: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Perform bidirectional coverage analysis between catalog requirements and codebase components."""
-    disc = discover(repo_root)
+    disc = ledger["discovery"] if (ledger and isinstance(ledger.get("discovery"), dict) and ledger["discovery"].get("units") is not None) else discover(repo_root)
     repo = Repo(repo_root)
     catalog = load_catalog()
 

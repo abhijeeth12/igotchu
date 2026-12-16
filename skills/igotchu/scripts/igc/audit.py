@@ -38,7 +38,7 @@ def run_audit(root: str, focus: str = "all", depth: str = "standard", options: O
     options = options or {}
     started = now_iso()
     repo = Repo(root)
-    disc = discovery or discover(root)
+    disc = discovery or discover(root, repo=repo)
     ctx = Ctx(repo, disc, options)
     catalog = load_catalog(options.get("catalog"))
     checks_out = []
@@ -166,24 +166,33 @@ _dimension = dimension
 
 
 def _interleave_tier(tier_items: List[Dict], sort_key) -> List[Dict]:
-    """Round-robin interleave checks across dimensions within the same priority tier."""
-    buckets: Dict[str, List[Dict]] = {}
+    """Round-robin interleave checks across dimensions within severity bands inside a tier."""
+    # Group by severity priority first (blocker before major, etc.) so critical urgency stays intact,
+    # then round-robin across dimensions within each severity band.
+    by_sev: Dict[str, List[Dict]] = {}
     for c in tier_items:
-        buckets.setdefault(_dimension(c), []).append(c)
-    for b in buckets.values():
-        b.sort(key=sort_key)
-    ordered_dims = [d for d in DIMENSION_ORDER if d in buckets] + [d for d in buckets if d not in DIMENSION_ORDER]
+        by_sev.setdefault(c["catalog_severity"], []).append(c)
     out: List[Dict] = []
-    idx = 0
-    while True:
-        added = False
-        for d in ordered_dims:
-            if idx < len(buckets[d]):
-                out.append(buckets[d][idx])
-                added = True
-        if not added:
-            break
-        idx += 1
+    for sev in SEVERITY_ORDER:
+        sev_items = by_sev.get(sev)
+        if not sev_items:
+            continue
+        buckets: Dict[str, List[Dict]] = {}
+        for c in sev_items:
+            buckets.setdefault(_dimension(c), []).append(c)
+        for b in buckets.values():
+            b.sort(key=sort_key)
+        ordered_dims = [d for d in DIMENSION_ORDER if d in buckets] + [d for d in buckets if d not in DIMENSION_ORDER]
+        idx = 0
+        while True:
+            added = False
+            for d in ordered_dims:
+                if idx < len(buckets[d]):
+                    out.append(buckets[d][idx])
+                    added = True
+            if not added:
+                break
+            idx += 1
     return out
 
 
@@ -223,7 +232,7 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
         out.append(f"| {d} | {cnt} |")
     out += ["", "```", "python3 <SKILL_DIR>/scripts/igc.py record <ledger.json> --check <ID> --state PASS|ISSUE|NA|UNVERIFIED \\",
             "  --reasoning '<Classify as Genuine Issue or Meaningful Improvement; state practical impact and why it matters>' \\",
-            "  --evidence 'path/to/file.ts:42::what this line shows' [--evidence ...] [--severity major --confidence high]", "```", "",
+            "  --evidence 'path/to/file.ts:42::what this line shows' [--evidence ...] [--severity major --confidence high --kind issue|improvement]", "```", "",
             "Rules: PASS needs evidence that meets the acceptance criterion; NA needs evidence that the condition is absent; "
             "exclude low-value style nitpicks and intentional configurable defaults; if you cannot tell, leave it UNVERIFIED.", ""]
 

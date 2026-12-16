@@ -307,8 +307,16 @@ class ReadOnly(unittest.TestCase):
         rq = read(os.path.join(os.path.dirname(led), "review-queue.md"))
         # Tier 1 should interleave non-security dimensions near the top
         tier1_section = rq.split("## Tier 1:")[1].split("## Tier 2:")[0]
-        first_dims = [line.split(",")[-1].strip(" ]") for line in tier1_section.splitlines() if line.startswith("### ")]
-        self.assertGreater(len(set(first_dims[:6])), 2, first_dims)
+        first_dims = [line.rsplit(",", 1)[1].strip(" ]") for line in tier1_section.splitlines() if line.startswith("### ")]
+        # All blocker items in Tier 1 must precede mandatory major items
+        sevs = [line.rsplit("[", 1)[1].split(",")[0].strip() for line in tier1_section.splitlines() if line.startswith("### ")]
+        if "blocker" in sevs and "major" in sevs:
+            last_blocker = len(sevs) - 1 - sevs[::-1].index("blocker")
+            first_major = sevs.index("major")
+            self.assertLess(last_blocker, first_major, sevs)
+        # Within the major band, round-robin interleaving spans multiple dimensions immediately
+        major_dims = [d for d, s in zip(first_dims, sevs) if s == "major"]
+        self.assertGreater(len(set(major_dims[:5])), 2, major_dims)
 
     def test_ledger_schema(self):
         led = audit(materialize("monorepo"))["_path"]

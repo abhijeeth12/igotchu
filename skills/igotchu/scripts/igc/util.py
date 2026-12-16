@@ -13,7 +13,7 @@ import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional, Tuple
 
 TOOL_VERSION = "0.1.0"
 
@@ -134,6 +134,7 @@ class Repo:
         self.root = os.path.abspath(root)
         self.exclude = list(exclude or []) + load_config(self.root).get("exclude", [])
         self._cache: Dict[str, Optional[str]] = {}
+        self._source_files_cache: Dict[Tuple[str, bool], List[str]] = {}
         self.files = self._walk()
         self.git = git_info(self.root)
         self.tracked = git_tracked(self.root) if self.git.get("is_git") else None
@@ -182,14 +183,21 @@ class Repo:
         return [f for f in self.files if f.startswith(prefix) and is_text_candidate(f)]
 
     def source_files(self, under: str = "", include_tests: bool = False) -> List[str]:
+        key = (under, include_tests)
+        if key in self._source_files_cache:
+            return self._source_files_cache[key]
         prefix = (under.rstrip("/") + "/") if under and under != "." else ""
         out = []
         for f in self.files:
-            if not f.startswith(prefix) or Path(f).suffix.lower() not in SOURCE_EXTS:
+            if prefix and not f.startswith(prefix):
+                continue
+            _, ext = os.path.splitext(f)
+            if ext.lower() not in SOURCE_EXTS:
                 continue
             if not include_tests and (is_test_path(f) or is_fixture_path(f)):
                 continue
             out.append(f)
+        self._source_files_cache[key] = out
         return out
 
     def file_hash(self, rel: str) -> Optional[str]:

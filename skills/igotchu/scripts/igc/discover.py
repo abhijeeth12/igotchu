@@ -490,8 +490,8 @@ class SignalSet:
                 self.data[k]["strength"] = "strong"
 
 
-def discover(root: str) -> Dict:
-    repo = Repo(root)
+def discover(root: str, repo: Optional[Repo] = None) -> Dict:
+    repo = repo or Repo(root)
     units = find_units(repo)
     result = {
         "tool": "igotchu", "tool_version": TOOL_VERSION, "generated_at": now_iso(),
@@ -532,12 +532,13 @@ def _discover_unit(repo: Repo, unit: str, units: List[str]) -> Dict:
     lockfiles = [f for f in files if Path(f).name in LOCKFILES and "/" not in f[len(base):]]
     if unit == ".":
         lockfiles += [f for f in repo.files if Path(f).name in LOCKFILES and "/" not in f]
-    sources = [f for f in files if f in set(repo.source_files(base.rstrip("/") or ""))]
-    tests = [f for f in files if is_test_path(f) and Path(f).suffix in {".js", ".ts", ".tsx", ".jsx", ".py", ".go", ".rb", ".java", ".kt", ".rs", ".dart", ".mjs", ".cjs"}]
+    source_set = set(repo.source_files(base.rstrip("/") or ""))
+    sources = [f for f in files if f in source_set]
+    tests = [f for f in files if is_test_path(f) and os.path.splitext(f)[1] in {".js", ".ts", ".tsx", ".jsx", ".py", ".go", ".rb", ".java", ".kt", ".rs", ".dart", ".mjs", ".cjs"}]
     imports = _imports(repo, sources)
-    langs = Counter(LANG_BY_EXT[Path(f).suffix.lower()] for f in files if Path(f).suffix.lower() in LANG_BY_EXT)
+    langs = Counter(LANG_BY_EXT[os.path.splitext(f)[1].lower()] for f in files if os.path.splitext(f)[1].lower() in LANG_BY_EXT)
 
-    ui_files = [f for f in sources if Path(f).suffix in (".jsx", ".tsx", ".vue", ".svelte", ".astro")]
+    ui_files = [f for f in sources if os.path.splitext(f)[1] in (".jsx", ".tsx", ".vue", ".svelte", ".astro")]
     framework_cfg = [f for f in files if re.search(r"(?:^|/)(?:next|nuxt|astro|svelte|vite|gatsby|remix|vue)\.config\.\w+$|(?:^|/)gatsby-config\.\w+$", f)]
     sig = SignalSet()
     techs: Dict[str, List[Dict]] = defaultdict(list)
@@ -565,15 +566,19 @@ def _discover_unit(repo: Repo, unit: str, units: List[str]) -> Dict:
         if category in ("frontend_framework", "fullstack_framework") and not native_only and name not in ("react-dom",):
             sig.add("spa", strength, ev)
 
-    src_text_files = [f for f in sources if Path(f).suffix in {".js", ".ts", ".tsx", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rb", ".php", ".java", ".kt", ".rs"}]
+    src_text_files = [f for f in sources if os.path.splitext(f)[1] in {".js", ".ts", ".tsx", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rb", ".php", ".java", ".kt", ".rs"}]
     for s, pat in CODE_SIGNAL_PATTERNS.items():
         string_based = s in ("payments", "llm", "webhooks")  # provider hosts and route paths live inside strings
         n = 0
         for f in src_text_files:
+            if n >= 3:
+                break
             for i, line in enumerate(repo.lines(f), 1):
-                if n < 3 and pat.search(line if string_based else _strip_strings(line)):
+                if pat.search(line if string_based else _strip_strings(line)):
                     n += 1
                     sig.add(s, "strong", evidence("file", f"{f}:{i}", excerpt=line, note=f"{s} indicator in code", source="discover"))
+                    if n >= 3:
+                        break
     env_files = [f for f in files if Path(f).name.startswith(".env") or Path(f).name in ("docker-compose.yml", "docker-compose.yaml", "compose.yaml", "compose.yml")]
     for s, pat in ENV_SIGNAL_PATTERNS.items():
         for h in find_all(repo, src_text_files + env_files, pat, limit=2):
