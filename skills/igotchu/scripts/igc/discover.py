@@ -621,8 +621,12 @@ def _discover_unit(repo: Repo, unit: str, units: List[str]) -> Dict:
     if tests or techs.get("testing"):
         sig.add("has_tests", "strong" if tests else "weak", evidence("discovery", note=f"{len(tests)} test files", source="discover"))
     if Path(unit).name and "package.json" in [Path(m).name for m in manifests]:
-        pkg = json.loads(repo.read(base + "package.json") or "{}") if repo.read(base + "package.json") else {}
-        if (pkg.get("exports") or pkg.get("main")) and not pkg.get("private") and not sig.strength("http_server") and not sig.strength("frontend_web"):
+        raw_pkg = repo.read(base + "package.json")
+        try:
+            pkg = json.loads(raw_pkg or "{}") if raw_pkg else {}
+        except ValueError:  # malformed or templated package.json: skip library signal check
+            pkg = {}
+        if isinstance(pkg, dict) and (pkg.get("exports") or pkg.get("main")) and not pkg.get("private") and not sig.strength("http_server") and not sig.strength("frontend_web"):
             sig.add("library", "weak", evidence("file", base + "package.json:1", note="package exports without app framework", source="discover"))
     if sources:
         sig.add("code", "strong", evidence("discovery", note=f"{len(sources)} source files", source="discover"))

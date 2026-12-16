@@ -161,6 +161,20 @@ class OtherDomains(unittest.TestCase):
         self.assertNotEqual(prov(l, "BE-AUTH-001"), "ISSUE FOUND")
         self.assertEqual(prov(l, "TEST-001"), "ISSUE FOUND")
 
+    def test_malformed_subunit_package_json(self):
+        import tempfile
+        from pathlib import Path
+        from igc.discover import discover
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "package.json").write_text('{"name": "root", "private": true}', encoding="utf-8")
+            sub = root / "templates" / "web"
+            sub.mkdir(parents=True)
+            (sub / "package.json").write_text('{"name": "{{ cookiecutter.slug }}", "version": "0.1.0",}', encoding="utf-8")
+            d = discover(str(root))
+            self.assertGreaterEqual(len(d["units"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
