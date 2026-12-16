@@ -75,6 +75,14 @@ def is_fixture_path(rel: str) -> bool:
     return bool(FIXTURE_PATH_RE.search(rel))
 
 
+def is_containerfile_path(rel: str) -> bool:
+    """True for Dockerfile/Containerfile build definitions, excluding ignore/doc sidecars."""
+    name = Path(rel).name
+    if name == ".dockerignore" or name.endswith((".dockerignore", ".md", ".txt")):
+        return False
+    return name.startswith(("Dockerfile", "Containerfile")) or name.endswith(".dockerfile")
+
+
 def is_text_candidate(rel: str) -> bool:
     p = Path(rel)
     if p.name in TEXT_NAMES or p.name.startswith(".env") or p.name.startswith("Dockerfile"):

@@ -248,6 +248,63 @@ class OtherDomains(unittest.TestCase):
             self.assertEqual(prov(l, "FE-UX-002"), "UNVERIFIED")
             self.assertEqual(check(l, "FE-PERF-001")["findings"], [])
 
+    def test_deps_vulns_supports_pnpm_and_preserves_critical_advisories(self):
+        import json
+        import subprocess
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from igc.audit import run_audit
+
+        pnpm_payload = {
+            "advisories": {
+                "1001": {
+                    "module_name": "low-pkg",
+                    "severity": "low",
+                    "vulnerable_versions": "<1.0.1",
+                    "title": "Minor issue",
+                },
+                "1002": {
+                    "module_name": "next",
+                    "severity": "critical",
+                    "vulnerable_versions": "<=15.5.27",
+                    "title": "Image Optimization RCE",
+                },
+                "1003": {
+                    "module_name": "next",
+                    "severity": "high",
+                    "vulnerable_versions": "<=15.5.27",
+                    "title": "Server Actions DoS",
+                },
+            },
+            "metadata": {"vulnerabilities": {"critical": 1, "high": 1, "moderate": 0, "low": 1}},
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "package.json").write_text('{"name": "app", "dependencies": {"next": "15.5.25"}}', encoding="utf-8")
+            (root / "index.js").write_text("import next from 'next';\nexport default next;\n", encoding="utf-8")
+            (root / "pnpm-lock.yaml").write_text(
+                "lockfileVersion: '9.0'\npackages:\n  next@15.5.25:\n    resolution: {}\n  low-pkg@1.0.0:\n    resolution: {}\n",
+                encoding="utf-8",
+            )
+            with patch("igc.detectors.shutil.which", side_effect=lambda name: "/usr/bin/pnpm" if name == "pnpm" else None), \
+                 patch("igc.detectors.run", return_value=subprocess.CompletedProcess(["pnpm"], 1, json.dumps(pnpm_payload), "")):
+                l = run_audit(str(root), focus="all", depth="standard", options={"online": True})
+            c = check(l, "SC-DEP-002")
+            self.assertEqual(c["provisional"]["state"], "ISSUE FOUND")
+            joined = " | ".join(f["message"] for f in c["findings"])
+            self.assertIn("Image Optimization RCE", joined)
+            self.assertIn("Server Actions DoS", joined)
+            self.assertEqual(l["artifacts"]["deps_vulns"][0]["tool"], "pnpm")
+
+            # Registry error JSON must surface as BLOCKED rather than 0 advisories
+            err_payload = {"error": {"code": "ERR_PNPM_AUDIT_BAD_RESPONSE", "summary": "503 Service Unavailable"}}
+            with patch("igc.detectors.shutil.which", side_effect=lambda name: "/usr/bin/pnpm" if name == "pnpm" else None), \
+                 patch("igc.detectors.run", return_value=subprocess.CompletedProcess(["pnpm"], 1, json.dumps(err_payload), "")):
+                l_err = run_audit(str(root), focus="all", depth="standard", options={"online": True})
+            self.assertEqual(check(l_err, "SC-DEP-002")["provisional"]["state"], "BLOCKED")
+
 
 if __name__ == "__main__":
     unittest.main()

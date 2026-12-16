@@ -25,7 +25,12 @@ def _check_evidence(repo: Repo, ev: Dict) -> Tuple[bool, str]:
             path, line = ref, ""
         if not repo.exists(path):
             return False, f"referenced file no longer exists: {path}"
-        lines = repo.lines(path)
+        text = repo.read(path)
+        if text is None:
+            if line and int(line) > 1:
+                return False, f"{ref}: cannot verify line {line} on binary or oversized file"
+            return True, ""
+        lines = text.splitlines()
         if line and int(line) > len(lines):
             return False, f"{ref}: line beyond end of file ({len(lines)} lines)"
         if ev.get("file_hash") and repo.file_hash(path) != ev["file_hash"]:
@@ -109,8 +114,13 @@ def verify(ledger_path: str, out_dir: str = None) -> Dict:
                 state = "UNVERIFIED"
                 notes.append("all detector findings were dismissed; re-evaluate the check")
             from .catalog import SEVERITY_ORDER
+            prov_entry = c.get("provisional") or {}
+            has_rationale = bool(
+                src.get("severity_rationale")
+                or (c["verification"] and prov_entry.get("severity") == sev and prov_entry.get("severity_rationale"))
+            )
             if state == "ISSUE FOUND" and sev and SEVERITY_ORDER.index(sev) > SEVERITY_ORDER.index(c["catalog_severity"]) and c["catalog_severity"] == "blocker" \
-                    and not src.get("severity_rationale"):
+                    and not has_rationale:
                 notes.append(f"severity lowered from catalog '{c['catalog_severity']}' to '{sev}' without --severity-rationale")
         elif state == "BLOCKED" and not src.get("reasoning"):
             notes.append("BLOCKED without a reason")

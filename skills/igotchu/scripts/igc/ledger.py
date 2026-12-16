@@ -28,13 +28,18 @@ def parse_evidence(spec: str, kind: str, repo: Optional[Repo], by: str) -> Dict:
         path, _, line = ref.rpartition(":") if ref.rsplit(":", 1)[-1].isdigit() else (ref, "", "")
         if repo is None or not repo.exists(path):
             raise RecordError(f"evidence file does not exist in target: {path}")
-        lines = repo.lines(path)
+        text = repo.read(path)
         excerpt = None
         if line:
             n = int(line)
-            if n < 1 or n > len(lines):
-                raise RecordError(f"{path} has {len(lines)} lines; line {n} is out of range")
-            excerpt = lines[n - 1]
+            if text is None:
+                if n != 1:
+                    raise RecordError(f"{path} is binary or exceeds read limit; only line 1 is valid")
+            else:
+                lines = text.splitlines()
+                if n < 1 or n > len(lines):
+                    raise RecordError(f"{path} has {len(lines)} lines; line {n} is out of range")
+                excerpt = lines[n - 1]
         return evidence("file", f"{path}:{line}" if line else path, note=redact(note), excerpt=excerpt, source=by,
                         file_hash=repo.file_hash(path))
     if kind in ("user", "research") and not note.strip():

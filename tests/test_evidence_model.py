@@ -323,6 +323,70 @@ class ReadOnly(unittest.TestCase):
         igc("verify", led)
         igc("validate", "--ledger", led)
 
+    def test_binary_file_line_one_evidence_and_inherited_severity_rationale(self):
+        from pathlib import Path
+        from igc.ledger import RecordError, record
+        from igc.verify import verify
+
+        repo = materialize("backend-express-payments")
+        root = Path(repo)
+        pub = root / "public"
+        pub.mkdir(exist_ok=True)
+        (pub / "banner.gif").write_bytes(b"GIF89a\x00\x00" + b"X" * 128)
+        led = audit(repo)["_path"]
+
+        c = record(
+            led,
+            "BE-HEALTH-001",
+            state="ISSUE",
+            severity="minor",
+            confidence="medium",
+            reasoning="Confirmed oversized banner asset affects payload size.",
+            evidence_specs=["public/banner.gif:1::binary image asset"],
+        )
+        self.assertEqual(c["evidence"][-1]["ref"], "public/banner.gif:1")
+
+        with self.assertRaises(RecordError):
+            record(
+                led,
+                "BE-HEALTH-001",
+                state="ISSUE",
+                severity="minor",
+                confidence="medium",
+                reasoning="Line 2 should not resolve on binary asset.",
+                evidence_specs=["public/banner.gif:2::invalid line"],
+            )
+
+        # Provisional blocker downgrade with rationale verified at same lowered severity
+        record(
+            led,
+            "DATA-RACE-001",
+            state="ISSUE",
+            severity="major",
+            confidence="high",
+            severity_rationale="Low concurrency surface on single-user mutation.",
+            reasoning="Check-then-act missing transaction lock.",
+            evidence_specs=["src/routes/orders.js:1::order route"],
+        )
+        record(
+            led,
+            "DATA-RACE-001",
+            state="ISSUE",
+            severity="major",
+            confidence="high",
+            by="igc-verifier",
+            verify=True,
+            reasoning="Confirmed check-then-act race without transaction lock.",
+            evidence_specs=["src/routes/orders.js:1::order route"],
+        )
+        verified = verify(led, out_dir=os.path.dirname(led))
+        race_notes = next(x for x in verified["checks"] if x["id"] == "DATA-RACE-001")["final"]["notes"]
+        self.assertFalse(any("without --severity-rationale" in n for n in race_notes), race_notes)
+
+        # Binary asset line-1 note should not be rejected during verify
+        banner_notes = next(x for x in verified["checks"] if x["id"] == "BE-HEALTH-001")["final"]["notes"]
+        self.assertFalse(any("evidence rejected" in n for n in banner_notes), banner_notes)
+
 
 if __name__ == "__main__":
     unittest.main()

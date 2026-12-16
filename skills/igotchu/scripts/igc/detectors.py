@@ -21,9 +21,9 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
-from .util import Repo, git_ignored, is_fixture_path, is_test_path, redact, run, snippet
+from .util import Repo, git_ignored, is_containerfile_path, is_fixture_path, is_test_path, redact, run, snippet
 
 REGISTRY: Dict[str, Callable] = {}
 
@@ -512,6 +512,77 @@ def d_unpinned(ctx: Ctx, res: Result) -> None:
     res.coverage = f"{n} package.json manifests (Python pinning is judged by SC-DEP-001)"
 
 
+_VULN_SEV_RANK = {"critical": 0, "high": 1, "moderate": 2, "medium": 2, "low": 3, "info": 4}
+
+
+def _lockfile_pkg_line(lines: List[str], name: str, lock_rel: str) -> int:
+    if not lines or not name or name == "?":
+        return 1
+    escaped = re.escape(name)
+    if lock_rel.endswith("pnpm-lock.yaml"):
+        pat = re.compile(rf"^\s*['\"]?(?:/?{escaped})@")
+    elif lock_rel.endswith("package-lock.json"):
+        pat = re.compile(rf'"(?:node_modules/)?{escaped}"\s*:')
+    else:
+        return 1
+    for i, line in enumerate(lines, 1):
+        if pat.search(line):
+            return i
+    return 1
+
+
+def _emit_advisory_findings(res: Result, repo: Repo, lock_rel: str, rows: List[Dict]) -> None:
+    if not rows:
+        return
+    rows.sort(key=lambda r: (_VULN_SEV_RANK.get(str(r.get("severity", "")).lower(), 5), r.get("name", "")))
+    lines = repo.lines(lock_rel)
+    by_line: Dict[int, List[Dict]] = {}
+    for item in rows[:100]:
+        ln = _lockfile_pkg_line(lines, item.get("name", ""), lock_rel)
+        by_line.setdefault(ln, []).append(item)
+    for ln, group in by_line.items():
+        if len(group) == 1:
+            g = group[0]
+            detail = f": {g['title']}" if g.get("title") else ""
+            msg = f"{g['name']} ({g['severity']}) range {g['range']}{detail} (validate usage)"
+        else:
+            head = "; ".join(
+                f"{g['name']} ({g['severity']}, {g['range']}{': ' + g['title'][:60] if g.get('title') else ''})"
+                for g in group[:6]
+            )
+            extra = f" (+{len(group) - 6} more)" if len(group) > 6 else ""
+            msg = f"{len(group)} advisories: {head}{extra} (validate usage)"
+        res.finding("SC-DEP-002", lock_rel, ln, msg, "medium")
+
+
+def _parse_pnpm_advisories(raw: str, returncode: int) -> Tuple[Optional[List[Dict]], Dict[str, int], Optional[str]]:
+    try:
+        data = json.loads(raw or "{}")
+    except ValueError:
+        return None, {}, "pnpm audit output was not valid JSON"
+    if not isinstance(data, dict):
+        return None, {}, "pnpm audit output had unexpected JSON shape"
+    if "advisories" not in data and "metadata" not in data:
+        err = data.get("error")
+        if isinstance(err, dict):
+            return None, {}, str(err.get("summary") or err.get("message") or err.get("code") or "pnpm audit failed")
+        if returncode != 0:
+            return None, {}, "pnpm audit did not return advisory metadata"
+        return [], {}, None
+    rows: List[Dict] = []
+    for adv in (data.get("advisories") or {}).values():
+        if not isinstance(adv, dict):
+            continue
+        rows.append({
+            "name": adv.get("module_name") or "?",
+            "severity": str(adv.get("severity") or "unknown").lower(),
+            "range": adv.get("vulnerable_versions") or "*",
+            "title": (adv.get("title") or "").strip(),
+        })
+    counts = dict((data.get("metadata") or {}).get("vulnerabilities") or {})
+    return rows, counts, None
+
+
 @detector("deps_vulns")
 def d_vulns(ctx: Ctx, res: Result) -> None:
     if not ctx.options.get("online"):
@@ -528,32 +599,85 @@ def d_vulns(ctx: Ctx, res: Result) -> None:
             res.status, res.reason = "error", "osv-scanner output was not JSON: " + redact(r.stderr[-300:])
             return
         for result in data.get("results", []):
-            src = os.path.relpath(result.get("source", {}).get("path", "?"), ctx.repo.root)
+            src = os.path.relpath(result.get("source", {}).get("path", "?"), ctx.repo.root).replace(os.sep, "/")
+            rows = []
             for pkg in result.get("packages", []):
                 p = pkg.get("package", {})
-                ids = [v.get("id") for v in pkg.get("vulnerabilities", [])]
+                ids = [v.get("id") for v in pkg.get("vulnerabilities", []) if v.get("id")]
                 if ids:
-                    res.finding("SC-DEP-002", src, 1, f"{p.get('name')}@{p.get('version')}: {', '.join(ids[:5])} (validate affected range and usage)", "medium")
+                    rows.append({
+                        "name": f"{p.get('name')}@{p.get('version')}",
+                        "severity": "advisory",
+                        "range": ", ".join(ids[:5]),
+                        "title": "",
+                    })
+            _emit_advisory_findings(res, ctx.repo, src, rows)
         res.coverage = "osv-scanner recursive source scan"
         return
+
     npm = shutil.which("npm")
-    ran = False
+    pnpm = shutil.which("pnpm")
+    coverages: List[str] = []
+    errors: List[str] = []
+    artifact_runs: List[Dict] = []
+    ran_npm = False
+    ran_pnpm = False
+    seen_pnpm_bases = set()
+
     for u in ctx.d["units"]:
         base = "" if u["path"] == "." else u["path"]
+        cwd = os.path.join(ctx.repo.root, base) if base else ctx.repo.root
         if npm and any(l.endswith("package-lock.json") for l in u["lockfiles"]):
-            r = run([npm, "audit", "--json", "--omit=dev"], cwd=os.path.join(ctx.repo.root, base), timeout=300)
-            ran = True
+            r = run([npm, "audit", "--json", "--omit=dev"], cwd=cwd, timeout=300)
+            ran_npm = True
             try:
                 vulns = json.loads(r.stdout or "{}").get("vulnerabilities", {})
             except ValueError:
                 vulns = {}
-            for name, v in list(vulns.items())[:100]:
-                res.finding("SC-DEP-002", (base + "/" if base else "") + "package-lock.json", 1,
-                            f"{name} ({v.get('severity')}) range {v.get('range')} (validate usage)", "medium")
-    if not ran:
-        res.status, res.reason = "blocked", "--online given but neither osv-scanner nor an npm lockfile+npm is available."
+            rows = [{
+                "name": name,
+                "severity": str(v.get("severity") or "unknown").lower(),
+                "range": v.get("range") or "*",
+                "title": "",
+            } for name, v in vulns.items()]
+            lock_rel = (base + "/" if base else "") + "package-lock.json"
+            _emit_advisory_findings(res, ctx.repo, lock_rel, rows)
+            artifact_runs.append({"tool": "npm", "lockfile": lock_rel, "count": len(rows)})
+        if pnpm and any(l.endswith("pnpm-lock.yaml") for l in u["lockfiles"]):
+            seen_pnpm_bases.add(base)
+            lock_rel = (base + "/" if base else "") + "pnpm-lock.yaml"
+            r = run([pnpm, "audit", "--json", "--prod"], cwd=cwd, timeout=300)
+            rows, counts, err = _parse_pnpm_advisories(r.stdout, r.returncode)
+            if err:
+                errors.append(f"{lock_rel}: {err}")
+            else:
+                ran_pnpm = True
+                _emit_advisory_findings(res, ctx.repo, lock_rel, rows or [])
+                artifact_runs.append({"tool": "pnpm", "lockfile": lock_rel, "counts": counts, "total": len(rows or [])})
+
+    if pnpm and "pnpm-lock.yaml" in ctx.repo.files and "" not in seen_pnpm_bases:
+        r = run([pnpm, "audit", "--json", "--prod"], cwd=ctx.repo.root, timeout=300)
+        rows, counts, err = _parse_pnpm_advisories(r.stdout, r.returncode)
+        if err:
+            errors.append(f"pnpm-lock.yaml: {err}")
+        else:
+            ran_pnpm = True
+            _emit_advisory_findings(res, ctx.repo, "pnpm-lock.yaml", rows or [])
+            artifact_runs.append({"tool": "pnpm", "lockfile": "pnpm-lock.yaml", "counts": counts, "total": len(rows or [])})
+
+    if ran_npm:
+        coverages.append("npm audit (production dependencies) per npm unit")
+    if ran_pnpm:
+        coverages.append("pnpm audit (production dependencies)")
+    if artifact_runs:
+        res.artifacts["deps_vulns"] = artifact_runs
+    if not coverages:
+        if errors:
+            res.status, res.reason = "blocked", "; ".join(errors)
+        else:
+            res.status, res.reason = "blocked", "--online given but neither osv-scanner nor a supported lockfile+tool (npm/pnpm) is available."
     else:
-        res.coverage = "npm audit (production dependencies) per npm unit"
+        res.coverage = "; ".join(coverages)
 
 
 @detector("repo_hygiene")
@@ -1051,7 +1175,7 @@ def d_migrations(ctx: Ctx, res: Result) -> None:
 # ---------------------------------------------------------------------------
 @detector("docker")
 def d_docker(ctx: Ctx, res: Result) -> None:
-    dfs = [f for f in ctx.repo.files if re.search(r"(^|/)(Dockerfile|Containerfile)[^/]*$|\.dockerfile$", f) and not is_fixture_path(f)]
+    dfs = [f for f in ctx.repo.files if is_containerfile_path(f) and not is_fixture_path(f)]
     if not dfs:
         for c in ("INF-CTR-001", "INF-CTR-002", "INF-CTR-003", "INF-CTR-004"):
             res.na[c] = "No Dockerfile/Containerfile found."
@@ -1324,7 +1448,7 @@ def d_shutdown(ctx: Ctx, res: Result) -> None:
     if managed:
         res.observe("BE-SHUT-001", f"Lifecycle may be platform-managed ({', '.join(managed)}); confirm hosting model")
         return
-    for f in [x for x in ctx.repo.files if re.search(r"(?:^|/)(Dockerfile[^/]*|Procfile|.*\.ya?ml|.*\.toml)$", x)]:
+    for f in [x for x in ctx.repo.files if is_containerfile_path(x) or re.search(r"(?:^|/)(Procfile|.*\.ya?ml|.*\.toml)$", x)]:
         for i, line in enumerate(ctx.repo.lines(f), 1):
             if re.search(r"\b(?:uvicorn|gunicorn|hypercorn|daphne|puma|unicorn)\b", line):
                 res.observe("BE-SHUT-001", "Served by a process manager that handles SIGTERM gracefully (confirm worker/job draining and timeouts)", f, i, excerpt=line)

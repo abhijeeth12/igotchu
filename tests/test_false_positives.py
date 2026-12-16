@@ -95,5 +95,28 @@ class CI(unittest.TestCase):
         self.assertEqual(prov(l, "OPS-CI-001"), "PASS")
 
 
+class DockerIgnore(unittest.TestCase):
+    def test_dockerignore_sidecars_not_treated_as_dockerfiles(self):
+        from igc.discover import discover
+
+        only_ignore = repo_with({
+            "a.py": "def f():\n    return 1\n",
+            "Dockerfile.demo.dockerignore": "node_modules\n.env\n",
+        })
+        d = discover(only_ignore)
+        self.assertNotIn("docker", d["signals"])
+        l = audit(only_ignore)
+        self.assertEqual(prov(l, "INF-CTR-001"), "NOT APPLICABLE")
+
+        with_dockerfile = repo_with({
+            "a.py": "def f():\n    return 1\n",
+            "Dockerfile": "FROM node:22-alpine\nUSER node\n",
+            "Dockerfile.demo.dockerignore": "node_modules\n.env\n",
+        })
+        l2 = audit(with_dockerfile)
+        self.assertEqual(prov(l2, "INF-CTR-001"), "PASS")
+        self.assertEqual(check(l2, "INF-CTR-001")["findings"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

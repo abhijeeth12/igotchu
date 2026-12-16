@@ -15,8 +15,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from .util import (LANG_BY_EXT, Repo, evidence, find_all, is_fixture_path, is_test_path, now_iso,
-                   TOOL_VERSION)
+from .util import (LANG_BY_EXT, Repo, evidence, find_all, is_containerfile_path, is_fixture_path,
+                   is_test_path, now_iso, TOOL_VERSION)
 
 # name -> (category, label, python_module_or_None)
 TECH: Dict[str, Tuple[str, str, Optional[str]]] = {
@@ -740,7 +740,7 @@ def _repo_level_signals(repo: Repo) -> SignalSet:
         name = Path(f).name
         if is_fixture_path(f):
             continue
-        if name.startswith(("Dockerfile", "Containerfile")) or name.endswith(".dockerfile"):
+        if is_containerfile_path(f):
             sig.add("docker", "strong", evidence("file", f + ":1", note="container build file", source="discover"))
             sig.add("deploy_config", "strong", evidence("file", f + ":1", note="container build file", source="discover"))
         if name in ("docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"):
