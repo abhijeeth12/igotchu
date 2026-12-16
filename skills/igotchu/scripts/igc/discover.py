@@ -636,8 +636,13 @@ def _discover_unit(repo: Repo, unit: str, units: List[str]) -> Dict:
     meta_files = [f for f in files if re.search(r"(?:^|/)(?:app|pages)/(?:\([^)]+\)/|\[[^\]]+\]/)*(?:layout|page|_document|_app|index)\.(?:t|j)sx?$", f) and not is_test_path(f) and not is_fixture_path(f)]
     has_app_seo_metadata = any(re.search(r"\b(?:metadataBase|openGraph|alternates|NextSeo)\b|application/ld\+json|\brobots\s*:\s*\{", repo.read(f) or "") for f in meta_files[:40])
     has_static_meta = (not sig.strength("spa")) and any(re.search(r'<meta\s+name=["\']description', repo.read(f) or "") for f in html[:50])
-    if seo_files or has_app_seo_metadata or has_static_meta:
-        ref_file = (seo_files or meta_files or html)[0]
+    # A robots.txt with Disallow: / and no sitemap/SEO metadata signals a private app blocking crawlers, not a public SEO site.
+    non_disallow_seo = [
+        f for f in seo_files
+        if not (f.endswith("robots.txt") and re.search(r"(?im)^disallow:\s*/\s*$", repo.read(f) or ""))
+    ]
+    if non_disallow_seo or has_app_seo_metadata or has_static_meta:
+        ref_file = (non_disallow_seo or meta_files or html)[0]
         sig.add("content_site", "strong", evidence("file", ref_file + ":1", note="SEO artifacts (robots/sitemap/SEO metadata)", source="discover"))
     elif html and not sig.strength("http_server"):
         sig.add("content_site", "weak", evidence("file", html[0] + ":1", note="static HTML pages (public site or internal tool?)", source="discover"))

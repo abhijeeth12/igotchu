@@ -1443,16 +1443,25 @@ def d_frontend(ctx: Ctx, res: Result) -> None:
         for c in ("FE-A11Y-001", "FE-A11Y-002", "FE-A11Y-003", "FE-ERR-001", "FE-PERF-001", "FE-UX-002"):
             res.na[c] = "No UI source files (.jsx/.tsx/.vue/.svelte/.astro/.html) found."
         return
-    uses_next = any(t["name"] == "next" for u in ctx.d["units"] for ts in u["technologies"].values() for t in ts)
+    next_prefixes = [
+        (u.get("path") or ".").strip("./")
+        for u in ctx.d["units"]
+        if any(t["name"] == "next" for ts in u["technologies"].values() for t in ts)
+    ]
+
+    def _in_next(path: str) -> bool:
+        return any((not p) or path == p or path.startswith(p + "/") for p in next_prefixes)
+
     shells, boundary, viewport_ref = [], None, None
     for f in ui + ctx.code_files(JS_EXT):
         text = ctx.repo.read(f) or ""
         if f in ui:
+            is_og_route = "/og/" in f or "ImageResponse" in text
             for m in re.finditer(r"<(?:img|Image)\b[^>]*?/?>", text, re.S):
                 tag = m.group(0)
                 if not re.search(r"\balt\s*=", tag) and "{...props}" not in tag and "{...rest}" not in tag:
                     res.finding("FE-A11Y-001", f, text.count("\n", 0, m.start()) + 1, "Image without alt attribute", "high", tag.split("\n")[0])
-                if uses_next and tag.startswith("<img") and not re.search(r"\.svg\b", tag, re.I) and "{...props}" not in tag and "{...rest}" not in tag:
+                if _in_next(f) and not is_og_route and tag.startswith("<img") and not re.search(r"\.svg\b", tag, re.I) and "{...props}" not in tag and "{...rest}" not in tag:
                     if not (re.search(r"\bwidth\s*=", tag) and re.search(r"\bheight\s*=", tag)):
                         res.finding("FE-PERF-001", f, text.count("\n", 0, m.start()) + 1, "Unoptimized raw <img> in Next.js app (prefer next/image or explicit dimensions)", "low", tag.split("\n")[0])
             for m in re.finditer(r"<(div|span|li|td|tr|p|section|article)\b[^>]*?(?:onClick|@click|on:click|v-on:click)\s*=[^>]*>", text, re.S):
@@ -1479,7 +1488,10 @@ def d_frontend(ctx: Ctx, res: Result) -> None:
         for m in re.finditer(r"import\s+(?:_|\*\s+as\s+_)\s+from\s+['\"]lodash['\"]|from\s+['\"]moment['\"]|import\s+\*\s+as\s+\w*Icons?\s+from", text):
             res.finding("FE-PERF-001", f, text.count("\n", 0, m.start()) + 1, "Wholesale import of a heavy library", "low", m.group(0))
     for asset in ctx.repo.files:
-        if asset.lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".gif")) and not is_test_path(asset) and not is_fixture_path(asset):
+        low_a = asset.lower()
+        if any(seg in low_a for seg in ("app-tests/", "visual-regression/", "screenshots/", "__screenshots__/", "/e2e/", "cypress/", "playwright/", ".storybook/")):
+            continue
+        if low_a.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif")) and not is_test_path(asset) and not is_fixture_path(asset):
             full_asset = os.path.join(ctx.repo.root, asset)
             try:
                 sz = os.path.getsize(full_asset)
@@ -1490,7 +1502,11 @@ def d_frontend(ctx: Ctx, res: Result) -> None:
     if viewport_ref:
         res.observe("FE-UX-002", f"Viewport configuration present ({viewport_ref[0]}:{viewport_ref[1]})", viewport_ref[0], viewport_ref[1])
     elif shells:
-        res.finding("FE-UX-002", shells[0], 1, "HTML document shell lacks <meta name=\"viewport\"> configuration", "medium")
+        non_next_shells = [s for s in shells if s.endswith((".html", ".htm")) or not _in_next(s)]
+        if non_next_shells:
+            res.finding("FE-UX-002", non_next_shells[0], 1, "HTML document shell lacks <meta name=\"viewport\"> configuration", "medium")
+        else:
+            res.observe("FE-UX-002", f"Next.js App Router layout relies on default viewport ({shells[0]})", shells[0], 1)
     if shells:
         res.observe("FE-A11Y-002", f"Document shells: {', '.join(shells[:3])}")
     else:

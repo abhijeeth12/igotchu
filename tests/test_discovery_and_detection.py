@@ -222,6 +222,24 @@ class OtherDomains(unittest.TestCase):
             self.assertEqual(prov(l, "FE-UX-002"), "ISSUE FOUND")
             self.assertEqual(prov(l, "FE-PERF-001"), "ISSUE FOUND")
 
+        # Next.js default layout viewport, @vercel/og ImageResponse, visual-regression screenshots, and Disallow:/ private app
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "package.json").write_text('{"name": "priv-next", "dependencies": {"next": "16.0.0", "react": "^19.0.0"}}', encoding="utf-8")
+            app = root / "src" / "app"
+            (app / "og").mkdir(parents=True)
+            (app / "layout.tsx").write_text('export default function L({children}:any){return <html lang="en"><body>{children}</body></html>;}', encoding="utf-8")
+            (app / "og" / "route.tsx").write_text('import { ImageResponse } from "next/og"; export function GET(){ return new ImageResponse(<img src="x" alt="og" />); }', encoding="utf-8")
+            vr = root / "packages" / "app-tests" / "visual-regression"
+            vr.mkdir(parents=True)
+            (vr / "snap.png").write_bytes(b"0" * (700 * 1024))
+            (root / "public").mkdir()
+            (root / "public" / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
+            l = audit(str(root))
+            self.assertEqual(l["discovery"]["signals"]["content_site"], "weak")
+            self.assertEqual(prov(l, "FE-UX-002"), "UNVERIFIED")
+            self.assertEqual(check(l, "FE-PERF-001")["findings"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
