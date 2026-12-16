@@ -395,6 +395,27 @@
       ],
       "limitations": "Pool limits can be set in code, configuration files, or connection URI query strings.",
       "status": "implemented"
+    },
+    {
+      "id": "DATA-QUERY-002",
+      "title": "Hot read paths select needed columns and avoid unbounded in-memory hydration",
+      "category": "performance",
+      "description": "Fetching full rows or entire tables into memory for filtering/aggregation wastes memory, bandwidth, and DB CPU.",
+      "applies": {
+        "signals": ["database"],
+        "when": "Request paths query relational or document stores."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "ORM select/projection clauses and aggregation queries on hot paths.",
+      "method": "agent",
+      "acceptance": "Hot queries filter/aggregate in the database and project only required fields (especially excluding large blobs/text).",
+      "severity": "minor",
+      "references": [
+        "https://www.prisma.io/docs/orm/prisma-client/queries/select-fields"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
     }
   ]
 }

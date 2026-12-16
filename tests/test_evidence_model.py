@@ -205,10 +205,28 @@ class ReadOnly(unittest.TestCase):
         igc("report", led)
         with open(os.path.join(os.path.dirname(led), "report.md")) as fh:
             md = fh.read()
-        for section in ("## Disposition", "## Confirmed issues", "## Unverified requirements", "## Blocked checks",
+        for section in ("## Disposition", "## Readiness by Dimension", "## Confirmed issues", "## Unverified requirements", "## Blocked checks",
                         "## Not-applicable decisions", "## Passed checks", "## Technology profile", "## Recommended next actions", "## Limitations"):
             self.assertIn(section, md)
         self.assertIn("src/routes/webhooks.js", md)
+        with open(os.path.join(os.path.dirname(led), "review-queue.md")) as fh:
+            rq = fh.read()
+        self.assertIn("| Dimension | Checks in queue |", rq)
+        self.assertIn("## Tier 1:", rq)
+
+    def test_hybrid_nextjs_content_site_signal(self):
+        import tempfile
+        from pathlib import Path
+        from igc.discover import discover
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "package.json").write_text('{"name": "hybrid-saas", "dependencies": {"next": "16.0.0"}}', encoding="utf-8")
+            app = root / "src" / "app"
+            app.mkdir(parents=True)
+            (app / "layout.tsx").write_text('export const metadata = { title: "App" };', encoding="utf-8")
+            d = discover(str(root))
+            self.assertEqual(d["signals"]["content_site"]["strength"], "strong")
 
     def test_ledger_schema(self):
         led = audit(materialize("monorepo"))["_path"]

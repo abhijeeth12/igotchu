@@ -10,6 +10,61 @@ from .catalog import SEVERITY_ORDER
 STATE_ORDER = ["ISSUE FOUND", "UNVERIFIED", "BLOCKED", "NOT APPLICABLE", "PASS"]
 
 
+DIMENSION_ORDER = [
+    "Security & Safety",
+    "Reliability & Data",
+    "Architecture, Scalability & Performance",
+    "Frontend & UX",
+    "SEO & Discoverability",
+    "Testing, Maintainability & Operations",
+]
+
+
+def _dimension(c: Dict) -> str:
+    cat = c.get("category", "")
+    if cat in ("security", "supply-chain", "compliance", "ai-safety"):
+        return "Security & Safety"
+    if cat in ("reliability", "data-integrity"):
+        return "Reliability & Data"
+    if cat in ("architecture", "scalability", "performance"):
+        return "Architecture, Scalability & Performance"
+    if cat in ("ux", "accessibility"):
+        return "Frontend & UX"
+    if cat == "seo":
+        return "SEO & Discoverability"
+    return "Testing, Maintainability & Operations"
+
+
+def dimension_readiness(ledger: Dict) -> List[Dict]:
+    """Summarize verified readiness per engineering dimension."""
+    checks = [c for c in ledger["checks"] if c.get("final")]
+    rows = []
+    for dim in DIMENSION_ORDER:
+        sub = [c for c in checks if _dimension(c) == dim and c["final"]["state"] != "NOT APPLICABLE"]
+        if not sub:
+            continue
+        crit = sum(1 for c in sub if c["final"]["state"] == "ISSUE FOUND" and c["final"]["severity"] == "blocker")
+        high = sum(1 for c in sub if c["final"]["state"] == "ISSUE FOUND" and c["final"]["severity"] == "major")
+        impr = sum(1 for c in sub if c["final"]["state"] == "ISSUE FOUND" and c["final"]["severity"] in ("minor", "info"))
+        passed = sum(1 for c in sub if c["final"]["state"] == "PASS")
+        unv_blk = sum(1 for c in sub if c["final"]["state"] in ("UNVERIFIED", "BLOCKED"))
+        if crit > 0:
+            status = "Critical Issues"
+        elif high > 0:
+            status = "High-Impact Issues"
+        elif impr > 0:
+            status = "Improvements Available"
+        elif unv_blk > 0 and passed == 0:
+            status = "Unverified / Blocked"
+        else:
+            status = "Strong"
+        rows.append({
+            "dimension": dim, "status": status, "critical": crit, "high_impact": high,
+            "improvements": impr, "passed": passed, "unverified_blocked": unv_blk,
+        })
+    return rows
+
+
 def disposition(ledger: Dict) -> Dict:
     checks = [c for c in ledger["checks"] if c.get("final")]
     eff_acc = lambda c: bool(c.get("accepted_risk") and c["accepted_risk"].get("effective"))
@@ -63,8 +118,13 @@ def render(ledger: Dict) -> str:
          "2. READINESS NOT ESTABLISHED — no confirmed blockers, but a suspected blocker or a mandatory blocker-severity check is UNVERIFIED/BLOCKED.",
          "3. CONDITIONALLY READY — unaccepted major issues, or mandatory major checks UNVERIFIED/BLOCKED.",
          "4. READY WITHIN AUDITED SCOPE — none of the above. Only covers the checks and evidence listed here; BLOCKED Part B/C checks are not passes.",
-         "", "</details>", "",
-         "## Summary", "", "| State | Count | blocker | major | minor | info |", "|---|---|---|---|---|---|"]
+         "", "</details>", ""]
+    L += ["", "## Readiness by Dimension", "",
+          "| Dimension | Status | Critical | High-Impact | Improvements | Passed | Unverified/Blocked |",
+          "|---|---|---|---|---|---|---|"]
+    for row in dimension_readiness(ledger):
+        L.append(f"| {row['dimension']} | {row['status']} | {row['critical']} | {row['high_impact']} | {row['improvements']} | {row['passed']} | {row['unverified_blocked']} |")
+    L += ["", "## Summary", "", "| State | Count | blocker | major | minor | info |", "|---|---|---|---|---|---|"]
     for s in STATE_ORDER:
         L.append(f"| {s} | {by_state.get(s, 0)} | " + " | ".join(str(sev_counts.get((s, sv), 0)) for sv in SEVERITY_ORDER) + " |")
     L += ["", "_Severity columns: issue severity for ISSUE FOUND; suspected/catalog severity otherwise (what is at stake if the check fails)._", ""]
@@ -74,23 +134,34 @@ def render(ledger: Dict) -> str:
     L.append(f"## Confirmed issues ({len(issues)})")
     if not issues:
         L.append("\nNone.\n")
-    for c in issues:
-        f = c["final"]
-        acc = c.get("accepted_risk")
-        L += ["", f"### [{f['severity'].upper()}] {c['id']} — {c['title']}",
-              f"- Confidence: {f['confidence']} · requirement: {c['requirement']} · evidence category: {c['evidence_category']}"
-              + (" · independently verified" if f["independently_verified"] else ""),
-              f"- Why it matters: {_catalog_desc(c)}",
-              f"- Evidence:"] + _ev_lines(c) + [
-              f"- Recommendation: meet the acceptance criterion — {c['acceptance']}",
-              f"- Verify by: {c['evidence_required']}"]
-        if c.get("escalation"):
-            L.append(f"- Severity notes: {c['escalation']}")
-        if acc:
-            L.append(f"- Accepted risk: {acc.get('reason')} (by {acc.get('accepted_by', '?')}, expires {acc.get('expires', 'never')}){'' if acc.get('effective') else ' — NOT effective for release'}")
-        if f["notes"]:
-            L.append(f"- Verification notes: {'; '.join(f['notes'])}")
-        L.append(f"- References: {', '.join(c['references'][:3])}")
+    tier_map = [
+        ("blocker", "### 1. Critical Issues (Security, Reliability, Data-Integrity & Operational Blockers)"),
+        ("major", "### 2. High-Impact Issues (Performance, Scalability, Architecture, UX & Major Risks)"),
+        ("minor", "### 3. Production-Readiness Improvements (SEO, Accessibility, Maintainability & Refinements)"),
+        ("info", "### 4. Optional Recommendations"),
+    ]
+    for sev_key, tier_heading in tier_map:
+        tier_items = [c for c in issues if (c["final"]["severity"] or "info") == sev_key]
+        if not tier_items:
+            continue
+        L += ["", tier_heading]
+        for c in tier_items:
+            f = c["final"]
+            acc = c.get("accepted_risk")
+            L += ["", f"#### [{f['severity'].upper()}] {c['id']} — {c['title']}",
+                  f"- Dimension: {_dimension(c)} ({c.get('category', '')}) · confidence: {f['confidence']} · requirement: {c['requirement']} · evidence category: {c['evidence_category']}"
+                  + (" · independently verified" if f["independently_verified"] else ""),
+                  f"- Why it matters: {_catalog_desc(c)}",
+                  f"- Evidence:"] + _ev_lines(c) + [
+                  f"- Recommendation: meet the acceptance criterion — {c['acceptance']}",
+                  f"- Verify by: {c['evidence_required']}"]
+            if c.get("escalation"):
+                L.append(f"- Severity notes: {c['escalation']}")
+            if acc:
+                L.append(f"- Accepted risk: {acc.get('reason')} (by {acc.get('accepted_by', '?')}, expires {acc.get('expires', 'never')}){'' if acc.get('effective') else ' — NOT effective for release'}")
+            if f["notes"]:
+                L.append(f"- Verification notes: {'; '.join(f['notes'])}")
+            L.append(f"- References: {', '.join(c['references'][:3])}")
 
     unv = sorted([c for c in checks if c["final"]["state"] == "UNVERIFIED"],
                  key=lambda c: (SEVERITY_ORDER.index(c.get("suspected_severity") or c["catalog_severity"]), c["id"]))

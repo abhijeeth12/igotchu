@@ -164,6 +164,26 @@ SOURCE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "update_frequency": "continuous",
         "guidance": "Real-world production failure mechanisms: cascading HTTP timeouts, stampedes, connection pool exhaustion, vacuum stalls.",
     },
+    "GOOGLE-SEARCH-CENTRAL": {
+        "id": "GOOGLE-SEARCH-CENTRAL",
+        "name": "Google Search Central Documentation",
+        "url": "https://developers.google.com/search/docs",
+        "category": "standards",
+        "domains": ["content-seo", "frontend"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "continuous",
+        "guidance": "Canonical URLs, robots/sitemaps, SSR/hydration crawlability, structured data, and indexation controls.",
+    },
+    "WEB-DEV-CWV": {
+        "id": "WEB-DEV-CWV",
+        "name": "web.dev Core Web Vitals & Performance Guidance",
+        "url": "https://web.dev/articles/vitals",
+        "category": "standards",
+        "domains": ["frontend", "content-seo"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "continuous",
+        "guidance": "LCP/INP/CLS performance optimization, bundle splitting, image optimization, and responsive UX standards.",
+    },
 }
 
 # Emerging Threat Intelligence Catalog (Horizon Scanning)
@@ -634,10 +654,15 @@ def generate_research_plan(
     # 4. technology-researcher task
     tasks.append({
         "role": "technology-researcher",
-        "objective": "Research official framework production hardening, deprecations, and locked version hazards",
+        "objective": "Research official framework production hardening, known limitations, performance/scalability patterns, SEO/UX standards, and locked version hazards",
         "scope": f"Tech stack: {', '.join(techs) if techs else 'standard'}",
         "deliverable": "technology-hazards.md",
-        "focus_areas": ["Framework default cookie & session settings", "ORM query parameterization", "Connection pooling limits"],
+        "focus_areas": [
+            "Framework default cookie, session, and caching behavior",
+            "Known framework limitations, scaling bottlenecks, and async event-loop pitfalls",
+            "ORM query performance, indexing, and connection pooling limits",
+            "SEO metadata, canonicals, Core Web Vitals, and accessibility standards (when frontend/content_site applies)",
+        ],
     })
 
     # 5. reliability-researcher task

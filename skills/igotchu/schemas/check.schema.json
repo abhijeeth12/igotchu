@@ -9,7 +9,7 @@
     "id": {"type": "string", "pattern": "^[A-Z]+(-[A-Z0-9]+)*-[0-9]{3}$", "description": "Stable identifier; never reuse or renumber."},
     "title": {"type": "string"},
     "domain": {"type": "string", "description": "Defaults to the file's domain."},
-    "category": {"type": "string", "enum": ["security", "supply-chain", "reliability", "data-integrity", "performance", "maintainability", "operability", "testing", "accessibility", "seo", "compliance", "ai-safety"]},
+    "category": {"type": "string", "enum": ["security", "supply-chain", "reliability", "data-integrity", "performance", "scalability", "architecture", "maintainability", "operability", "testing", "accessibility", "ux", "seo", "compliance", "ai-safety"]},
     "description": {"type": "string"},
     "applies": {
       "type": "object", "required": ["signals", "when"], "additionalProperties": false,

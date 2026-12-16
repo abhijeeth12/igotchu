@@ -593,6 +593,69 @@
       ],
       "limitations": "Simple key set operations without Lua scripts are susceptible to release races.",
       "status": "agent-guided"
+    },
+    {
+      "id": "BE-SCALE-001",
+      "title": "Stateful in-memory stores do not block horizontal scaling",
+      "category": "scalability",
+      "description": "In-memory session, rate-limit, job, or local-disk upload state breaks or diverges when running multiple instances.",
+      "applies": {
+        "signals": ["http_server", "background_jobs"],
+        "when": "Service is deployed with multiple replicas or stateless serverless functions."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Session storage, rate-limiter stores, upload targets, and in-process caches.",
+      "method": "agent",
+      "acceptance": "Shared state (sessions, rate limits, queues, uploaded files) uses external/shared stores (DB, Redis, object storage) or single-instance deployment is explicitly documented.",
+      "severity": "major",
+      "references": [
+        "https://12factor.net/processes"
+      ],
+      "limitations": "Single-node self-hosted apps may intentionally use local state when documented.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "BE-ASYNC-001",
+      "title": "Async request handlers do not block the event loop",
+      "category": "performance",
+      "description": "Calling synchronous HTTP, file, or heavy CPU libraries inside async handlers stalls concurrent requests.",
+      "applies": {
+        "signals": ["http_server"],
+        "when": "The backend uses an async event loop (FastAPI, asyncio, Node.js)."
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Async route handlers and outbound/blocking library calls inside them.",
+      "method": "agent",
+      "acceptance": "Async routes use non-blocking async clients (httpx/aiohttp/fetch) or offload blocking work to a thread/worker pool.",
+      "severity": "major",
+      "references": [
+        "https://fastapi.tiangolo.com/async/"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "BE-CACHE-002",
+      "title": "Expensive reads use bounded caching with stampede protection",
+      "category": "performance",
+      "description": "Hot, expensive read queries or third-party lookups without TTL bounds or coalescing degrade latency under traffic spikes.",
+      "applies": {
+        "signals": ["http_server", "cache"],
+        "when": "Service performs expensive read queries or repeated external lookups."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Cache TTLs, max-entry bounds, and request coalescing or stale-while-revalidate patterns.",
+      "method": "agent",
+      "acceptance": "Caches specify explicit TTLs and size bounds, and hot keys avoid unbounded thundering-herd recomputation.",
+      "severity": "minor",
+      "references": [
+        "https://aws.amazon.com/builders-library/caching-challenges-and-strategies/"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
     }
   ]
 }

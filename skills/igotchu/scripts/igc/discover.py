@@ -633,8 +633,11 @@ def _discover_unit(repo: Repo, unit: str, units: List[str]) -> Dict:
     # Public, indexable pages: explicit SEO artifacts are strong; SSR/SSG frameworks or plain HTML pages are only a hint (could be an internal app).
     html = [f for f in files if f.endswith((".html", ".htm")) and not is_test_path(f) and not is_fixture_path(f)]
     seo_files = [f for f in files if re.search(r"(?:^|/)(?:public/|static/)?(?:robots\.txt|sitemap[^/]*\.xml)$|(?:^|/)app/(?:robots|sitemap)\.(?:t|j)s$", f)]
-    if seo_files or any(re.search(r'<meta\s+name=["\']description', repo.read(f) or "") for f in html[:50]):
-        sig.add("content_site", "strong", evidence("file", (seo_files or html)[0] + ":1", note="SEO artifacts (robots/sitemap/meta description)", source="discover"))
+    meta_files = [f for f in files if re.search(r"(?:^|/)app/(?:\([^)]+\)/|\[[^\]]+\]/)*(?:layout|page)\.(?:t|j)sx?$", f)]
+    has_app_metadata = any(re.search(r"\b(?:generateMetadata|metadataBase)\b|export\s+const\s+metadata\b", repo.read(f) or "") for f in meta_files[:30])
+    if seo_files or has_app_metadata or any(re.search(r'<meta\s+name=["\']description', repo.read(f) or "") for f in html[:50]):
+        ref_file = (seo_files or meta_files or html)[0]
+        sig.add("content_site", "strong", evidence("file", ref_file + ":1", note="SEO artifacts (robots/sitemap/meta/metadata)", source="discover"))
     elif html and not sig.strength("http_server"):
         sig.add("content_site", "weak", evidence("file", html[0] + ":1", note="static HTML pages (public site or internal tool?)", source="discover"))
     elif any(t["name"] in ("next", "nuxt", "astro", "@remix-run/react", "@sveltejs/kit", "gatsby") for ts in techs.values() for t in ts):

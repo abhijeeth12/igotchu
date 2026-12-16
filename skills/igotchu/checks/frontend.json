@@ -444,6 +444,48 @@
       ],
       "limitations": "Hydration errors are primarily detectable at client runtime.",
       "status": "agent-guided"
+    },
+    {
+      "id": "FE-UX-001",
+      "title": "Forms and mutating actions prevent double-submission and surface clear recovery",
+      "category": "ux",
+      "description": "Missing pending/disabled states on submit buttons or vague errors cause duplicate submissions and user confusion.",
+      "applies": {
+        "signals": ["spa", "frontend_web"],
+        "when": "Users submit forms or trigger mutations."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Form submit handlers, pending/disabled button states, and user-facing error messages.",
+      "method": "agent",
+      "acceptance": "Mutating forms disable/debounce re-submission while in flight and display actionable error messages on failure.",
+      "severity": "minor",
+      "references": [
+        "https://web.dev/articles/use-semantic-html"
+      ],
+      "limitations": "Judgement-based.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "FE-UX-002",
+      "title": "Core layouts and interactive views are responsive across desktop and mobile",
+      "category": "ux",
+      "description": "Fixed pixel widths, overflowing tables/modals, or unreachable controls break usability on mobile viewports.",
+      "applies": {
+        "signals": ["spa", "frontend_web"],
+        "when": "Web UI is accessed on desktop and mobile devices."
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Viewport meta tag, responsive CSS/Tailwind breakpoints, and overflow handling on tables/dialogs.",
+      "method": "agent",
+      "acceptance": "Pages set a responsive viewport and core navigation, forms, and data views adapt cleanly to narrow viewports.",
+      "severity": "minor",
+      "references": [
+        "https://web.dev/articles/responsive-web-design-basics"
+      ],
+      "limitations": "Static check; visual layout verification requires browser rendering.",
+      "status": "agent-guided"
     }
   ]
 }
