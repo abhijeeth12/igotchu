@@ -15,9 +15,11 @@ applying them requires the developer to switch to a fixing task explicitly.
 
 ## Pipeline (lifecycle per check: applicability → research → evidence → evaluation → provisional → verification → challenge → coverage closure → final)
 
-1. **Scope & Permissions.** Confirm the target, focus and depth. Ask whether tests may be executed (they may need
-   services or write to a DB) and whether online advisory lookup is allowed (it sends dependency names
-   and versions to OSV/npm). Defaults: neither.
+1. **Scope, Auto-Setup & Permissions.** Confirm the target, focus, and depth. When `/audit` is invoked as a single command, automatically handle setup without requiring manual steps:
+   - Ensure the latest `igotchu` is installed/updated (`npx igotchu install` / `igc update` if missing).
+   - Run `igc.py init <repo>` (`/init`) automatically if `.igotchu/` is not yet initialized.
+   - Enable online research (live web/advisory search in Step 2 and `--online` for OSV/npm dependency checks) by default unless the user explicitly disables network access. Keep `--run-tests` off unless authorized.
+   - When the host supports sub-agents, dispatch a fresh, independent sub-agent to execute the full audit workflow in an isolated context.
 
 2. **Project Reconnaissance & Mandatory Multi-Stage Research.**
    - Reconstruct architecture, components, and research plan:

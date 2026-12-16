@@ -18,4 +18,13 @@ Now follow this workflow exactly:
 
 Audit variant for this command: **focus=all, depth=standard**.
 
+## One-Command Autonomous Execution
+
+When the user invokes `/audit`, handle the entire setup and execution automatically in one pass without asking the user to run manual setup steps:
+
+1. **Ensure latest `igotchu`:** Verify `igotchu` is installed and up to date in the environment/repo (if missing or outdated, run `npx igotchu install` or `igc update`).
+2. **Auto-initialize:** If `.igotchu/PROFILE.md` or `.igotchu/BASELINE.md` does not exist in the target repository, run `igc.py init <repo>` (the `/init` workflow) first.
+3. **Enable full pipeline + online research:** Enable online advisory lookups (`--online`) and live web/docs research (Step 2 in `workflows/audit.md`) automatically unless the user explicitly forbids network access.
+4. **Fresh independent sub-agent execution:** When the host supports sub-agents, launch a fresh independent sub-agent to execute the audit (including `/init` if needed, Step 2 online research, deterministic `audit --online`, `record`, `verify`, `igc-verifier` challenge, `coverage`, and `report`) so the audit runs in a clean, unbiased context.
+
 Request: $ARGUMENTS
