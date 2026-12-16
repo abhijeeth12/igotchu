@@ -11,10 +11,9 @@ import json
 import os
 import re
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from .util import now_iso, read_json, write_json
+from .util import Repo, is_fixture_path, is_test_path, now_iso, read_json, write_json
 
 RESEARCH_FILE = "research.json"
 IGC_DIR = ".igotchu"
@@ -502,39 +501,36 @@ def _extract_technologies(repo_root: str, discovery: Optional[Dict[str, Any]] = 
     return tech
 
 
-def _extract_routes(repo_root: str) -> List[Dict[str, Any]]:
-    root = Path(repo_root)
+def _extract_routes(repo_root: str, repo: Optional[Repo] = None) -> List[Dict[str, Any]]:
+    repo_obj = repo or Repo(repo_root)
     routes = []
     route_regex = re.compile(r"""(?:app|router)\.(get|post|put|delete|patch)\s*\(\s*['"]([^'"]+)['"]""", re.IGNORECASE)
-    for p in root.glob("**/*"):
-        if p.is_dir() or any(part.startswith(".") for part in p.parts):
+    for rel in repo_obj.files:
+        if is_test_path(rel) or is_fixture_path(rel):
             continue
-        if p.suffix in [".js", ".ts", ".py", ".go"]:
-            rel = str(p.relative_to(root)).replace("\\", "/")
-            try:
-                content = p.read_text(encoding="utf-8", errors="replace")
-                for line_no, line in enumerate(content.splitlines(), start=1):
-                    for m in route_regex.finditer(line):
-                        routes.append({
-                            "name": f"{m.group(1).upper()} {m.group(2)}",
-                            "method": m.group(1).upper(),
-                            "path": m.group(2),
-                            "file": rel,
-                            "line": line_no,
-                        })
-            except Exception:
-                pass
+        if rel.endswith((".js", ".ts", ".py", ".go")):
+            content = repo_obj.read(rel) or ""
+            for line_no, line in enumerate(content.splitlines(), start=1):
+                for m in route_regex.finditer(line):
+                    routes.append({
+                        "name": f"{m.group(1).upper()} {m.group(2)}",
+                        "method": m.group(1).upper(),
+                        "path": m.group(2),
+                        "file": rel,
+                        "line": line_no,
+                    })
     return routes
+
 
 def reconstruct_components(repo_root: str, discovery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Reconstruct high-level application components and trust boundaries from code."""
     from .discover import discover
+    repo_obj = Repo(repo_root)
     disc = discovery or discover(repo_root)
-    root = Path(repo_root)
     tech = _extract_technologies(repo_root, disc)
 
     components: Dict[str, List[Dict[str, Any]]] = {
-        "entrypoints": _extract_routes(repo_root),
+        "entrypoints": _extract_routes(repo_root, repo=repo_obj),
         "persistence": [],
         "auth_boundaries": [],
         "external_integrations": [],
@@ -545,24 +541,20 @@ def reconstruct_components(repo_root: str, discovery: Optional[Dict[str, Any]] =
         "infrastructure_cicd": [],
     }
 
-    # Search for models, migrations, DB drivers, frontend & SEO surfaces
-    from .util import is_fixture_path, is_test_path
-    for f in root.glob("**/*"):
-        if f.is_dir() or any(p.startswith(".") and p != ".github" for p in f.parts):
-            continue
-        rel = str(f.relative_to(root)).replace("\\", "/")
+    for rel in repo_obj.files:
         low = rel.lower()
         if is_test_path(rel) or is_fixture_path(rel):
             continue
+        suffix = os.path.splitext(low)[1]
 
         # Persistence
         if any(w in low for w in ["schema", "model", "entities", "prisma/schema", "drizzle", "migrations/"]):
-            if any(f.suffix == ext for ext in [".ts", ".js", ".py", ".prisma", ".sql", ".go", ".rb"]):
+            if suffix in (".ts", ".js", ".py", ".prisma", ".sql", ".go", ".rb"):
                 components["persistence"].append({"file": rel, "type": "schema-or-migration"})
 
         # Auth boundaries
         if any(w in low for w in ["auth", "guard", "session", "middleware/auth", "jwt", "passport"]):
-            if any(f.suffix == ext for ext in [".ts", ".js", ".py", ".go", ".rb"]):
+            if suffix in (".ts", ".js", ".py", ".go", ".rb"):
                 components["auth_boundaries"].append({"file": rel, "type": "auth-control"})
 
         # External integrations & Webhooks
@@ -578,7 +570,7 @@ def reconstruct_components(repo_root: str, discovery: Optional[Dict[str, Any]] =
             components["ai_agent_infrastructure"].append({"file": rel, "type": "ai-component"})
 
         # Frontend UI views
-        if f.suffix in [".tsx", ".jsx", ".vue", ".svelte", ".astro"]:
+        if suffix in (".tsx", ".jsx", ".vue", ".svelte", ".astro"):
             components["frontend_ui"].append({"file": rel, "type": "ui-component"})
 
         # SEO surface artifacts

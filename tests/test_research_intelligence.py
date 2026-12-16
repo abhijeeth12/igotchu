@@ -192,6 +192,19 @@ class TestResearchIntelligence(unittest.TestCase):
         self.assertIn("External Best-Practice Recommendation", summary)
         self.assertIn("Verified Codebase Applicability", summary)
 
+    def test_reconstruct_components_skips_node_modules_and_keeps_ci(self):
+        nm_route = os.path.join(self.temp_dir, "node_modules", "pkg", "index.js")
+        os.makedirs(os.path.dirname(nm_route))
+        with open(nm_route, "w", encoding="utf-8") as fh:
+            fh.write("app.get('/vendor-secret', handler);\n")
+        ci_file = os.path.join(self.temp_dir, ".github", "workflows", "ci.yml")
+        os.makedirs(os.path.dirname(ci_file))
+        with open(ci_file, "w", encoding="utf-8") as fh:
+            fh.write("name: ci\n")
+        comps = reconstruct_components(self.temp_dir)
+        self.assertEqual(comps["summary"]["entrypoints"], 0)
+        self.assertEqual(comps["summary"]["infrastructure_cicd"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
