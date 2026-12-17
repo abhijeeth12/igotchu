@@ -387,6 +387,132 @@ class ReadOnly(unittest.TestCase):
         banner_notes = next(x for x in verified["checks"] if x["id"] == "BE-HEALTH-001")["final"]["notes"]
         self.assertFalse(any("evidence rejected" in n for n in banner_notes), banner_notes)
 
+    def test_report_synthesis_cleanup_root_cause_grouping_and_part_a_strong(self):
+        from igc.audit import run_audit
+        from igc.ledger import record
+        from igc.report import dimension_readiness, disposition, render
+        from igc.verify import verify
+
+        # 1. Detector-generated findings produce real synthesized reasoning instead of "N detector finding(s)"
+        repo = materialize("backend-express-payments")
+        l = audit(repo)
+        verify(l["_path"], out_dir=os.path.dirname(l["_path"]))
+        md_auto = render(load(l["_path"]))
+        self.assertNotIn("detector finding(s); highest confidence", md_auto)
+        self.assertIn("Finding & practical impact:", md_auto)
+
+        # 2. Internal verification debate jargon stripped from main finding, positive/dismissed evidence cleaned, root-cause grouping applied
+        synth = {
+            "audit": {
+                "id": "t1", "target": repo, "git": {"is_git": False}, "focus": "all",
+                "depth": "standard", "tool_version": "0.1.0", "online": False, "run_tests": False, "mode": "audit",
+            },
+            "discovery": {"units": [], "conventions": {}, "signals": {"noindex_app": {"strength": "strong"}}},
+            "detectors": {},
+            "checks": [
+                {
+                    "id": "DATA-RACE-001", "title": "Read-modify-write atomic", "domain": "data",
+                    "category": "data-integrity", "requirement": "mandatory", "evidence_category": "A",
+                    "catalog_severity": "blocker", "acceptance": "Use transactions", "evidence_required": "txns",
+                    "references": ["https://postgresql.org"], "findings": [
+                        {"id": 1, "file": "src/ui/widget.tsx", "line": 2, "message": "False positive UI", "confidence": "medium",
+                         "dismissed": {"reason": "UI widget only", "by": "agent", "at": "2026-01-01"}},
+                    ],
+                    "evidence": [
+                        {"kind": "detector", "ref": "src/ok.ts:1", "note": "Good tx check", "source": "detector:queries"},
+                        {"kind": "detector", "ref": "src/ui/widget.tsx:2", "note": "[medium] False positive UI", "source": "detector:queries",
+                         "dismissed": {"reason": "UI only", "by": "agent", "at": "2026-01-01"}},
+                        {"kind": "file", "ref": "src/orders.ts:14", "note": "Unlocked read-modify-write", "source": "verifier"},
+                    ],
+                    "provisional": {"state": "PASS", "reasoning": "Looked okay"},
+                    "verification": {"state": "ISSUE FOUND", "severity": "major", "confidence": "high",
+                                     "reasoning": "Refuted PASS: Practical impact: concurrent checkouts overwrite balance in src/orders.ts:14."},
+                    "final": {"state": "ISSUE FOUND", "severity": "major", "finding_kind": "issue", "confidence": "high",
+                              "independently_verified": True, "notes": ["independent verification changed PASS -> ISSUE FOUND"]},
+                },
+                {
+                    "id": "BE-CONC-001", "title": "Read-modify-write sequences safe", "domain": "backend",
+                    "category": "data-integrity", "requirement": "mandatory", "evidence_category": "A",
+                    "catalog_severity": "major", "acceptance": "Use atomic SQL", "evidence_required": "atomic",
+                    "references": ["https://postgresql.org"], "findings": [],
+                    "evidence": [{"kind": "file", "ref": "src/orders.ts:14", "note": "Same RMW sequence", "source": "agent"}],
+                    "provisional": {"state": "ISSUE FOUND", "severity": "major", "confidence": "high",
+                                    "reasoning": "Altered from PASS to ISSUE: Non-atomic read-modify-write on orders."},
+                    "verification": None,
+                    "final": {"state": "ISSUE FOUND", "severity": "major", "finding_kind": "issue", "confidence": "high",
+                              "independently_verified": False, "notes": []},
+                },
+                {
+                    "id": "SEC-INJ-001", "title": "Parameterized DB queries", "domain": "security",
+                    "category": "security", "requirement": "mandatory", "evidence_category": "A",
+                    "catalog_severity": "blocker", "acceptance": "Use params", "evidence_required": "queries",
+                    "references": ["https://owasp.org"], "findings": [],
+                    "evidence": [{"kind": "file", "ref": "src/orders.ts:30", "note": "Raw SQL string interpolation", "source": "agent"}],
+                    "provisional": {"state": "ISSUE FOUND", "severity": "blocker", "confidence": "high",
+                                    "reasoning": "SQL injection via interpolated order id."},
+                    "verification": None,
+                    "final": {"state": "ISSUE FOUND", "severity": "blocker", "finding_kind": "issue", "confidence": "high",
+                              "independently_verified": False, "notes": []},
+                },
+                {
+                    "id": "SEO-META-001", "title": "Titles", "domain": "content-seo",
+                    "category": "seo", "requirement": "recommended", "evidence_category": "A",
+                    "catalog_severity": "minor", "acceptance": "Meta", "evidence_required": "meta",
+                    "references": ["https://developers.google.com"], "findings": [], "evidence": [],
+                    "applicability": {"status": "not_applicable", "reasoning": "Global noindex", "by": "discover"},
+                    "provisional": {"state": "NOT APPLICABLE", "reasoning": "Global noindex"},
+                    "verification": None,
+                    "final": {"state": "NOT APPLICABLE", "severity": None, "finding_kind": None, "confidence": "medium",
+                              "independently_verified": False, "notes": []},
+                },
+                *[
+                    {"id": f"SEO-P-{i}", "title": "SEO Pass", "domain": "content-seo", "category": "seo",
+                     "requirement": "recommended", "evidence_category": "A", "catalog_severity": "minor",
+                     "acceptance": "OK", "evidence_required": "ok", "references": ["https://developers.google.com"],
+                     "findings": [], "evidence": [], "provisional": {"state": "PASS", "reasoning": "OK"},
+                     "final": {"state": "PASS", "severity": None, "finding_kind": None, "confidence": "high",
+                               "independently_verified": False, "notes": []}}
+                    for i in range(9)
+                ],
+                {"id": "SEO-B-001", "title": "Lighthouse SEO", "domain": "content-seo", "category": "seo",
+                 "requirement": "optional", "evidence_category": "B", "catalog_severity": "info",
+                 "acceptance": "Lighthouse", "evidence_required": "lh", "references": ["https://developers.google.com"],
+                 "findings": [], "evidence": [], "provisional": {"state": "BLOCKED", "reasoning": "Needs runtime"},
+                 "final": {"state": "BLOCKED", "severity": None, "finding_kind": None, "confidence": None,
+                           "independently_verified": False, "notes": []}},
+            ],
+        }
+        # First check openstatus-style 9 PASS + 1 optional Part B BLOCKED (excluding SEO-META-001 NA from other synth if testing Part A strong)
+        d_rows = {r["dimension"]: r for r in dimension_readiness(synth)}
+        self.assertEqual(d_rows["SEO & Discoverability"]["status"], "Strong (Part A)")
+        self.assertNotEqual(d_rows["SEO & Discoverability"]["status"], "Strong")
+        self.assertEqual(d_rows["Reliability & Data"]["high_impact"], 1)  # DATA-RACE-001 + BE-CONC-001 grouped into 1
+        self.assertEqual(d_rows["Security & Safety"]["critical"], 1)      # SEC-INJ-001 on same file NOT merged
+
+        disp = disposition(synth)
+        self.assertEqual(len(disp["majors"]), 1)
+        self.assertEqual(len(disp["blockers"]), 1)
+        self.assertEqual(disp["absorbed_ids"], ["BE-CONC-001"])
+
+        rendered = render(synth)
+        self.assertIn("Confirmed issues (2)", rendered)
+        self.assertIn("Related checks (shared root cause): BE-CONC-001", rendered)
+        self.assertNotIn("Refuted PASS:", rendered)
+        self.assertIn("Practical impact: concurrent checkouts overwrite balance", rendered)
+        self.assertIn("independent verification changed PASS -> ISSUE FOUND", rendered)
+        self.assertNotIn("src/ui/widget.tsx", rendered)
+        self.assertNotIn("src/ok.ts", rendered)
+
+        from igc.report import _strip_meta_prefixes
+        self.assertEqual(
+            _strip_meta_prefixes("Overturned from PASS. /api/links/exists accepts any client-supplied workspaceId."),
+            "/api/links/exists accepts any client-supplied workspaceId.",
+        )
+        self.assertEqual(
+            _strip_meta_prefixes("Confirmed major prompt-injection risks across endpoints. Check /api/ai."),
+            "Check /api/ai.",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -38,7 +38,7 @@ tied to a check ID) · Standards (Mandatory / Conditionally mandatory / Strongly
 
 ## Signals vocabulary (discovery)
 
-`any`, `code`, `http_server`, `frontend_web`, `spa`, `content_site`, `database`, `postgres`, `migrations`,
+`any`, `code`, `http_server`, `frontend_web`, `spa`, `content_site`, `noindex_app`, `database`, `postgres`, `migrations`,
 `auth`, `password_auth`, `jwt`, `cookies_session`, `payments`, `webhooks`, `background_jobs`, `cache`,
 `file_upload`, `llm`, `rag`, `llm_tools`, `ml`, `mobile`, `docker`, `kubernetes`, `terraform`,
 `github_actions`, `ci`, `deploy_config`, `data_pipeline`, `multitenant`, `pii`, `service`, `library`,

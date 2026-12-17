@@ -10,12 +10,33 @@ Verifies:
 from __future__ import annotations
 
 import os
+import re
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Set
 
 from .catalog import in_focus, load_catalog
-from .discover import discover
-from .util import Repo, is_fixture_path, is_test_path, read_json
+from .discover import MIGRATION_PATH_RE, SCHEMA_FILE_RE, discover
+from .util import Repo, is_agent_meta_path, is_fixture_path, is_test_path, is_unimported_example, read_json
+
+_ROUTE_SEG_RE = re.compile(
+    r"(?:^|/)(?:routes?|controllers?|endpoints?|pages/api|app/api)(?:/|$)"
+    r"|(?:^|/)(?:src/)?app/(?:.+/)?(?:route|page)\.(?:js|jsx|ts|tsx)$"
+    r"|(?:^|/)(?:src/)?pages/(?!_app\.|_document\.|_error\.|components/).+\.(?:js|jsx|ts|tsx)$",
+    re.I,
+)
+_SCHEMA_SEG_RE = re.compile(
+    r"(?:^|/)(?:prisma|drizzle|db|database|models?|schemas?|entities)(?:/|$)"
+    r"|(?:^|/)(?:schema|models)\.(?:prisma|sql|py|ts|js|rb)$"
+    r"|\.(?:schema|entity|model)\.(?:ts|js|py)$",
+    re.I,
+)
+_JOB_SEG_RE = re.compile(
+    r"(?:^|/)(?:workers?|jobs?|queues?|crons?|celery|bullmq?|inngest|trigger)(?:/|$)"
+    r"|(?:^|/)(?:worker|job|queue|cron|celery|bull|inngest|tasks)[._-][^/]+\.(?:py|ts|js|mjs|go|rb)$"
+    r"|(?:^|/)[^/]+[._-](?:worker|workers|job|jobs|queue|cron)\.(?:py|ts|js|mjs|go|rb)$"
+    r"|(?:^|/)tasks\.py$",
+    re.I,
+)
 
 
 def analyze_coverage(repo_root: str, ledger: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -48,29 +69,71 @@ def analyze_coverage(repo_root: str, ledger: Optional[Dict[str, Any]] = None) ->
                 best_name = u["name"]
         return best_name
 
+    # Reuse route inventory captured by the audit ledger when available to avoid rescanning large monorepos.
+    seen_routes: Set[str] = set()
+    has_next = any(
+        t.get("name") == "next" or "next.js" in str(t).lower()
+        for u in units for ts in (u.get("technologies") or {}).values() for t in ts
+        if isinstance(t, dict)
+    ) or any(
+        "next.js" in str(t).lower()
+        for u in units for ts in (u.get("technologies") or {}).values() for t in ts
+        if isinstance(t, str)
+    )
+    ledger_routes = ((ledger or {}).get("artifacts") or {}).get("routes") if isinstance(ledger, dict) else None
+    if isinstance(ledger_routes, list):
+        for r in ledger_routes:
+            rf = r.get("file", "")
+            if rf and rf not in seen_routes and not is_agent_meta_path(rf) and not is_unimported_example(repo, rf):
+                seen_routes.add(rf)
+                components["routes"].append({"file": rf, "unit": _unit_for(rf)})
+    else:
+        try:
+            from .detectors import Ctx, _route_inventory
+            for r in _route_inventory(Ctx(repo, disc)):
+                rf = r.get("file", "")
+                if rf and rf not in seen_routes:
+                    seen_routes.add(rf)
+                    components["routes"].append({"file": rf, "unit": _unit_for(rf)})
+        except Exception:
+            pass
+
     # Single-pass component discovery attributed to the narrowest owning unit
     for f in repo.files:
-        if is_fixture_path(f):
+        if is_agent_meta_path(f) or is_fixture_path(f) or is_unimported_example(repo, f):
             continue
         unit_name = _unit_for(f)
-        low = f.lower()
-        # Express / Koa / Fastify / Next.js / FastAPI / Flask routes
-        if not is_test_path(f) and any(part in low for part in ("route", "routes", "api", "controller", "endpoints")):
-            if f.endswith((".js", ".ts", ".py", ".go")):
+        # Express / Koa / Fastify / Next.js App Router & Pages Router / Server Actions / FastAPI / Flask routes
+        if not is_test_path(f) and f not in seen_routes and f.endswith((".js", ".jsx", ".ts", ".tsx", ".py", ".go")):
+            matched_route = bool(_ROUTE_SEG_RE.search(f))
+            if not matched_route and has_next and f.endswith((".ts", ".tsx", ".js", ".jsx")):
+                head = repo.read_head(f, 512)
+                if "use server" in head and re.search(r"""^\s*['"]use server['"]""", head, re.M):
+                    matched_route = True
+            if matched_route:
+                seen_routes.add(f)
                 components["routes"].append({"file": f, "unit": unit_name})
-        # Database schemas & models
-        if not is_test_path(f) and (any(part in low for part in ("model", "models", "schema", "entity", "entities")) or f.endswith(".prisma")):
-            if f.endswith((".prisma", ".sql", ".py", ".ts", ".js")):
-                components["schemas"].append({"file": f, "unit": unit_name})
-        # Migrations
-        if "migration" in low or "alembic" in low:
+        # Migrations (strict extensions only; exclude blog PNGs, docs, and agent skills)
+        is_mig = f.endswith((".sql", ".py", ".ts", ".js", ".mjs", ".rb")) and (
+            MIGRATION_PATH_RE.search(f)
+            or re.search(r"(?:^|/)(?:migrations?|alembic/versions?|db/migrate)/\d+[^/]*\.(?:sql|py|ts|js|mjs|rb)$|(?:^|/)V\d+(?:_\d+)*__[^/]+\.sql$", f, re.I)
+            or re.search(r"/migrations/\d{4}_[^/]+\.py$", f)
+        )
+        if is_mig:
             components["migrations"].append({"file": f, "unit": unit_name})
+        # Database schemas & models (exclude migration files and non-code assets)
+        if not is_test_path(f) and not is_mig and f.endswith((".prisma", ".sql", ".py", ".ts", ".js", ".rb")):
+            if f.endswith(".prisma") or (
+                not re.search(r"(?:^|/)(?:ui|components|icons?|docs?|experiments?|evals?|migrations?)/", f, re.I)
+                and (SCHEMA_FILE_RE.search(f) or _SCHEMA_SEG_RE.search(f))
+            ):
+                components["schemas"].append({"file": f, "unit": unit_name})
         # CI workflows
         if f.startswith(".github/workflows/") and f.endswith((".yml", ".yaml")):
             components["ci_workflows"].append({"file": f, "unit": unit_name})
         # Background jobs
-        if not is_test_path(f) and any(part in low for part in ("worker", "job", "queue", "celery", "task")):
-            if f.endswith((".py", ".ts", ".js", ".go")):
+        if not is_test_path(f) and f.endswith((".py", ".ts", ".js", ".mjs", ".go", ".rb")):
+            if not re.search(r"(?:^|/)(?:ui|components|views|evals?)/", f, re.I) and _JOB_SEG_RE.search(f):
                 components["background_jobs"].append({"file": f, "unit": unit_name})
 
     # If ledger is given, map evidence to checks and components

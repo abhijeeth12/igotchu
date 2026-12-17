@@ -118,5 +118,71 @@ class DockerIgnore(unittest.TestCase):
         self.assertEqual(check(l2, "INF-CTR-001")["findings"], [])
 
 
+class ExampleAndAgentFiltering(unittest.TestCase):
+    def test_unimported_examples_and_webhook_ui_excluded(self):
+        from igc.ledger import record
+        from igc.verify import verify
+
+        root = repo_with({
+            "package.json": '{"name": "app", "dependencies": {"next": "16.0.0", "stripe": "17.0.0"}}',
+            "src/api/routes/webhooks/example.ts": "export async function POST(req) { return Response.json({ok: true}); }\n",
+            "src/api/routes/webhooks/stripe.ts": (
+                "import Stripe from 'stripe';\n"
+                "export async function POST(req) {\n"
+                "  if (process.env.NODE_ENV !== 'development') {\n"
+                "    Stripe.webhooks.constructEvent(req.body, req.headers['stripe-signature'], process.env.S);\n"
+                "  }\n"
+                "  return Response.json({ok: true});\n"
+                "}\n"
+            ),
+            "src/api/routes/webhooks/qstash.ts": (
+                "export async function POST(req) {\n"
+                "  if (process.env.VERCEL !== '1') return Response.json({ok: true});\n"
+                "  verifySignature(req);\n"
+                "  return Response.json({ok: true});\n"
+                "}\n"
+            ),
+            "src/ui/webhooks/webhook-modal.tsx": "export function WebhookModal() { return <div />; }\n",
+            "packages/ui/icons/webhook.tsx": "export function WebhookIcon() { return <svg />; }\n",
+        })
+        l = audit(root)
+        wh_files = {f["file"] for f in check(l, "BE-WEBHOOK-001")["findings"]}
+        self.assertNotIn("src/api/routes/webhooks/example.ts", wh_files)
+        self.assertNotIn("src/ui/webhooks/webhook-modal.tsx", wh_files)
+        self.assertNotIn("packages/ui/icons/webhook.tsx", wh_files)
+        self.assertNotIn("src/api/routes/webhooks/stripe.ts", wh_files)
+        self.assertIn("src/api/routes/webhooks/qstash.ts", wh_files)
+
+        # Agent-recorded ISSUE citing ONLY an unimported example file must be rejected by verify()
+        led = l["_path"]
+        record(
+            led,
+            "BE-WEBHOOK-001",
+            state="ISSUE",
+            severity="blocker",
+            confidence="high",
+            reasoning="Example webhook handler lacks signature check.",
+            evidence_specs=["src/api/routes/webhooks/example.ts:1::example handler"],
+        )
+        v = verify(led, out_dir=os.path.dirname(led))
+        c = next(x for x in v["checks"] if x["id"] == "BE-WEBHOOK-001")
+        self.assertIn("example file excluded", " ".join(c["final"]["notes"]))
+
+    def test_agent_meta_files_do_not_trigger_ai_or_migrations(self):
+        from igc.discover import discover
+
+        root = repo_with({
+            "package.json": '{"name": "web-app", "dependencies": {"express": "4.19.0"}}',
+            "src/index.js": "const express = require('express'); const app = express(); app.get('/health', (req,res)=>res.send('ok'));\n",
+            "AGENTS.md": "# Agent rules mentioning OpenAI Claude RAG and LangChain\n",
+            ".claude/launch.json": '{"mcp": true, "claude": "sonnet"}\n',
+            ".agents/skills/migrations/controller-migration.md": "# migration notes\n",
+        })
+        d = discover(root)
+        self.assertNotIn("llm", d["signals"])
+        self.assertNotIn("rag", d["signals"])
+        self.assertNotIn("migrations", d["signals"])
+
+
 if __name__ == "__main__":
     unittest.main()

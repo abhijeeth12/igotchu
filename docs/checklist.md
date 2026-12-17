@@ -71,7 +71,7 @@ Full definitions (applicability, evidence, acceptance criteria, references, limi
 | SEO-REDIR-001 | Changed URLs redirect permanently | conditional | minor | A — repository/config | agent-guided | URLs are being changed or removed. |
 | SEO-B-001 | Rendered pages pass an SEO/Lighthouse audit | optional | info | B — runtime | designed | Public indexable site. |
 | SEO-OG-001 | Public pages define Open Graph and social sharing metadata | recommended | minor | A — repository/config | agent-guided | Public pages or docs are shared via links. |
-| SEO-INDEX-001 | Non-public, auth, and error routes prevent unintended search indexing | recommended | minor | A — repository/config | agent-guided | A public site coexists with auth, dashboard, or preview routes. |
+| SEO-INDEX-001 | Non-public, auth, and error routes prevent unintended search indexing | recommended | minor | A — repository/config | agent-guided | Authenticated web apps or public sites with auth, dashboard, or preview routes. |
 | CONTENT-001 | Drafts and unpublished content are not publicly accessible | mandatory | major | A — repository/config | agent-guided | A publishing workflow with drafts exists. |
 
 ## data

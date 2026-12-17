@@ -11,7 +11,7 @@
 [![npm: package](https://img.shields.io/badge/npm-igotchu-CB3837.svg?logo=npm&logoColor=white)](https://www.npmjs.com/package/igotchu)
 [![Python: 3.9+](https://img.shields.io/badge/Python-3.9+-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![Catalog: 198 Checks](https://img.shields.io/badge/Checks-198_Validated-success.svg)](docs/checklist.md)
-[![Tests: 110 Passing](https://img.shields.io/badge/Tests-110%20Passed-brightgreen.svg)](docs/testing-results.md)
+[![Tests: 125 Passing](https://img.shields.io/badge/Tests-125%20Passed-brightgreen.svg)](docs/testing-results.md)
 [![SARIF: 2.1.0](https://img.shields.io/badge/SARIF-2.1.0_Export-orange.svg)](docs/audit-methodology.md)
 [![Dependencies: Zero](https://img.shields.io/badge/Dependencies-Zero_(Stdlib)-blueviolet.svg)](docs/architecture.md)
 
@@ -287,7 +287,7 @@ Igotchu does not slow down ordinary development with unnecessary paperwork:
 - **Safe Probing**: Part B runtime probes operate strictly against local loopback interfaces (`127.0.0.1`) using read-only HTTP GET requests.
 
 ### H. Actionable Reports & Ecosystem Export
-Instead of arbitrary percentage scores (e.g. "92% secure"), Igotchu produces deterministic, rule-based dispositions alongside a **Readiness by Dimension** matrix (Critical Issues, High-Impact Issues, Improvements Available, Partially Verified, Unverified / Blocked, Strong) and separates **Confirmed issues**, **Production-Readiness Improvements**, and **Optional Recommendations**:
+Instead of arbitrary percentage scores (e.g. "92% secure"), Igotchu produces deterministic, rule-based dispositions alongside a **Readiness by Dimension** matrix (Critical Issues, High-Impact Issues, Improvements Available, Partially Verified, Unverified / Blocked, Strong (Part A), Strong) with semantic root-cause grouping and separates **Confirmed issues**, **Production-Readiness Improvements**, and **Optional Recommendations**:
 - **`NOT READY`**: Confirmed blocker issue exists without an accepted release override.
 - **`READINESS NOT ESTABLISHED`**: Mandatory blocker checks or suspected blockers remain unverified or blocked.
 - **`CONDITIONALLY READY`**: High-impact major issues or mandatory major checks remain unresolved or unverified.

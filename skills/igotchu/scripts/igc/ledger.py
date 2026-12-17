@@ -69,7 +69,12 @@ def record(ledger_path: str, check_id: str, state: Optional[str] = None, reasoni
         f = next((x for x in check["findings"] if str(x.get("id")) == fid.strip()), None)
         if f is None or not why.strip():
             raise RecordError(f"--dismiss needs '<finding id>::<reason>' for an existing finding (got {spec!r})")
-        f["dismissed"] = {"reason": redact(why.strip()), "by": by, "at": now_iso()}
+        dismiss_meta = {"reason": redact(why.strip()), "by": by, "at": now_iso()}
+        f["dismissed"] = dismiss_meta
+        target_ref = f"{f['file']}:{f.get('line', 1)}"
+        for ev in check.get("evidence", []):
+            if ev.get("kind") == "detector" and str(ev.get("source", "")).startswith("detector:") and ev.get("ref") == target_ref and f["message"] in ev.get("note", ""):
+                ev["dismissed"] = dismiss_meta
     if new_state == "ISSUE FOUND" and not (severity and confidence):
         raise RecordError("ISSUE requires --severity and --confidence")
     if finding_kind is not None:

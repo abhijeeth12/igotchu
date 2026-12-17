@@ -12,7 +12,7 @@ from datetime import date
 from typing import Dict, List, Tuple
 
 from .catalog import catalog_index, load_catalog, requires_na_confirmation
-from .util import Repo, contains_secret, git_info, now_iso, redact, write_json
+from .util import Repo, contains_secret, git_info, is_unimported_example, now_iso, redact, write_json
 
 PASS_KINDS = {"A": {"file", "detector", "command"}, "B": {"runtime", "command"}, "C": {"user"}}
 
@@ -70,6 +70,18 @@ def verify(ledger_path: str, out_dir: str = None) -> Dict:
                 ev["invalid"] = why
                 notes.append(f"evidence rejected: {why}")
         open_findings = [f for f in c["findings"] if not f.get("dismissed")]
+        if state == "ISSUE FOUND":
+            kept_evs = []
+            for ev in valid_evs:
+                ref = ev.get("ref") or ""
+                path = ref.rpartition(":")[0] if ":" in ref and ref.rpartition(":")[2].isdigit() else ref
+                if ev["kind"] in ("file", "detector") and path and not path.startswith("(") and is_unimported_example(repo, path):
+                    ev["invalid"] = "unimported example/demo/template file not wired into production"
+                    notes.append(f"example file excluded from issue evidence: {path}")
+                else:
+                    kept_evs.append(ev)
+            valid_evs = kept_evs
+            open_findings = [f for f in open_findings if not is_unimported_example(repo, f["file"])]
         strong_open = [f for f in open_findings if f["confidence"] in ("high", "medium")]
         by_agent = src.get("by") not in ("script",)
 
@@ -179,7 +191,7 @@ def verify(ledger_path: str, out_dir: str = None) -> Dict:
 ADVERSARIAL_QUESTIONS = {
     "security": [
         "Could another route, HTTP method, or unauthenticated handler bypass this control?",
-        "Is this security control active in production or disabled/mocked in test/dev modes?",
+        "Is this security control active in production or disabled/mocked in test/dev modes? (Local-only dev guards tied strictly to NODE_ENV === 'development' are intentional convenience, whereas platform checks like VERCEL !== '1' leave self-hosted production unprotected.)",
         "Does the implementation rely on client-supplied identifiers without tenancy verification?",
     ],
     "backend": [
@@ -250,7 +262,8 @@ def challenge_list(ledger: Dict) -> str:
         elif c.get("suspected_severity") in ("blocker", "major"):
             reason = f"suspected {c['suspected_severity']} issue awaiting confirmation"
         if reason:
-            refs = [e.get("ref") for e in c["evidence"] if e.get("ref")][:6] + [f"{x['file']}:{x['line']}" for x in c["findings"][:4]]
+            open_f = [x for x in c["findings"] if not x.get("dismissed")]
+            refs = [e.get("ref") for e in c["evidence"] if e.get("ref") and not e.get("invalid") and not e.get("dismissed")][:6] + [f"{x['file']}:{x['line']}" for x in open_f[:4]]
             items.append((c, reason, refs))
     out = [f"# Independent verification — {len(items)} claims to challenge", "",
            "You are verifying, not confirming. For each claim: read the acceptance criterion, then read the code yourself starting from the refs",

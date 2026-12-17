@@ -47,6 +47,37 @@ class TestCoverageAnalyzer(unittest.TestCase):
         self.assertEqual(len(uncov_routes), len(set(uncov_routes)))
         self.assertEqual(cov["repository_components"]["routes"], len(set(uncov_routes)))
 
+    def test_coverage_precision_app_router_and_no_blog_image_noise(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "package.json").write_text('{"name": "app", "dependencies": {"next": "16.0.0", "react": "^19.0.0"}}', encoding="utf-8")
+            (root / "app" / "(marketing)" / "blog").mkdir(parents=True)
+            (root / "app" / "(marketing)" / "blog" / "page.tsx").write_text("export default function Blog() { return null; }\n", encoding="utf-8")
+            (root / "app" / "api" / "health").mkdir(parents=True)
+            (root / "app" / "api" / "health" / "route.ts").write_text("export async function GET() { return Response.json({ok:true}); }\n", encoding="utf-8")
+            (root / "app" / "actions.ts").write_text("'use server';\nexport async function save() {}\n", encoding="utf-8")
+            (root / "public" / "blog").mkdir(parents=True)
+            (root / "public" / "blog" / "migration-guide.png").write_bytes(b"PNG")
+            (root / ".agents" / "skills").mkdir(parents=True)
+            (root / ".agents" / "skills" / "controller-migration.md").write_text("# migration\n", encoding="utf-8")
+            (root / "prisma" / "migrations" / "001_init").mkdir(parents=True)
+            (root / "prisma" / "schema.prisma").write_text("model User { id Int @id }\n", encoding="utf-8")
+            (root / "prisma" / "migrations" / "001_init" / "migration.sql").write_text("CREATE TABLE u(id int);\n", encoding="utf-8")
+            (root / "evals").mkdir()
+            (root / "evals" / "best-model-per-domain.ts").write_text("export const x = 1;\n", encoding="utf-8")
+            (root / "evals" / "retail-tasks-multi-model.ts").write_text("export const y = 2;\n", encoding="utf-8")
+            (root / "src" / "lib").mkdir(parents=True)
+            (root / "src" / "lib" / "no-impure-browser-apis.ts").write_text("export const ok = true;\n", encoding="utf-8")
+
+            cov = analyze_coverage(str(root))
+            self.assertEqual(cov["repository_components"]["routes"], 3)
+            self.assertEqual(cov["repository_components"]["migrations"], 1)
+            self.assertEqual(cov["repository_components"]["schemas"], 1)
+            self.assertEqual(cov["repository_components"]["background_jobs"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

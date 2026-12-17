@@ -61,6 +61,17 @@ TEST_PATH_RE = re.compile(
     re.I,
 )
 FIXTURE_PATH_RE = re.compile(r"(^|/)(fixtures?|__fixtures__|mocks?|__mocks__|examples?|samples?|stories)(/|$)", re.I)
+AGENT_META_RE = re.compile(
+    r"(^|/)(\.(claude|agents|cursor|codex|gemini|windsurf|opencode)(/|$)|"
+    r"\.github/(agents|copilot)(/|$)|"
+    r"(AGENTS|CLAUDE|GEMINI)\.md$|\.cursorrules$|copilot-instructions\.md$)",
+    re.I,
+)
+EXAMPLE_PATH_RE = re.compile(
+    r"(^|/)example\.[^/]+$|(\.|_|-)(example|sample|demo|boilerplate|starter)\.[a-z0-9]+$",
+    re.I,
+)
+IMPORT_LINE_RE = re.compile(r"\b(?:import|require|from|include_router|app\.use|router\.use)\b")
 
 
 def now_iso() -> str:
@@ -73,6 +84,26 @@ def is_test_path(rel: str) -> bool:
 
 def is_fixture_path(rel: str) -> bool:
     return bool(FIXTURE_PATH_RE.search(rel))
+
+
+def is_agent_meta_path(rel: str) -> bool:
+    return bool(AGENT_META_RE.search(rel))
+
+
+def is_example_path(rel: str) -> bool:
+    return is_fixture_path(rel) or bool(EXAMPLE_PATH_RE.search(rel))
+
+
+def is_unimported_example(repo: "Repo", rel: str) -> bool:
+    """True when rel is an example/demo/template file not imported by non-example source files."""
+    if not is_example_path(rel):
+        return False
+    if is_fixture_path(rel):
+        return True
+    name = Path(rel).name.lower()
+    if re.match(r"^(?:route|page|layout|middleware)\.[a-z]+$", name):
+        return False
+    return not repo.is_module_imported(rel)
 
 
 def is_containerfile_path(rel: str) -> bool:
@@ -143,6 +174,8 @@ class Repo:
         self.exclude = list(exclude or []) + load_config(self.root).get("exclude", [])
         self._cache: Dict[str, Optional[str]] = {}
         self._source_files_cache: Dict[Tuple[str, bool], List[str]] = {}
+        self._import_lines: Optional[List[str]] = None
+        self._imported_cache: Dict[str, bool] = {}
         self.files = self._walk()
         self.git = git_info(self.root)
         self.tracked = git_tracked(self.root) if self.git.get("is_git") else None
@@ -179,6 +212,20 @@ class Repo:
         self._cache[rel] = text
         return text
 
+    def read_head(self, rel: str, max_bytes: int = 512) -> str:
+        """Read only the first max_bytes of a file without populating the full cache."""
+        if rel in self._cache:
+            return (self._cache[rel] or "")[:max_bytes]
+        full = os.path.join(self.root, rel)
+        try:
+            with open(full, "rb") as fh:
+                data = fh.read(max_bytes)
+            if b"\0" in data:
+                return ""
+            return data.decode("utf-8", errors="replace")
+        except OSError:
+            return ""
+
     def lines(self, rel: str) -> List[str]:
         t = self.read(rel)
         return t.splitlines() if t is not None else []
@@ -199,6 +246,8 @@ class Repo:
         for f in self.files:
             if prefix and not f.startswith(prefix):
                 continue
+            if is_agent_meta_path(f):
+                continue
             _, ext = os.path.splitext(f)
             if ext.lower() not in SOURCE_EXTS:
                 continue
@@ -207,6 +256,41 @@ class Repo:
             out.append(f)
         self._source_files_cache[key] = out
         return out
+
+    def app_files(self, under: str = "") -> List[str]:
+        prefix = (under.rstrip("/") + "/") if under and under != "." else ""
+        return [f for f in self.files if (not prefix or f.startswith(prefix)) and not is_agent_meta_path(f)]
+
+    def is_module_imported(self, rel: str) -> bool:
+        if rel in self._imported_cache:
+            return self._imported_cache[rel]
+        if self._import_lines is None:
+            lines: List[str] = []
+            for f in self.source_files():
+                if is_example_path(f):
+                    continue
+                for line in self.lines(f):
+                    if len(line) <= 300 and IMPORT_LINE_RE.search(line):
+                        lines.append(line.strip())
+            self._import_lines = lines
+        no_ext = os.path.splitext(rel)[0].replace("\\", "/")
+        parts = [p for p in no_ext.split("/") if p]
+        candidates = []
+        if len(parts) >= 2:
+            candidates.append("/".join(parts[-2:]))
+            candidates.append(".".join(parts[-2:]))
+        stem = parts[-1] if parts else ""
+        found = False
+        for cand in candidates:
+            pat = re.compile(rf"""(?:['"`/.]){re.escape(cand)}(?:['"`/\s;)]|$)""")
+            if any(cand in ln and pat.search(ln) for ln in self._import_lines):
+                found = True
+                break
+        if not found and stem and stem not in ("index", "main"):
+            stem_pat = re.compile(rf"""(?:['"`/]){re.escape(stem)}(?:\.[a-z]+)?['"`]|\bimport\s+[^\n]*\b{re.escape(stem)}\b|\bfrom\s+[^\s]*\.?{re.escape(stem)}\s+import\b""")
+            found = any(stem in ln and stem_pat.search(ln) for ln in self._import_lines)
+        self._imported_cache[rel] = found
+        return found
 
     def file_hash(self, rel: str) -> Optional[str]:
         try:

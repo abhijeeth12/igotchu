@@ -30,6 +30,7 @@ them for humans.
 | Rule | Effect |
 |---|---|
 | Evidence reference must exist; line within file; excerpt still present if file changed | otherwise evidence rejected as stale/invalid |
+| ISSUE evidence pointing only to unimported example/demo files | excluded from issue evidence; downgrades to UNVERIFIED if nothing remains |
 | PASS needs evidence of its Part's kind (A: file/detector/command · B: runtime/command · C: user) | else UNVERIFIED |
 | PASS contradicted by undismissed medium/high detector finding | → ISSUE FOUND |
 | PASS with undismissed low-confidence findings | → UNVERIFIED |
@@ -54,7 +55,7 @@ Severity (impact if real) and confidence (strength of evidence) are separate fie
 
 ## Report contents
 
-Disposition and its rules, readiness-by-dimension matrix (Critical Issues, High-Impact Issues, Improvements Available, Partially Verified, Unverified / Blocked, Strong), state x severity summary, confirmed genuine issues (blocker/major or `--kind issue`, with recorded practical impact, evidence excerpts, recommendations, and accepted-risk status), production-readiness improvements, optional recommendations, unverified requirements (with suspected severity), blocked checks with what is needed (Part B/C deferred items), N/A decisions with what was searched and who decided, passes with scope and "not independently verified" flags, technology profile and convention conflicts, detector coverage (ran / blocked / error, scope), verification log, next actions, and limitations.
+Disposition and its rules, readiness-by-dimension matrix (Critical Issues, High-Impact Issues, Improvements Available, Partially Verified, Unverified / Blocked, Strong (Part A), Strong) with root-cause deduplication and explicit notation for all-N/A dimensions (such as private `noindex_app` dashboards), state x severity summary, confirmed genuine issues (blocker/major or `--kind issue`, with synthesized practical impact stripped of internal audit debate prefixes, surviving evidence excerpts, recommendations, and accepted-risk status), production-readiness improvements, optional recommendations, unverified requirements (with suspected severity), blocked checks with what is needed (Part B/C deferred items), N/A decisions with what was searched and who decided, passes with scope and "not independently verified" flags, technology profile and convention conflicts, detector coverage (ran / blocked / error, scope), verification log, next actions, and limitations.
 
 ## Audit-only guarantee
 

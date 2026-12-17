@@ -93,7 +93,7 @@ def run_audit(root: str, focus: str = "all", depth: str = "standard", options: O
                 state, reasoning = "BLOCKED", f"Detector '{det_name}' {res.status}: {res.reason}"
             elif mine:
                 state, conf, sev = "ISSUE FOUND", _best_confidence(mine), _worst_severity(c, mine)
-                reasoning = f"{len(mine)} detector finding(s); highest confidence {conf}."
+                reasoning = _synthesize_detector_reasoning(c, mine, res)
             elif c["method"] == "detector" and (c.get("pass_on_clean") or any(o.get("satisfies") for o in obs)):
                 satisfied = any(o.get("satisfies") for o in obs)
                 state, conf = "PASS", "high" if satisfied else "medium"
@@ -163,6 +163,32 @@ def _load_accepted(root: str) -> List[Dict]:
 
 
 _dimension = dimension
+
+
+def _synthesize_detector_reasoning(c: Dict, mine: List[Dict], res) -> str:
+    """Build a codebase-specific summary for detector-flagged findings rather than a count placeholder."""
+    msgs: List[str] = []
+    for f in mine:
+        m = (f.get("message") or "").strip()
+        if m and m not in msgs:
+            msgs.append(m)
+    locs: List[str] = []
+    for f in mine:
+        if f.get("file") and not f["file"].startswith("("):
+            ref = f"{f['file']}:{f.get('line', 1)}"
+            if ref not in locs:
+                locs.append(ref)
+    desc = (c.get("description") or "").strip()
+    cov = f"Inspected: {res.coverage}." if getattr(res, "coverage", "") else ""
+    if len(mine) == 1 and not locs:
+        return " ".join(p for p in [f"{msgs[0]}.", desc, cov] if p)
+    unique_files = {f["file"] for f in mine if f.get("file") and not f["file"].startswith("(")}
+    msg_str = "; ".join(msgs[:2]) + (f" (+{len(msgs) - 2} more)" if len(msgs) > 2 else "")
+    loc_str = ", ".join(locs[:3]) + (f" (+{len(locs) - 3} more)" if len(locs) > 3 else "")
+    if len(mine) == 1 and loc_str:
+        return " ".join(p for p in [f"{msg_str} at {loc_str}.", desc, cov] if p)
+    scope = f"{len(mine)} occurrences across {len(unique_files) or 1} file(s)"
+    return " ".join(p for p in [f"{scope}: {msg_str}" + (f" (e.g. {loc_str})." if loc_str else "."), desc, cov] if p)
 
 
 def _interleave_tier(tier_items: List[Dict], sort_key) -> List[Dict]:

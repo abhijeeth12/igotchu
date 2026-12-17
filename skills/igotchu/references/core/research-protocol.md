@@ -55,6 +55,7 @@ When performing a `hard-audit`, research is partitioned among specialized agents
 2. **Tier 2 (Empirical & Incident Intelligence)**: Major cloud-provider architecture centers (AWS/GCP/Azure), peer-reviewed research, engineering postmortems from reputable engineering teams (Cloudflare, GitHub, Stripe, Netflix).
 3. **Tier 3 (Community Write-ups with Reproducible Evidence)**: Maintainer blogs, CVE proof-of-concepts with reproducible steps.
 4. **Banned Sources**: Content farms, generic AI-generated articles, undated listicles, and SEO spam.
+5. **Corroboration & Scoping**: Back security/reliability advisories with >= 2 authoritative sources when available, consolidate topics per component to avoid duplicates, ignore assistant config files (`.claude/`, `.agents/`, `AGENTS.md`), and skip public SEO research when `noindex_app` applies without public content.
 
 ### External Recommendations vs Verified Findings
 External standards or best practices never become confirmed codebase findings automatically. When research surfaces a useful improvement whose direct codebase impact has not yet been confirmed, record it with `--finding-status external-recommendation`, then verify applicability in source code before using `igc.py record` on any ledger check.

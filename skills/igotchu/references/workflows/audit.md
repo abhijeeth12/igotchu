@@ -65,7 +65,7 @@ applying them requires the developer to switch to a fixing task explicitly.
    - **ISSUE** with honest confidence, `--kind issue|improvement`, and clear practical impact in the reasoning:
      1. `--kind issue` (*Genuine Issue*): actual bug, vulnerability, concurrency race, broken UX, or production failure. Use `--severity blocker|major|minor`.
      2. `--kind improvement` (*Meaningful Improvement*): valuable SEO/discoverability, UX/a11y, performance, scalability, maintainability, or research-backed refinement (reported under *Production-Readiness Improvements*, separate from *Confirmed issues*).
-     3. *Exclude Low-Value & Intentional Items:* Do not record trivial style preferences, unnecessary refactors, or creator-intended configurable defaults / documented trade-offs / mitigated advisories as `ISSUE`. Dismiss those detector hits with an explicit reason and record `PASS` or `NA` as appropriate.
+     3. *Exclude Low-Value, Example & Intentional Dev Items:* Do not record trivial style preferences, unnecessary refactors, unimported example/demo files, or creator-intended configurable defaults / strictly `NODE_ENV === "development"` dev convenience guards as `ISSUE`. Dismiss those detector hits with an explicit reason (`--dismiss "<id>::<reason>"`) and record `PASS` or `NA` as appropriate. Keep `--reasoning` concise and user-facing (never prefix with internal audit debate labels such as `Refuted PASS:` or `Altered from`).
      4. Uncertain but potentially critical -> `ISSUE` with low confidence or `UNVERIFIED` with the suspected severity in the reasoning; never silently drop it.
    - Dismissed false positives require an explicit reason; undismissed findings contradict PASS at verification.
 

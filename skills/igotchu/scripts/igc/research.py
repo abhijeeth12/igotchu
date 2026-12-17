@@ -13,7 +13,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from .util import Repo, is_fixture_path, is_test_path, now_iso, read_json, write_json
+from .util import Repo, is_agent_meta_path, is_fixture_path, is_test_path, is_unimported_example, now_iso, read_json, write_json
 
 RESEARCH_FILE = "research.json"
 IGC_DIR = ".igotchu"
@@ -346,6 +346,10 @@ def load_research(repo_root: str) -> Dict[str, Any]:
     return read_json(p)
 
 
+def _norm_research_key(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
+
+
 def record_research(
     repo_root: str,
     component: str,
@@ -361,28 +365,69 @@ def record_research(
     contradictions: Optional[List[str]] = None,
     finding_status: str = "verified-applicable",
 ) -> Dict[str, Any]:
-    """Record a research entry into the persistent research ledger."""
+    """Record or deduplicate-merge a research entry into the persistent research ledger."""
     if finding_status not in ("verified-applicable", "external-recommendation"):
         finding_status = "verified-applicable"
     data = load_research(repo_root)
-    entry_id = f"RES-{len(data.get('entries', [])) + 1:04d}"
-    entry = {
-        "id": entry_id,
-        "recorded_at": now_iso(),
-        "author": author,
-        "component": component,
-        "topic": topic,
-        "research_type": research_type,
-        "finding_status": finding_status,
-        "questions": questions,
-        "sources": sources,
-        "findings": findings,
-        "applicability": applicability,
-        "candidate_checks": candidate_checks or [],
-        "unresolved_questions": unresolved_questions or [],
-        "contradictions": contradictions or [],
-    }
-    data.setdefault("entries", []).append(entry)
+    entries = data.setdefault("entries", [])
+    comp_key = _norm_research_key(component)
+    topic_key = _norm_research_key(topic)
+    existing = next(
+        (
+            e for e in entries
+            if _norm_research_key(e.get("component", "")) == comp_key
+            and _norm_research_key(e.get("topic", "")) == topic_key
+            and e.get("finding_status", "verified-applicable") == finding_status
+        ),
+        None,
+    )
+    if existing is not None:
+        entry_id = existing["id"]
+        seen_urls = {s.get("url") for s in existing.get("sources", []) if s.get("url")}
+        seen_titles = {s.get("title") for s in existing.get("sources", []) if s.get("title")}
+        for s in sources:
+            u = s.get("url")
+            if (u and u not in seen_urls) or (not u and s.get("title") and s.get("title") not in seen_titles):
+                existing.setdefault("sources", []).append(s)
+                if u:
+                    seen_urls.add(u)
+                if s.get("title"):
+                    seen_titles.add(s["title"])
+        for fld, incoming in (
+            ("questions", questions),
+            ("candidate_checks", candidate_checks or []),
+            ("unresolved_questions", unresolved_questions or []),
+            ("contradictions", contradictions or []),
+        ):
+            cur = existing.setdefault(fld, [])
+            for item in incoming:
+                if item and item not in cur:
+                    cur.append(item)
+        if findings and findings not in existing.get("findings", ""):
+            existing["findings"] = (existing.get("findings", "").rstrip() + "\n" + findings).strip()
+        if applicability and applicability not in existing.get("applicability", ""):
+            existing["applicability"] = (existing.get("applicability", "").rstrip() + "; " + applicability).strip()
+        existing["recorded_at"] = now_iso()
+        entry = existing
+    else:
+        entry_id = f"RES-{len(entries) + 1:04d}"
+        entry = {
+            "id": entry_id,
+            "recorded_at": now_iso(),
+            "author": author,
+            "component": component,
+            "topic": topic,
+            "research_type": research_type,
+            "finding_status": finding_status,
+            "questions": questions,
+            "sources": sources,
+            "findings": findings,
+            "applicability": applicability,
+            "candidate_checks": candidate_checks or [],
+            "unresolved_questions": unresolved_questions or [],
+            "contradictions": contradictions or [],
+        }
+        entries.append(entry)
     data["last_updated_at"] = now_iso()
 
     # Index sources in registry
@@ -501,24 +546,72 @@ def _extract_technologies(repo_root: str, discovery: Optional[Dict[str, Any]] = 
     return tech
 
 
+_COMP_PERSIST_RE = re.compile(
+    r"(?:^|/)(?:prisma/schema\.prisma|schema\.prisma|drizzle[^/]*|migrations?|alembic|db/(?:schema|models?)|schemas?|models?|entities?)(?:/|[._-][^/]*$|\.[^/]+$)",
+    re.I,
+)
+_COMP_AUTH_RE = re.compile(
+    r"(?:^|/)(?:auth|guards?|sessions?|jwt|passport|oauth|sso|rbac|permissions?)(?:/|[._-][^/]*$|\.[^/]+$)",
+    re.I,
+)
+_COMP_EXT_RE = re.compile(
+    r"(?:^|/|[._-])(webhooks?|stripe|paypal|razorpay|paddle|shopify|twilio|slack|resend|sendgrid|mailer|postmark)(?:/|[._-]|$)",
+    re.I,
+)
+_COMP_BG_RE = re.compile(
+    r"(?:^|/|[._-])(workers?|jobs?|queues?|crons?|celery|bullmq?|inngest|trigger)(?:/|[._-]|$)|(?:^|/)tasks\.py$",
+    re.I,
+)
+_COMP_AI_RE = re.compile(
+    r"(?:^|/|[._-])(agents?|rag|langchain|langgraph|llamaindex|prompts?|vectordb|embeddings?|openai|anthropic|llm|mcp)(?:/|[._-]|$)",
+    re.I,
+)
+_COMP_INFRA_RE = re.compile(
+    r"(?:^|/)(?:dockerfile[^/]*|containerfile[^/]*|\.github/workflows/[^/]+|k8s|helm|charts|terraform)(?:/|[._-]|$)|(?:^|/)docker-compose[^/]*\.ya?ml$|(?:^|/)compose[^/]*\.ya?ml$",
+    re.I,
+)
+
+
 def _extract_routes(repo_root: str, repo: Optional[Repo] = None) -> List[Dict[str, Any]]:
     repo_obj = repo or Repo(repo_root)
     routes = []
+    seen = set()
     route_regex = re.compile(r"""(?:app|router)\.(get|post|put|delete|patch)\s*\(\s*['"]([^'"]+)['"]""", re.IGNORECASE)
-    for rel in repo_obj.files:
-        if is_test_path(rel) or is_fixture_path(rel):
+    fastapi_regex = re.compile(r"""@(?:app|router)\.(get|post|put|delete|patch)\s*\(\s*['"]([^'"]+)['"]""", re.IGNORECASE)
+    for rel in repo_obj.app_files():
+        if is_test_path(rel) or is_fixture_path(rel) or is_unimported_example(repo_obj, rel):
             continue
-        if rel.endswith((".js", ".ts", ".py", ".go")):
+        m_next = re.search(r"(?:^|/)(?:src/)?(app|pages/api)(?:/(.*?))?/(route|page)\.(?:t|j)sx?$", rel)
+        m_pages_api = re.search(r"(?:^|/)(?:src/)?pages/api/(.+)\.(?:t|j)sx?$", rel)
+        if m_next:
+            sub = re.sub(r"\([^)]+\)/?", "", (m_next.group(2) or "")).strip("/")
+            kind_label = "NEXT-API" if m_next.group(3) == "route" or m_next.group(1) == "pages/api" else "NEXT-PAGE"
+            key = (rel, 1)
+            if key not in seen:
+                seen.add(key)
+                routes.append({"name": f"{kind_label} /{sub}", "method": kind_label, "path": "/" + sub, "file": rel, "line": 1})
+        elif m_pages_api:
+            key = (rel, 1)
+            if key not in seen:
+                seen.add(key)
+                routes.append({"name": f"NEXT-API /api/{m_pages_api.group(1)}", "method": "ANY", "path": "/api/" + m_pages_api.group(1), "file": rel, "line": 1})
+        if rel.endswith((".js", ".ts", ".mjs", ".py", ".go")):
             content = repo_obj.read(rel) or ""
+            if not any(tok in content for tok in ("app.", "router.", "@app.", "@router.", "APP.", "ROUTER.")):
+                continue
             for line_no, line in enumerate(content.splitlines(), start=1):
-                for m in route_regex.finditer(line):
-                    routes.append({
-                        "name": f"{m.group(1).upper()} {m.group(2)}",
-                        "method": m.group(1).upper(),
-                        "path": m.group(2),
-                        "file": rel,
-                        "line": line_no,
-                    })
+                for rx in (route_regex, fastapi_regex):
+                    for m in rx.finditer(line):
+                        key = (rel, line_no)
+                        if key not in seen:
+                            seen.add(key)
+                            routes.append({
+                                "name": f"{m.group(1).upper()} {m.group(2)}",
+                                "method": m.group(1).upper(),
+                                "path": m.group(2),
+                                "file": rel,
+                                "line": line_no,
+                            })
     return routes
 
 
@@ -541,32 +634,30 @@ def reconstruct_components(repo_root: str, discovery: Optional[Dict[str, Any]] =
         "infrastructure_cicd": [],
     }
 
-    for rel in repo_obj.files:
+    for rel in repo_obj.app_files():
         low = rel.lower()
-        if is_test_path(rel) or is_fixture_path(rel):
+        if is_test_path(rel) or is_fixture_path(rel) or is_unimported_example(repo_obj, rel):
             continue
         suffix = os.path.splitext(low)[1]
 
         # Persistence
-        if any(w in low for w in ["schema", "model", "entities", "prisma/schema", "drizzle", "migrations/"]):
-            if suffix in (".ts", ".js", ".py", ".prisma", ".sql", ".go", ".rb"):
-                components["persistence"].append({"file": rel, "type": "schema-or-migration"})
+        if suffix in (".ts", ".js", ".mjs", ".py", ".prisma", ".sql", ".go", ".rb") and _COMP_PERSIST_RE.search(low):
+            components["persistence"].append({"file": rel, "type": "schema-or-migration"})
 
         # Auth boundaries
-        if any(w in low for w in ["auth", "guard", "session", "middleware/auth", "jwt", "passport"]):
-            if suffix in (".ts", ".js", ".py", ".go", ".rb"):
-                components["auth_boundaries"].append({"file": rel, "type": "auth-control"})
+        if suffix in (".ts", ".js", ".mjs", ".tsx", ".jsx", ".py", ".go", ".rb") and _COMP_AUTH_RE.search(low):
+            components["auth_boundaries"].append({"file": rel, "type": "auth-control"})
 
         # External integrations & Webhooks
-        if any(w in low for w in ["webhook", "stripe", "payment", "paypal", "slack", "twilio", "mail"]):
+        if suffix not in (".svg", ".png", ".jpg", ".css", ".md", ".mdx") and not re.search(r"(?:^|/)(?:ui|components|icons?|docs?)/", low) and _COMP_EXT_RE.search(low):
             components["external_integrations"].append({"file": rel, "type": "external-integration"})
 
         # Background & Queues
-        if any(w in low for w in ["queue", "worker", "job", "celery", "bull", "cron"]):
+        if suffix in (".py", ".ts", ".js", ".mjs", ".go", ".rb") and not re.search(r"(?:^|/)(?:ui|components|views|evals?)/", low) and _COMP_BG_RE.search(low):
             components["async_background"].append({"file": rel, "type": "background-worker"})
 
-        # AI & Agents
-        if any(w in low for w in ["agent", "rag", "langchain", "prompt", "vector", "openai", "claude", "mcp"]):
+        # AI & Agents (token-bounded code files only; never matches storage/icmp/AGENTS.md/vector icons)
+        if suffix in (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".go", ".rb", ".java", ".rs") and not re.search(r"(?:^|/)(?:icons?|images?|assets?)/", low) and _COMP_AI_RE.search(low):
             components["ai_agent_infrastructure"].append({"file": rel, "type": "ai-component"})
 
         # Frontend UI views
@@ -578,7 +669,7 @@ def reconstruct_components(repo_root: str, discovery: Optional[Dict[str, Any]] =
             components["seo_surface"].append({"file": rel, "type": "seo-artifact"})
 
         # CI/CD & Infra
-        if "dockerfile" in low or ".github/workflows" in low or "k8s" in low or "helm" in low:
+        if suffix not in (".svg", ".png", ".jpg", ".webp") and _COMP_INFRA_RE.search(low):
             components["infrastructure_cicd"].append({"file": rel, "type": "infra-or-cicd"})
 
     strong_signals = [k for k, v in disc.get("signals", {}).items() if v.get("strength") == "strong"]
@@ -915,42 +1006,80 @@ def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, An
         comps = reconstruct_components(repo_root)
 
     ledger_data = load_research(repo_root)
-    researched_components = {e.get("component") for e in ledger_data.get("entries", []) if e.get("component")}
+    entries = ledger_data.get("entries", [])
+    researched_components = {e.get("component") for e in entries if e.get("component")}
+
+    # Map stack-named components (e.g. "database-planetscale-prisma", "payments-stripe-webhooks") and candidate checks into canonical buckets.
+    covered_buckets: set[str] = set()
+    bucket_tokens = {
+        "entrypoints": ("entrypoint", "entrypoints", "route", "routes", "backend", "api", "trpc", "express", "fastapi", "hono", "auth", "middleware"),
+        "persistence": ("persistence", "database", "data", "db", "prisma", "drizzle", "postgres", "postgresql", "mysql", "sqlite", "sql", "redis", "clickhouse", "mongo", "migration", "performance", "scalability"),
+        "external_integrations": ("external_integrations", "external", "webhook", "webhooks", "payment", "payments", "stripe", "paypal", "billing", "checkout", "shopify", "integration"),
+        "ai_agent_infrastructure": ("ai_agent_infrastructure", "ai-ml", "ai", "llm", "agent", "rag", "prompt", "openai", "anthropic", "langchain", "mcp"),
+        "frontend_ui": ("frontend_ui", "frontend", "ux", "ui", "react", "next", "nextjs", "vue", "svelte", "a11y", "accessibility", "hydration", "performance"),
+        "seo_surface": ("seo", "seo_surface", "content-seo", "content_site", "sitemap", "robots", "metadata"),
+    }
+    check_prefixes = {
+        "entrypoints": ("BE-AUTH", "BE-AUTHZ", "BE-VAL", "BE-RATE", "FS-AUTH", "SEC-AUTH"),
+        "persistence": ("DATA-", "BE-TXN", "BE-CONC", "BE-PAGE"),
+        "external_integrations": ("BE-WEBHOOK", "PAY-", "OPS-BRK"),
+        "ai_agent_infrastructure": ("AI-",),
+        "frontend_ui": ("FE-", "FS-"),
+        "seo_surface": ("SEO-",),
+    }
+    for e in entries:
+        comp_low = (e.get("component") or "").lower()
+        comp_parts = set(re.split(r"[^a-z0-9]+", comp_low))
+        cand_ids = [str(x).upper() for x in (e.get("candidate_checks") or [])]
+        for bucket, toks in bucket_tokens.items():
+            if comp_low in toks or (comp_parts & set(toks)) or any(cid.startswith(pfx) for cid in cand_ids for pfx in check_prefixes[bucket]):
+                covered_buckets.add(bucket)
 
     summary = comps.get("summary", {})
     strong_sigs = set(comps.get("strong_signals", []))
     gaps: List[str] = []
     # Check entrypoints
-    if summary.get("entrypoints", 0) > 0 and not (researched_components & {"entrypoints", "routes", "backend"}):
+    if summary.get("entrypoints", 0) > 0 and "entrypoints" not in covered_buckets:
         gaps.append(f"{summary['entrypoints']} route entrypoints lack specific authorization/input validation research")
 
     # Check persistence / datastore scalability & performance
-    if summary.get("persistence", 0) > 0 and not (researched_components & {"persistence", "database", "data", "performance", "scalability"}):
+    if summary.get("persistence", 0) > 0 and "persistence" not in covered_buckets:
         gaps.append(f"{summary['persistence']} schema/migration files lack database performance, indexing, connection pool, or concurrency research")
 
     # Check external integrations
-    if summary.get("external_integrations", 0) > 0 and not (researched_components & {"external_integrations", "webhooks", "payments"}):
+    if summary.get("external_integrations", 0) > 0 and "external_integrations" not in covered_buckets:
         gaps.append(f"{summary['external_integrations']} external integration files lack webhook signature, idempotency, or fallback research")
 
     # Check AI agent infrastructure
-    if summary.get("ai_agent_infrastructure", 0) > 0 and not (researched_components & {"ai_agent_infrastructure", "ai-ml", "ai"}):
+    if summary.get("ai_agent_infrastructure", 0) > 0 and "ai_agent_infrastructure" not in covered_buckets:
         gaps.append(f"{summary['ai_agent_infrastructure']} AI/agent files lack prompt injection / tool boundary research")
 
     # Check frontend UI & UX/performance
-    if summary.get("frontend_ui", 0) > 0 and not (researched_components & {"frontend_ui", "frontend", "ux", "accessibility", "performance"}):
+    if summary.get("frontend_ui", 0) > 0 and "frontend_ui" not in covered_buckets:
         gaps.append(f"{summary['frontend_ui']} frontend UI files lack SSR hydration, bundle performance, accessibility, or responsive UX research")
 
     # Check public SEO surface only when confirmed as content_site
-    if "content_site" in strong_sigs and not (researched_components & {"seo", "seo_surface", "content-seo", "content_site"}):
+    if "content_site" in strong_sigs and "seo_surface" not in covered_buckets:
         gaps.append("Confirmed public content site lacks SEO metadata, canonical, crawlability, and SSR indexing research")
+
+    quality_warnings: List[str] = []
+    high_risk_words = ("auth", "security", "advisory", "cve", "payment", "webhook", "ssrf", "injection", "concurrency", "race")
+    for e in entries:
+        if e.get("finding_status") == "verified-applicable" and len(e.get("sources", [])) < 2:
+            txt = f"{e.get('component', '')} {e.get('topic', '')} {e.get('research_type', '')}".lower()
+            if e.get("research_type") == "security-advisory" or any(w in txt for w in high_risk_words):
+                quality_warnings.append(
+                    f"{e.get('id')} ({e.get('component')} / {e.get('topic')}) cites only {len(e.get('sources', []))} source; corroborate security/reliability claims with >= 2 authoritative references."
+                )
 
     complete = len(gaps) == 0
     return {
         "status": "COMPLETE" if complete else "GAPS_IDENTIFIED",
         "complete": complete,
         "researched_components_count": len(researched_components),
-        "total_research_entries": len(ledger_data.get("entries", [])),
+        "total_research_entries": len(entries),
         "gaps": gaps,
+        "quality_warnings": quality_warnings,
         "recommendation": "Ready to proceed to deterministic audit stage." if complete else "Spawn specialist follow-up research for identified gaps before finalizing audit.",
     }
 

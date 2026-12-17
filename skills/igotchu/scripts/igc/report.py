@@ -2,12 +2,164 @@
 disposition is rule-based and every rule is printed with the report."""
 from __future__ import annotations
 
+import re
 from collections import Counter
-from typing import Dict, List
+from typing import Dict, List, Optional, Set, Tuple
 
 from .catalog import DIMENSION_ORDER, SEVERITY_ORDER, dimension as _dimension
 
 STATE_ORDER = ["ISSUE FOUND", "UNVERIFIED", "BLOCKED", "NOT APPLICABLE", "PASS"]
+
+ROOT_CAUSE_FAMILIES: Tuple[Tuple[str, ...], ...] = (
+    ("DATA-RACE-001", "BE-CONC-001", "BE-TXN-001"),
+    ("PAY-PREC-001", "PAY-MONEY-001", "DATA-SCHEMA-002"),
+    ("PAY-IDEMP-001", "BE-IDEMP-001"),
+    ("BE-VAL-001", "UNI-VAL-001"),
+    ("BE-AUTH-001", "FS-AUTH-001"),
+)
+_FAMILY_PRIORITY: Dict[str, Tuple[int, int]] = {
+    cid: (fidx, idx)
+    for fidx, fam in enumerate(ROOT_CAUSE_FAMILIES)
+    for idx, cid in enumerate(fam)
+}
+_META_PREFIX_RE = re.compile(
+    r"^(?:(?:independent\s+verification\s+)?(?:altered|overturned|downgraded|upgraded|reclassified|changed)\s+"
+    r"(?:from\s+\S+(?:\s+\S+)?(?:\s+found)?(?:\s+\([^)]+\))?(?:\s+to\s+\S+(?:\s+found)?(?:\s+\([^)]+\))?)?\s*[:.;-]\s*|provisional\s+claim\s*[:.;-]\s*)"
+    r"|refuted\s+(?:pass|na|n/a|blocker|issue|minor|major|claim)(?:\s+claim|\s+severity)?(?:\s+\([^)]+\))?\s*[:.;-]\s*"
+    r"|disagree\s+with\s+(?:original|provisional)\s+[^.;:]+[.:]\s*"
+    r"|confirmed\s+(?:blocker|major|minor|high-impact|genuine|real)(?:\s+[^.:]{1,64})?\s*(?:issues?|findings?|improvements?|gaps?|risks?|bypasses?|vulnerabilities?|vulnerability|storage|mismatch|exposures?|leaks?)?\s*[:.;]\s*(?=\S)"
+    r"|confirmed\s+(?:blocker|major|minor),\s*(?:though|although|however|but)\s+"
+    r"|genuine\s+issue\s*[:.;-]\s*"
+    r"|meaningful\s+improvement\s*[:.;-]\s*)",
+    re.I,
+)
+_CONF_RANK = {"[high]": 2, "[medium]": 3, "[low]": 4}
+
+
+def _eff_accepted(c: Dict) -> bool:
+    return bool(c.get("accepted_risk") and c["accepted_risk"].get("effective"))
+
+
+def _split_ref(ref: str) -> Tuple[str, int]:
+    if ":" in ref:
+        p, _, ln = ref.rpartition(":")
+        if ln.isdigit():
+            return p, int(ln)
+    return ref, 1
+
+
+def _dismissed_lookup(c: Dict) -> Tuple[Set[Tuple[str, int, str]], Set[Tuple[str, int]], Set[Tuple[str, int]]]:
+    dismissed_exact: Set[Tuple[str, int, str]] = set()
+    dismissed_loc: Set[Tuple[str, int]] = set()
+    open_loc: Set[Tuple[str, int]] = set()
+    for f in c.get("findings", []):
+        key = (f.get("file", ""), int(f.get("line") or 1))
+        if f.get("dismissed"):
+            dismissed_loc.add(key)
+            dismissed_exact.add((key[0], key[1], (f.get("message") or "").strip()))
+        else:
+            open_loc.add(key)
+    return dismissed_exact, dismissed_loc, open_loc
+
+
+def _surviving_evidence(c: Dict) -> List[Dict]:
+    """Return surviving evidence prioritized by source quality, filtering dismissed and noisy items on ISSUE FOUND."""
+    st = (c.get("final") or {}).get("state")
+    dismissed_exact, dismissed_loc, open_loc = _dismissed_lookup(c)
+    ranked: List[Tuple[int, int, Dict]] = []
+    fallback: List[Dict] = []
+    for idx, e in enumerate(c.get("evidence", [])):
+        if e.get("invalid") or e.get("dismissed"):
+            continue
+        fallback.append(e)
+        src = str(e.get("source") or "")
+        note = (e.get("note") or "").strip()
+        ref = e.get("ref") or ""
+        if st == "ISSUE FOUND" and src.startswith("detector:"):
+            # Drop positive detector observations on confirmed issues.
+            if not re.match(r"^\[(?:high|medium|low)\]", note):
+                continue
+            rfile, rline = _split_ref(ref)
+            msg_body = re.sub(r"^\[(?:high|medium|low)\]\s*", "", note).strip()
+            if (rfile, rline, msg_body) in dismissed_exact or ((rfile, rline) in dismissed_loc and (rfile, rline) not in open_loc):
+                continue
+        if src == "verifier" or e.get("by") == "verifier":
+            prio = 0
+        elif src in ("agent", "cli", "manual", "runtime", "user") or e.get("by") == "agent":
+            prio = 1
+        elif src.startswith("detector:"):
+            tag = next((k for k in _CONF_RANK if note.startswith(k)), None)
+            prio = _CONF_RANK.get(tag or "", 4)
+        else:
+            prio = 5
+        ranked.append((prio, idx, e))
+    if not ranked and fallback and st != "ISSUE FOUND":
+        return fallback
+    ranked.sort(key=lambda t: (t[0], t[1]))
+    return [t[2] for t in ranked]
+
+
+def _surviving_files(c: Dict) -> Set[str]:
+    files: Set[str] = set()
+    for e in _surviving_evidence(c):
+        ref = e.get("ref") or ""
+        if e.get("kind") in ("file", "detector") and ref:
+            path, _ = _split_ref(ref)
+            if path and not path.startswith("("):
+                files.add(path)
+    for f in c.get("findings", []):
+        if not f.get("dismissed") and f.get("file") and not f["file"].startswith("("):
+            files.add(f["file"])
+    return files
+
+
+def _group_root_causes(checks: List[Dict]) -> Tuple[List[Dict], Dict[str, List[Dict]], Set[str]]:
+    """Cluster ISSUE FOUND checks sharing a semantic root-cause family and overlapping evidence files."""
+    found = [c for c in checks if (c.get("final") or {}).get("state") == "ISSUE FOUND"]
+    by_cluster: Dict[Tuple[int, str, bool], List[Dict]] = {}
+    for c in found:
+        fam = _FAMILY_PRIORITY.get(c["id"])
+        if fam is None:
+            continue
+        key = (fam[0], _dimension(c), _eff_accepted(c))
+        by_cluster.setdefault(key, []).append(c)
+
+    absorbed_ids: Set[str] = set()
+    grouped_children: Dict[str, List[Dict]] = {}
+    for (_fidx, _dim, _acc), members in by_cluster.items():
+        if len(members) < 2:
+            continue
+        members_sorted = sorted(
+            members,
+            key=lambda c: (
+                SEVERITY_ORDER.index((c["final"].get("severity") or "info")),
+                _FAMILY_PRIORITY[c["id"]][1],
+                c["id"],
+            ),
+        )
+        clusters: List[Tuple[Dict, Set[str], List[Dict]]] = []
+        for c in members_sorted:
+            c_files = _surviving_files(c)
+            placed = False
+            if c_files:
+                for p, p_files, kids in clusters:
+                    if not p_files:
+                        continue
+                    inter = c_files & p_files
+                    if inter and (len(inter) / min(len(c_files), len(p_files))) >= 0.5:
+                        kids.append(c)
+                        p_files.update(c_files)
+                        absorbed_ids.add(c["id"])
+                        placed = True
+                        break
+            if not placed:
+                clusters.append((c, set(c_files), []))
+        for p, _pf, kids in clusters:
+            if kids:
+                grouped_children[p["id"]] = kids
+
+    primaries = [c for c in found if c["id"] not in absorbed_ids]
+    return primaries, grouped_children, absorbed_ids
 
 
 def _classify_finding(c: Dict) -> str:
@@ -27,20 +179,33 @@ def _classify_finding(c: Dict) -> str:
 
 
 def dimension_readiness(ledger: Dict) -> List[Dict]:
-    """Summarize verified readiness per engineering dimension."""
+    """Summarize verified readiness per engineering dimension using root-cause deduplicated issues."""
     checks = [c for c in ledger["checks"] if c.get("final")]
+    _primaries, _children, absorbed_ids = _group_root_causes(checks)
     rows = []
     for dim in DIMENSION_ORDER:
         sub = [c for c in checks if _dimension(c) == dim and c["final"]["state"] != "NOT APPLICABLE"]
         if not sub:
             continue
-        classes = [_classify_finding(c) for c in sub if c["final"]["state"] == "ISSUE FOUND"]
+        eff_issues = [c for c in sub if c["final"]["state"] == "ISSUE FOUND" and c["id"] not in absorbed_ids]
+        classes = [_classify_finding(c) for c in eff_issues]
         crit = sum(1 for k in classes if k == "critical")
         high = sum(1 for k in classes if k == "high_impact")
         impr = sum(1 for k in classes if k in ("improvement", "optional"))
         passed = sum(1 for c in sub if c["final"]["state"] == "PASS")
-        unv_blk = sum(1 for c in sub if c["final"]["state"] in ("UNVERIFIED", "BLOCKED"))
-        total = len(sub)
+        unv_items = [c for c in sub if c["final"]["state"] in ("UNVERIFIED", "BLOCKED")]
+        unv_blk = len(unv_items)
+        # Active check denominator excludes absorbed duplicates to keep proportions accurate.
+        total = max(1, len([c for c in sub if c["id"] not in absorbed_ids]))
+        only_optional_runtime_blocked = (
+            unv_blk > 0
+            and all(
+                c["final"]["state"] == "BLOCKED"
+                and c.get("evidence_category", "A") in ("B", "C")
+                and c.get("requirement") != "mandatory"
+                for c in unv_items
+            )
+        )
         if crit > 0:
             status = "Critical Issues"
         elif high > 0:
@@ -52,7 +217,7 @@ def dimension_readiness(ledger: Dict) -> List[Dict]:
         elif impr > 0:
             status = "Improvements Available"
         elif unv_blk > 0:
-            status = "Partially Verified"
+            status = "Strong (Part A)" if (passed > 0 and only_optional_runtime_blocked) else "Partially Verified"
         else:
             status = "Strong"
         rows.append({
@@ -64,17 +229,17 @@ def dimension_readiness(ledger: Dict) -> List[Dict]:
 
 def disposition(ledger: Dict) -> Dict:
     checks = [c for c in ledger["checks"] if c.get("final")]
-    eff_acc = lambda c: bool(c.get("accepted_risk") and c["accepted_risk"].get("effective"))
-    blockers = [c for c in checks if c["final"]["state"] == "ISSUE FOUND" and c["final"]["severity"] == "blocker" and not eff_acc(c)]
-    overridden = [c for c in checks if c["final"]["state"] == "ISSUE FOUND" and c["final"]["severity"] == "blocker" and eff_acc(c)]
+    primaries, grouped_children, absorbed_ids = _group_root_causes(checks)
+    eff_acc = _eff_accepted
+    blockers = [c for c in primaries if c["final"]["severity"] == "blocker" and not eff_acc(c)]
+    overridden = [c for c in primaries if c["final"]["severity"] == "blocker" and eff_acc(c)]
     suspected_blockers = [c for c in checks if c["final"]["state"] == "UNVERIFIED" and c.get("suspected_severity") == "blocker"]
     open_critical = [c for c in checks if c["final"]["state"] in ("UNVERIFIED", "BLOCKED") and c["catalog_severity"] == "blocker"
                      and c["requirement"] == "mandatory"]
-    majors = [c for c in checks if c["final"]["state"] == "ISSUE FOUND"
-              and _classify_finding(c) == "high_impact" and not eff_acc(c)]
+    majors = [c for c in primaries if _classify_finding(c) == "high_impact" and not eff_acc(c)]
     open_major = [c for c in checks if c["final"]["state"] in ("UNVERIFIED", "BLOCKED") and c["catalog_severity"] == "major" and c["requirement"] == "mandatory"]
-    improvements = [c for c in checks if c["final"]["state"] == "ISSUE FOUND" and _classify_finding(c) == "improvement"]
-    optional = [c for c in checks if c["final"]["state"] == "ISSUE FOUND" and _classify_finding(c) == "optional"]
+    improvements = [c for c in primaries if _classify_finding(c) == "improvement"]
+    optional = [c for c in primaries if _classify_finding(c) == "optional"]
     dim_rows = dimension_readiness(ledger)
     unv_dims = [r["dimension"] for r in dim_rows if r["status"] in ("Unverified / Blocked", "Partially Verified")]
 
@@ -101,30 +266,82 @@ def disposition(ledger: Dict) -> Dict:
         why = f"No unaccepted blocker/high-impact issues and no unverified mandatory blocker/major checks{extra or '.'}"
     return {"label": label, "why": why, "blockers": blockers, "overridden": overridden, "suspected_blockers": suspected_blockers,
             "open_critical": open_critical, "majors": majors, "open_major": open_major,
-            "improvements": improvements, "optional": optional, "dimensions": dim_rows}
+            "improvements": improvements, "optional": optional, "dimensions": dim_rows,
+            "grouped_children": grouped_children, "absorbed_ids": sorted(absorbed_ids)}
 
 
 def _ev_lines(c: Dict, limit: int = 6) -> List[str]:
     out = []
-    for e in c["evidence"][:limit]:
-        if e.get("invalid"):
-            continue
+    for e in _surviving_evidence(c)[:limit]:
         ref = f"`{e['ref']}` " if e.get("ref") else ""
         ex = f" : `{e['excerpt']}`" if e.get("excerpt") else ""
         out.append(f"  - [{e['kind']}] {ref}{e.get('note', '')}{ex}")
     return out
 
 
+def _strip_meta_prefixes(text: str) -> str:
+    cleaned = text.strip()
+    while cleaned:
+        nxt = _META_PREFIX_RE.sub("", cleaned, count=1).strip()
+        if nxt == cleaned:
+            break
+        cleaned = nxt
+    if cleaned and cleaned[0].islower():
+        cleaned = cleaned[0].upper() + cleaned[1:]
+    return cleaned
+
+
+def _is_generic_detector_summary(text: str) -> bool:
+    return bool(re.search(r"\d+\s+detector finding\(s\);\s*highest confidence\s+(?:high|medium|low)\.?$", text.strip(), re.I))
+
+
+def _synthesize_fallback_reasoning(c: Dict) -> str:
+    open_f = [f for f in c.get("findings", []) if not f.get("dismissed")]
+    if not open_f:
+        for e in _surviving_evidence(c):
+            note = re.sub(r"^\[(?:high|medium|low)\]\s*", "", (e.get("note") or "").strip())
+            if note:
+                ref = f" ({e['ref']})" if e.get("ref") else ""
+                desc = _catalog_desc(c)
+                return f"{note}{ref}." + (f" {desc}" if desc else "")
+        return _catalog_desc(c) or ""
+    msgs: List[str] = []
+    locs: List[str] = []
+    files: Set[str] = set()
+    for f in open_f:
+        m = (f.get("message") or "").strip()
+        if m and m not in msgs:
+            msgs.append(m)
+        fp = f.get("file", "")
+        if fp and not fp.startswith("("):
+            files.add(fp)
+            ref = f"{fp}:{f.get('line', 1)}"
+            if ref not in locs:
+                locs.append(ref)
+    desc = _catalog_desc(c)
+    cov = (c.get("detector") or {}).get("coverage", "")
+    cov_str = f" Inspected: {cov}." if cov else ""
+    if len(open_f) == 1 and not locs:
+        return f"{msgs[0]}." + (f" {desc}" if desc else "") + cov_str
+    msg_str = "; ".join(msgs[:2])
+    loc_str = ", ".join(locs[:3]) + (f" (+{len(locs) - 3} more)" if len(locs) > 3 else "")
+    if len(open_f) == 1 and loc_str:
+        return f"{msg_str} at {loc_str}." + (f" {desc}" if desc else "") + cov_str
+    return f"{len(open_f)} occurrence(s) across {len(files) or 1} file(s): {msg_str} (e.g. {loc_str})." + (f" {desc}" if desc else "") + cov_str
+
+
 def _finding_reasoning(c: Dict) -> str:
     v = c.get("verification") or {}
     p = c.get("provisional") or {}
-    text = (v.get("reasoning") or p.get("reasoning") or "").strip()
-    if not text or (text.endswith("detector finding(s); highest confidence high.") or text.endswith("highest confidence medium.") or text.endswith("highest confidence low.")):
-        return ""
-    return text
+    v_clean = _strip_meta_prefixes(v.get("reasoning") or "")
+    p_clean = _strip_meta_prefixes(p.get("reasoning") or "")
+    for candidate in (v_clean, p_clean):
+        if candidate and not _is_generic_detector_summary(candidate):
+            return candidate
+    return _synthesize_fallback_reasoning(c)
 
 
-def _render_finding_card(c: Dict, heading_prefix: str = "###") -> List[str]:
+def _render_finding_card(c: Dict, heading_prefix: str = "###", grouped_children: Optional[List[Dict]] = None) -> List[str]:
     f = c["final"]
     acc = c.get("accepted_risk")
     sev_tag = (f["severity"] or "info").upper()
@@ -138,6 +355,9 @@ def _render_finding_card(c: Dict, heading_prefix: str = "###") -> List[str]:
     reasoning = _finding_reasoning(c)
     if reasoning:
         out.append(f"- Finding & practical impact: {reasoning}")
+    if grouped_children:
+        rel = ", ".join(f"{kid['id']} ({kid['title']})" for kid in grouped_children)
+        out.append(f"- Related checks (shared root cause): {rel}")
     out.append("- Evidence:")
     out.extend(_ev_lines(c))
     out.append(f"- Recommendation: meet the acceptance criterion: {c['acceptance']}")
@@ -146,8 +366,13 @@ def _render_finding_card(c: Dict, heading_prefix: str = "###") -> List[str]:
         out.append(f"- Severity notes: {c['escalation']}")
     if acc:
         out.append(f"- Accepted risk: {acc.get('reason')} (by {acc.get('accepted_by', '?')}, expires {acc.get('expires', 'never')}){'' if acc.get('effective') else ' (NOT effective for release)'}")
-    if f["notes"]:
-        out.append(f"- Verification notes: {'; '.join(f['notes'])}")
+    v_notes = list(f.get("notes") or [])
+    v = c.get("verification") or {}
+    p = c.get("provisional") or {}
+    if v and p and v.get("severity") and p.get("severity") and v.get("severity") != p.get("severity"):
+        v_notes.append(f"severity adjusted {p['severity']} -> {v['severity']}")
+    if v_notes:
+        out.append(f"- Verification notes: {'; '.join(dict.fromkeys(v_notes))}")
     out.append(f"- References: {', '.join(c['references'][:3])}")
     return out
 
@@ -178,18 +403,33 @@ def render(ledger: Dict) -> str:
           "|---|---|---|---|---|---|---|"]
     for row in d["dimensions"]:
         L.append(f"| {row['dimension']} | {row['status']} | {row['critical']} | {row['high_impact']} | {row['improvements']} | {row['passed']} | {row['unverified_blocked']} |")
+    present_dims = {r["dimension"] for r in d["dimensions"]}
+    omitted_dims = [dim for dim in DIMENSION_ORDER if dim not in present_dims and any(_dimension(c) == dim for c in checks)]
+    if omitted_dims:
+        sigs = (ledger.get("discovery") or {}).get("signals") or {}
+        labels = [
+            f"{dim} (all N/A; global noindex detected)" if (dim == "SEO & Discoverability" and "noindex_app" in sigs) else f"{dim} (all N/A)"
+            for dim in omitted_dims
+        ]
+        L += ["", f"_Not applicable dimensions: {', '.join(labels)}._"]
     L += ["", "## Summary", "", "| State | Count | blocker | major | minor | info |", "|---|---|---|---|---|---|"]
     for s in STATE_ORDER:
         L.append(f"| {s} | {by_state.get(s, 0)} | " + " | ".join(str(sev_counts.get((s, sv), 0)) for sv in SEVERITY_ORDER) + " |")
     L += ["", "_Severity columns: issue severity for ISSUE FOUND; suspected/catalog severity otherwise (what is at stake if the check fails)._", ""]
 
-    all_found = sorted([c for c in checks if c["final"]["state"] == "ISSUE FOUND"],
+    absorbed_ids = set(d.get("absorbed_ids") or [])
+    grouped_children = d.get("grouped_children") or {}
+    all_found = sorted([c for c in checks if c["final"]["state"] == "ISSUE FOUND" and c["id"] not in absorbed_ids],
                        key=lambda c: (SEVERITY_ORDER.index(c["final"]["severity"] or "info"), c["id"]))
+    raw_found_count = sum(1 for c in checks if c["final"]["state"] == "ISSUE FOUND")
     genuine = [c for c in all_found if _classify_finding(c) in ("critical", "high_impact")]
     improvements = [c for c in all_found if _classify_finding(c) == "improvement"]
     optional_recs = [c for c in all_found if _classify_finding(c) == "optional"]
 
     L.append(f"## Confirmed issues ({len(genuine)})")
+    if absorbed_ids:
+        L.append("")
+        L.append(f"_Root-cause grouping consolidated {raw_found_count} catalog findings into {len(all_found)} distinct root causes across all issue tiers._")
     if not genuine:
         L.append("\nNone.\n")
     else:
@@ -203,21 +443,21 @@ def render(ledger: Dict) -> str:
                 continue
             L += ["", tier_heading]
             for c in tier_items:
-                L += _render_finding_card(c, "####")
+                L += _render_finding_card(c, "####", grouped_children.get(c["id"]))
 
     L += ["", f"## Production-Readiness Improvements ({len(improvements)})"]
     if not improvements:
         L.append("\nNone.\n")
     else:
         for c in improvements:
-            L += _render_finding_card(c, "###")
+            L += _render_finding_card(c, "###", grouped_children.get(c["id"]))
 
     L += ["", f"## Optional Recommendations ({len(optional_recs)})"]
     if not optional_recs:
         L.append("\nNone.\n")
     else:
         for c in optional_recs:
-            L += _render_finding_card(c, "###")
+            L += _render_finding_card(c, "###", grouped_children.get(c["id"]))
 
     unv = sorted([c for c in checks if c["final"]["state"] == "UNVERIFIED"],
                  key=lambda c: (SEVERITY_ORDER.index(c.get("suspected_severity") or c["catalog_severity"]), c["id"]))
@@ -240,8 +480,8 @@ def render(ledger: Dict) -> str:
     for c in sorted(ps, key=lambda c: c["id"]):
         ev = next((e for e in c["evidence"] if not e.get("invalid") and (e.get("ref") or e.get("note"))), {})
         scope = ev.get("ref") or ev.get("note", "")
-        flag = "" if c["final"]["independently_verified"] or c["provisional"]["by"] == "script" else " (not independently verified)"
-        L.append(f"- {c['id']} {c['title']} — {c['provisional']['reasoning'][:220]} [{scope[:120]}]{flag}")
+        flag = "" if c["final"]["independently_verified"] or (c.get("provisional") or {}).get("by") == "script" else " (not independently verified)"
+        L.append(f"- {c['id']} {c['title']} - {(c.get('provisional') or {}).get('reasoning', '')[:220]} [{scope[:120]}]{flag}")
     L += ["", "## Technology profile", ""]
     for u in ledger["discovery"]["units"]:
         techs = "; ".join(f"{k}: {', '.join(v)}" for k, v in sorted(u["technologies"].items()))

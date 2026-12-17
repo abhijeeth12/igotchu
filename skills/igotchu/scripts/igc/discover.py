@@ -15,8 +15,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from .util import (LANG_BY_EXT, Repo, evidence, find_all, is_containerfile_path, is_fixture_path,
-                   is_test_path, now_iso, TOOL_VERSION)
+from .util import (LANG_BY_EXT, Repo, evidence, find_all, is_agent_meta_path, is_containerfile_path,
+                   is_fixture_path, is_test_path, now_iso, TOOL_VERSION)
 
 # name -> (category, label, python_module_or_None)
 TECH: Dict[str, Tuple[str, str, Optional[str]]] = {
@@ -256,6 +256,7 @@ SIGNAL_INDICATORS = {
     "ci": "GitHub Actions, GitLab CI, CircleCI, Jenkinsfile, Azure Pipelines, Bitbucket Pipelines, Buildkite configs",
     "data_pipeline": "Airflow/Dagster/Prefect/dbt/Spark dependencies, dags/ folders, dbt_project.yml",
     "content_site": "static site generators, CMS SDKs, content directories (content/, posts/, *.mdx)",
+    "noindex_app": "global X-Robots-Tag: noindex headers, root robots noindex metadata, or Disallow: / without public sitemap/content",
     "multitenant": "tenant/org/workspace identifiers in schemas, models and queries (tenant_id, organization_id, workspace_id)",
     "pii": "personal-data fields in schemas/models (email, phone, address, date_of_birth, national id numbers)",
     "cookies_session": "session middleware, Set-Cookie calls (res.cookie, set_cookie, cookies().set)",
@@ -290,7 +291,7 @@ ENV_SIGNAL_PATTERNS = {
     "database": re.compile(r"\b(?:DATABASE_URL|POSTGRES_[A-Z_]+|PG(?:HOST|USER|DATABASE)|MYSQL_[A-Z_]+|MONGO(?:DB)?_URI|MONGO_URL)\b"),
     "cache": re.compile(r"\bREDIS_URL\b|\bMEMCACHED_[A-Z_]+"),
 }
-SCHEMA_FILE_RE = re.compile(r"(schema\.prisma$|\.sql$|/models?\.py$|/models/[^/]+\.(?:py|ts|js|rb)$|/entities/[^/]+\.ts$|schema\.(?:ts|js)$|/db/schema)", re.I)
+SCHEMA_FILE_RE = re.compile(r"(schema\.prisma$|\.sql$|/models?\.py$|/models/[^/]+\.(?:py|ts|js|rb)$|/entities/[^/]+\.(?:ts|js|py|rb)$|schema\.(?:ts|js)$|/db/schema(?:/[^/]+)?\.(?:ts|js|py|rb)$)", re.I)
 TENANT_RE = re.compile(r"\b(?:tenant_?id|tenantId|organization_?id|organizationId|org_?id|orgId|workspace_?id|workspaceId)\b")
 PII_RE = re.compile(r"\b(?:email|phone(?:_?number)?|phoneNumber|address(?:_?line)?|date_?of_?birth|dob|ssn|passport_?number|aadhaar|pan_?number|national_?id)\b", re.I)
 MIGRATION_PATH_RE = re.compile(
@@ -421,7 +422,7 @@ def find_units(repo: Repo) -> List[str]:
         p = Path(f)
         if p.name in MANIFESTS or (p.name.startswith("requirements") and p.suffix == ".txt") or p.suffix == ".csproj":
             d = str(p.parent).replace("\\", "/")
-            if not is_fixture_path(d + "/") and not is_test_path(d + "/x"):
+            if not is_fixture_path(d + "/") and not is_test_path(d + "/x") and not is_agent_meta_path(f):
                 dirs.add(d)
     dirs.add(".")
     return sorted(dirs, key=lambda d: (d != ".", d))
@@ -431,6 +432,8 @@ def _files_for_unit(repo: Repo, unit: str, units: List[str]) -> List[str]:
     nested = [u for u in units if u != unit and (unit == "." or u.startswith(unit + "/"))]
     out = []
     for f in repo.files:
+        if is_agent_meta_path(f):
+            continue
         if unit != "." and not f.startswith(unit + "/"):
             continue
         if any(f.startswith(n + "/") for n in nested):
@@ -518,6 +521,54 @@ def discover(root: str, repo: Optional[Repo] = None) -> Dict:
         or f.startswith(".cursor/rules/")][:20]
     result["docs"] = [f for f in repo.files if re.match(r"(?i)^(readme|architecture|docs/.*\.mdx?$|adr/|doc/adr)", f)][:30]
     return result
+
+
+def _detect_global_noindex(
+    repo: Repo,
+    files: List[str],
+    meta_files: List[str],
+    seo_files: List[str],
+    html: List[str],
+    has_public_seo: bool,
+) -> Optional[Tuple[str, str]]:
+    """Detect app-wide noindex or Disallow: / directives identifying private/authenticated web apps."""
+    header_cfgs = [
+        f for f in files
+        if re.search(r"(?:^|/)(?:next|nuxt)\.config\.\w+$|(?:^|/)(?:vercel\.json|middleware\.(?:t|j)s|_headers)$", f)
+        and not is_test_path(f) and not is_fixture_path(f)
+    ]
+    for f in header_cfgs:
+        t = repo.read(f) or ""
+        if re.search(r"X-Robots-Tag", t, re.I) and re.search(r"\bnoindex\b", t, re.I):
+            if re.search(r"source\s*:\s*['\"`]/(?:\(\.\*\)|:path|[*$])", t) or re.search(r"^/\*\s*$", t, re.M):
+                return (f, "global X-Robots-Tag: noindex in headers config")
+            if "middleware." in f and not re.search(r"pathname\.(?:startsWith|match|includes)\(['\"`]/(?:admin|dashboard|app|internal|preview)", t):
+                return (f, "middleware sets X-Robots-Tag: noindex")
+            if not re.search(r"source\s*:", t):
+                return (f, "headers config sets X-Robots-Tag: noindex")
+
+    root_shells = [
+        f for f in meta_files
+        if re.search(r"(?:^|/)(?:src/)?(?:app|pages)/(?:layout|_document|_app)\.(?:t|j)sx?$", f)
+        or (not has_public_seo and re.search(r"(?:^|/)(?:layout|_document|_app)\.(?:t|j)sx?$", f))
+    ] + html[:20]
+    for f in root_shells:
+        t = repo.read(f) or ""
+        if (
+            re.search(r"\brobots\s*:\s*\{[^}]{0,120}\bindex\s*:\s*false\b", t, re.S)
+            or re.search(r"\brobots\s*:\s*['\"][^'\"]*noindex", t, re.I)
+            or re.search(r"<meta\b[^>]+name\s*=\s*['\"]robots['\"][^>]+content\s*=\s*['\"][^'\"]*noindex", t, re.I)
+            or re.search(r"<meta\b[^>]+content\s*=\s*['\"][^'\"]*noindex[^>]+name\s*=\s*['\"]robots['\"]", t, re.I)
+        ):
+            return (f, "root metadata sets robots noindex")
+
+    for f in seo_files:
+        t = repo.read(f) or ""
+        if (f.endswith("robots.txt") and re.search(r"^disallow:\s*/\s*$", t, re.I | re.M)) or (
+            re.search(r"robots\.(?:t|j)s$", f) and re.search(r"disallow\s*:\s*['\"]/\s*['\"]", t, re.I)
+        ):
+            return (f, "robots rules disallow root path (/)")
+    return None
 
 
 def _discover_unit(repo: Repo, unit: str, units: List[str]) -> Dict:
@@ -635,20 +686,34 @@ def _discover_unit(repo: Repo, unit: str, units: List[str]) -> Dict:
             sig.add("library", "weak", evidence("file", base + "package.json:1", note="package exports without app framework", source="discover"))
     if sources:
         sig.add("code", "strong", evidence("discovery", note=f"{len(sources)} source files", source="discover"))
-    # Public, indexable pages: explicit SEO artifacts are strong; SSR/SSG frameworks or plain HTML pages are only a hint (could be an internal app).
+    # Public, indexable pages vs intentional noindex apps: explicit SEO artifacts are strong; global noindex suppresses weak SSR heuristics.
     html = [f for f in files if f.endswith((".html", ".htm")) and not is_test_path(f) and not is_fixture_path(f)]
     seo_files = [f for f in files if re.search(r"(?:^|/)(?:public/|static/)?(?:robots\.txt|sitemap[^/]*\.xml)$|(?:^|/)app/(?:robots|sitemap)\.(?:t|j)s$|next-sitemap\.config", f)]
     meta_files = [f for f in files if re.search(r"(?:^|/)(?:app|pages)/(?:\([^)]+\)/|\[[^\]]+\]/)*(?:layout|page|_document|_app|index)\.(?:t|j)sx?$", f) and not is_test_path(f) and not is_fixture_path(f)]
-    has_app_seo_metadata = any(re.search(r"\b(?:metadataBase|openGraph|alternates|NextSeo)\b|application/ld\+json|\brobots\s*:\s*\{", repo.read(f) or "") for f in meta_files[:40])
+
+    def _is_positive_seo_meta(text: str) -> bool:
+        if re.search(r"\b(?:metadataBase|openGraph|alternates|NextSeo)\b|application/ld\+json", text):
+            return True
+        m_rob = re.search(r"\brobots\s*:\s*\{([^}]*)\}", text, re.S)
+        return bool(m_rob and not re.search(r"\bindex\s*:\s*false\b", m_rob.group(1)))
+
+    has_app_seo_metadata = any(_is_positive_seo_meta(repo.read(f) or "") for f in meta_files[:40])
     has_static_meta = (not sig.strength("spa")) and any(re.search(r'<meta\s+name=["\']description', repo.read(f) or "") for f in html[:50])
-    # A robots.txt with Disallow: / and no sitemap/SEO metadata signals a private app blocking crawlers, not a public SEO site.
     non_disallow_seo = [
         f for f in seo_files
-        if not (f.endswith("robots.txt") and re.search(r"(?im)^disallow:\s*/\s*$", repo.read(f) or ""))
+        if not (
+            (f.endswith("robots.txt") and re.search(r"(?im)^disallow:\s*/\s*$", repo.read(f) or ""))
+            or (re.search(r"robots\.(?:t|j)s$", f) and re.search(r"disallow\s*:\s*['\"]/\s*['\"]", repo.read(f) or ""))
+        )
     ]
+    noindex_ref = _detect_global_noindex(repo, files, meta_files, seo_files, html, bool(non_disallow_seo))
+    if noindex_ref:
+        sig.add("noindex_app", "strong", evidence("file", noindex_ref[0] + ":1", note=noindex_ref[1], source="discover"))
     if non_disallow_seo or has_app_seo_metadata or has_static_meta:
         ref_file = (non_disallow_seo or meta_files or html)[0]
         sig.add("content_site", "strong", evidence("file", ref_file + ":1", note="SEO artifacts (robots/sitemap/SEO metadata)", source="discover"))
+    elif noindex_ref and not sig.strength("content_site"):
+        pass  # Global noindex app without public SEO artifacts or content directories: leave content_site unset.
     elif html and not sig.strength("http_server"):
         sig.add("content_site", "weak", evidence("file", html[0] + ":1", note="static HTML pages (public site or internal tool?)", source="discover"))
     elif any(t["name"] in ("next", "nuxt", "astro", "@remix-run/react", "@sveltejs/kit", "gatsby") for ts in techs.values() for t in ts):
@@ -738,7 +803,7 @@ def _repo_level_signals(repo: Repo) -> SignalSet:
     sig = SignalSet()
     for f in repo.files:
         name = Path(f).name
-        if is_fixture_path(f):
+        if is_fixture_path(f) or is_agent_meta_path(f):
             continue
         if is_containerfile_path(f):
             sig.add("docker", "strong", evidence("file", f + ":1", note="container build file", source="discover"))

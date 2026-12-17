@@ -79,7 +79,7 @@
     {
       "id": "FE-STATE-001",
       "title": "Async UI handles loading, empty, error and success states",
-      "category": "reliability",
+      "category": "ux",
       "description": "Missing error and empty states leave users stuck or misled.",
       "applies": {
         "signals": [
@@ -102,7 +102,7 @@
     {
       "id": "FE-ERR-001",
       "title": "Unexpected UI errors are contained and reported",
-      "category": "reliability",
+      "category": "ux",
       "description": "Error boundaries/error pages prevent a white screen and report to error tracking.",
       "applies": {
         "signals": [
@@ -375,7 +375,7 @@
     {
       "id": "FE-ROUTE-001",
       "title": "Client-side routes survive deep links and refresh",
-      "category": "reliability",
+      "category": "ux",
       "description": "SPAs need a server/hosting fallback to index.html and must restore state from the URL; otherwise refresh and shared links return 404 or blank pages.",
       "applies": {
         "signals": [

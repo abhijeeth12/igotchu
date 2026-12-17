@@ -205,6 +205,83 @@ class TestResearchIntelligence(unittest.TestCase):
         self.assertEqual(comps["summary"]["entrypoints"], 0)
         self.assertEqual(comps["summary"]["infrastructure_cicd"], 1)
 
+    def test_research_token_noise_filter_dedup_and_stack_components(self):
+        # Storage, ICMP, vector SVG icons, and .claude/AGENTS files must not trigger AI components
+        for rel, body in (
+            ("src/storage/s3.ts", "export function putObject() {}\n"),
+            ("pkg/ping/icmp_job.go", "package ping\nfunc Run() {}\n"),
+            ("components/icons/vector.tsx", "export function VectorIcon() { return <svg />; }\n"),
+            ("AGENTS.md", "# Claude & OpenAI instructions\n"),
+            (".claude/settings.json", '{"rag": true, "mcp": true}\n'),
+        ):
+            p = os.path.join(self.temp_dir, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(body)
+        comps = reconstruct_components(self.temp_dir)
+        self.assertEqual(comps["summary"]["ai_agent_infrastructure"], 0)
+
+        # Deduplicate matching (component, topic) rows and merge sources
+        e1 = record_research(
+            self.temp_dir,
+            component="payments-stripe-webhooks",
+            topic="Stripe Webhook Verification",
+            questions=["Is signature verified?"],
+            sources=[{"url": "https://docs.stripe.com/webhooks", "title": "Stripe Webhooks"}],
+            findings="Signature checked on raw body.",
+            applicability="Stripe route",
+            research_type="security-advisory",
+        )
+        e2 = record_research(
+            self.temp_dir,
+            component="Payments Stripe Webhooks",
+            topic="stripe-webhook-verification",
+            questions=["Is event.id deduplicated?"],
+            sources=[{"url": "https://owasp.org/webhook", "title": "OWASP Webhook Security"}],
+            findings="Idempotency table prevents replay.",
+            applicability="Stripe route",
+            research_type="security-advisory",
+        )
+        self.assertEqual(e1["id"], e2["id"])
+        from igc.research import load_research
+        loaded = load_research(self.temp_dir)
+        self.assertEqual(len(loaded["entries"]), 1)
+        self.assertEqual(len(loaded["entries"][0]["sources"]), 2)
+
+        # Stack-prefixed component names satisfy verify_research_completeness without duplicate generic rows
+        audit_dir = os.path.join(self.temp_dir, ".igotchu", "audits", "res-stack-001")
+        record_research(
+            self.fixture_dir,
+            component="api-express-routes",
+            topic="Express Auth Guards",
+            questions=["Are routes protected?"],
+            sources=[{"url": "https://expressjs.com/sec", "title": "Express Security"}],
+            findings="Auth middleware inspected.",
+            applicability="Applies to all routes.",
+            candidate_checks=["BE-AUTH-001"],
+        )
+        record_research(
+            self.fixture_dir,
+            component="payments-stripe-webhooks",
+            topic="Stripe Signature Validation",
+            questions=["Is raw body checked?"],
+            sources=[{"url": "https://docs.stripe.com/webhooks", "title": "Stripe Docs"}],
+            findings="Single source note for warning test.",
+            applicability="Stripe route",
+        )
+        record_research(
+            self.fixture_dir,
+            component="database-prisma-postgres",
+            topic="Prisma Transaction Concurrency",
+            questions=["Are locks used?"],
+            sources=[{"url": "https://prisma.io/tx", "title": "Prisma Tx"}],
+            findings="Transaction isolation checked.",
+            applicability="Order mutations.",
+        )
+        res = verify_research_completeness(audit_dir, self.fixture_dir)
+        self.assertTrue(res["complete"], res["gaps"])
+        self.assertGreater(len(res["quality_warnings"]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

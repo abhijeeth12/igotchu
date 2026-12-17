@@ -244,9 +244,59 @@ class OtherDomains(unittest.TestCase):
             (root / "public").mkdir()
             (root / "public" / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
             l = audit(str(root))
-            self.assertEqual(l["discovery"]["signals"]["content_site"], "weak")
+            self.assertEqual(l["discovery"]["signals"]["noindex_app"], "strong")
+            self.assertNotIn("content_site", l["discovery"]["signals"])
+            self.assertEqual(prov(l, "SEO-META-001"), "NOT APPLICABLE")
             self.assertEqual(prov(l, "FE-UX-002"), "UNVERIFIED")
             self.assertEqual(check(l, "FE-PERF-001")["findings"], [])
+
+    def test_noindex_next_config_and_hybrid_saas_separation(self):
+        import tempfile
+        from pathlib import Path
+        from igc.catalog import catalog_index, dimension, load_catalog
+
+        cat = catalog_index(load_catalog())
+        self.assertEqual(dimension(cat["SEO-INDEX-001"]), "Security & Safety")
+        self.assertIn("noindex_app", cat["SEO-INDEX-001"]["applies"]["signals"])
+        for cid in ("FE-STATE-001", "FE-ERR-001", "FE-ROUTE-001"):
+            self.assertEqual(dimension(cat[cid]), "Frontend & UX")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "package.json").write_text('{"name": "priv-dash", "dependencies": {"next": "16.0.0", "react": "^19.0.0"}}', encoding="utf-8")
+            (root / "next.config.mjs").write_text(
+                'export default { async headers() { return [{ source: "/:path((?!auth|^$).*)*", headers: [{ key: "X-Robots-Tag", value: "noindex" }] }]; } };\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "app").mkdir(parents=True)
+            (root / "src" / "app" / "layout.tsx").write_text(
+                'export const metadata = { title: "App" }; export default function L({children}:any){return <html lang="en"><body>{children}</body></html>;}',
+                encoding="utf-8",
+            )
+            l = audit(str(root))
+            self.assertEqual(l["discovery"]["signals"]["noindex_app"], "strong")
+            self.assertNotIn("content_site", l["discovery"]["signals"])
+            self.assertEqual(prov(l, "SEO-META-001"), "NOT APPLICABLE")
+            self.assertEqual(prov(l, "SEO-CRAWL-001"), "NOT APPLICABLE")
+            self.assertEqual(prov(l, "SEO-INDEX-001"), "UNVERIFIED")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "package.json").write_text('{"name": "hybrid-app", "dependencies": {"next": "16.0.0", "react": "^19.0.0"}}', encoding="utf-8")
+            (root / "next.config.mjs").write_text(
+                'export default { async headers() { return [{ source: "/dashboard/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex" }] }]; } };\n',
+                encoding="utf-8",
+            )
+            (root / "public").mkdir()
+            (root / "public" / "sitemap.xml").write_text("<urlset></urlset>", encoding="utf-8")
+            (root / "src" / "app").mkdir(parents=True)
+            (root / "src" / "app" / "layout.tsx").write_text(
+                'export const metadata = { metadataBase: new URL("https://example.com") }; export default function L({children}:any){return <html lang="en"><body>{children}</body></html>;}',
+                encoding="utf-8",
+            )
+            l_hyb = audit(str(root))
+            self.assertEqual(l_hyb["discovery"]["signals"]["content_site"], "strong")
+            self.assertNotIn("noindex_app", l_hyb["discovery"]["signals"])
 
     def test_deps_vulns_supports_pnpm_and_preserves_critical_advisories(self):
         import json

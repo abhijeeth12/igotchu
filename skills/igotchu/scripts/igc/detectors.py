@@ -23,7 +23,8 @@ import tempfile
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-from .util import Repo, git_ignored, is_containerfile_path, is_fixture_path, is_test_path, redact, run, snippet
+from .util import (Repo, git_ignored, is_agent_meta_path, is_containerfile_path, is_fixture_path,
+                   is_test_path, is_unimported_example, redact, run, snippet)
 
 REGISTRY: Dict[str, Callable] = {}
 
@@ -96,8 +97,19 @@ class Ctx:
         return signal in self.d["signals"]
 
     def code_files(self, exts=CODE_EXT, include_tests: bool = False) -> List[str]:
-        return [f for f in self.repo.files if f.endswith(exts)
-                and (include_tests or not (is_test_path(f) or is_fixture_path(f)))]
+        return [
+            f for f in self.repo.files
+            if f.endswith(exts)
+            and not is_agent_meta_path(f)
+            and (include_tests or not (is_test_path(f) or is_fixture_path(f) or is_unimported_example(self.repo, f)))
+        ]
+
+    def app_files(self, include_tests: bool = False) -> List[str]:
+        return [
+            f for f in self.repo.files
+            if not is_agent_meta_path(f)
+            and (include_tests or not (is_test_path(f) or is_fixture_path(f) or is_unimported_example(self.repo, f)))
+        ]
 
     def result(self, name: str) -> Result:
         if name not in self._results:
@@ -868,15 +880,18 @@ def _route_inventory(ctx: Ctx) -> List[Dict]:
                 routes.append({"file": f, "line": i, "framework": kind, "method": method, "path": path, "auth": auth,
                                "public_hint": bool(PUBLIC_PATH.search(path) or re.search(r"(?i)webhook|health|(?:^|/)(?:login|public)[^/]*$", f)), "role_check": bool(ROLE_HINT.search(" ".join(ctx_lines))),
                                "has_id_param": bool(re.search(r":\w*id\b|\{\w*id\}|<(?:\w+:)?\w*id>|\[\w*id\]", path, re.I))})
-    for f in ctx.repo.files:
-        m = re.search(r"(?:^|/)(?:src/)?(app|pages/api)/(.*?)(?:/route|/index)?\.(?:t|j)sx?$", f)
-        if not m or is_test_path(f) or is_fixture_path(f):
+    for f in ctx.app_files():
+        m = re.search(r"(?:^|/)(?:src/)?(app|pages/api)(?:/(.*?))?(?:/route|/index)?\.(?:t|j)sx?$", f)
+        if not m:
             continue
-        if m.group(1) == "app" and not re.search(r"/route\.(?:t|j)sx?$", f):
+        if m.group(1) == "app" and not re.search(r"(?:^|/)route\.(?:t|j)sx?$", f):
             continue
         text = ctx.repo.read(f) or ""
         methods = re.findall(r"export\s+(?:async\s+)?(?:function|const)\s+(GET|POST|PUT|PATCH|DELETE)\b", text) or (["ANY"] if m.group(1) == "pages/api" else [])
-        path = "/" + ("api/" if m.group(1) == "pages/api" else "") + re.sub(r"\(.*?\)/?", "", m.group(2))
+        sub = re.sub(r"\([^)]+\)/?", "", (m.group(2) or "")).strip("/")
+        if sub == "route":
+            sub = ""
+        path = "/" + ("api/" if m.group(1) == "pages/api" else "") + sub
         for meth in methods:
             line = next((i for i, l in enumerate(text.splitlines(), 1) if re.search(rf"\b{meth}\b", l)), 1)
             routes.append({"file": f, "line": line, "framework": "next", "method": meth, "path": path,
@@ -939,8 +954,11 @@ def d_webhooks(ctx: Ctx, res: Result) -> None:
                         r"Webhook\([^)]*\)\.verify|verifyHeader|WebhookSignature", re.I)
     routes = ctx.result("routes").artifacts.get("routes", [])
     files = {r["file"] for r in routes if re.search(r"(?i)webhook", r["path"]) or (re.search(r"(?i)webhook", r["file"]) and r["method"] in ("POST", "ANY", "ALL"))}
-    for f in ctx.code_files(JS_EXT + PY_EXT + (".go", ".rb", ".php")):
-        if re.search(r"(?i)webhook", Path(f).name) and re.search(r"(?m)^\s*(?:export\s+(?:async\s+)?function|(?:async\s+)?def\s+\w*webhook|router\.post|app\.post|func\s+\w*Webhook)", ctx.repo.read(f) or ""):
+    non_ui_webhook_exts = (".js", ".mjs", ".cjs", ".ts", ".mts", ".cts") + PY_EXT + (".go", ".rb", ".php")
+    for f in ctx.code_files(non_ui_webhook_exts):
+        if re.search(r"(?i)(?:^|/)(?:ui|components|icons?|modals?|sheets?|views|lib|utils?|helpers?|types?|schemas?|seeds?)/|(?:converters?|serializers?|types?|schemas?|errors?|constants?)\.", f):
+            continue
+        if re.search(r"(?i)webhook", f) and re.search(r"(?m)^\s*(?:export\s+(?:async\s+)?function\s+(?:POST|PUT|PATCH|handler|\w*webhook)|(?:async\s+)?def\s+\w*webhook|router\.post|app\.post|func\s+\w*Webhook)", ctx.repo.read(f) or ""):
             files.add(f)
     if not files:
         res.na["BE-WEBHOOK-001"] = "No webhook handler files or webhook route paths found."
@@ -951,7 +969,13 @@ def d_webhooks(ctx: Ctx, res: Result) -> None:
         line = next((i for i, l in enumerate(lines, 1) if re.search(r"(?i)webhook", l)), 1)
         m = verify.search(text)
         if m:
-            res.observe("BE-WEBHOOK-001", f"Signature verification call ({m.group(0)})", f, text.count("\n", 0, m.start()) + 1)
+            sig_line = text.count("\n", 0, m.start()) + 1
+            m_plat = re.search(r"process\.env\.VERCEL\s*!==\s*['\"]1['\"]", text)
+            if m_plat:
+                plat_line = text.count("\n", 0, m_plat.start()) + 1
+                res.finding("BE-WEBHOOK-001", f, plat_line, "Webhook signature verification bypassed when VERCEL !== '1' (fails open in self-hosted production)", "medium")
+            else:
+                res.observe("BE-WEBHOOK-001", f"Signature verification call ({m.group(0)})", f, sig_line)
         else:
             money = re.search(r"payment_intent|checkout\.session|charge\.|invoice\.|order\.paid|payment\.captured|subscription", text)
             res.finding("BE-WEBHOOK-001", f, line, "Webhook handler without visible signature verification" + (" (handles payment events)" if money else ""),
@@ -1063,7 +1087,11 @@ MONEY_NAME = r"[\"`]?\w*(?:price|amount|total|balance|cost|fee|subtotal|tax|payo
 
 @detector("schema")
 def d_schema(ctx: Ctx, res: Result) -> None:
-    files = [f for f in ctx.repo.files if not is_fixture_path(f) and (f.endswith((".prisma", ".sql")) or re.search(r"models?\.py$|/models/|entities/|schema\.(?:t|j)s$|/db/", f))]
+    files = [
+        f for f in ctx.app_files()
+        if f.endswith((".prisma", ".sql", ".py", ".ts", ".js", ".rb", ".go"))
+        and (f.endswith((".prisma", ".sql")) or re.search(r"models?\.py$|/models/|entities/|schema\.(?:t|j)s$|/db/", f))
+    ]
     rules = [
         (re.compile(rf"(?i)^\s*{MONEY_NAME}\s+Float\b"), "Prisma Float used for money"),
         (re.compile(rf"(?i)\b{MONEY_NAME}\s+(?:float|double(?:\s+precision)?|real)\b"), "SQL floating type used for money"),
@@ -1122,7 +1150,7 @@ MIG_CODE_RULES = [
 @detector("migrations")
 def d_migrations(ctx: Ctx, res: Result) -> None:
     from .discover import MIGRATION_PATH_RE
-    migs = [f for f in ctx.repo.files if (MIGRATION_PATH_RE.search(f) or re.search(r"/migrations/\d{4}_[^/]+\.py$", f)) and not is_fixture_path(f)]
+    migs = [f for f in ctx.app_files() if (MIGRATION_PATH_RE.search(f) or re.search(r"/migrations/\d{4}_[^/]+\.py$", f))]
     only = set(ctx.options.get("changed_files") or [])
     if only:
         migs = [m for m in migs if m in only]
@@ -1595,7 +1623,7 @@ def _dotted_name(node: ast.AST) -> str:
 
 @detector("frontend")
 def d_frontend(ctx: Ctx, res: Result) -> None:
-    ui = [f for f in ctx.repo.files if f.endswith(UI_EXT) and not is_test_path(f) and not is_fixture_path(f) and "/stories/" not in f]
+    ui = [f for f in ctx.app_files() if f.endswith(UI_EXT) and "/stories/" not in f]
     if not ui:
         for c in ("FE-A11Y-001", "FE-A11Y-002", "FE-A11Y-003", "FE-ERR-001", "FE-PERF-001", "FE-UX-002"):
             res.na[c] = "No UI source files (.jsx/.tsx/.vue/.svelte/.astro/.html) found."
@@ -1644,11 +1672,11 @@ def d_frontend(ctx: Ctx, res: Result) -> None:
             boundary = boundary or f
         for m in re.finditer(r"import\s+(?:_|\*\s+as\s+_)\s+from\s+['\"]lodash['\"]|from\s+['\"]moment['\"]|import\s+\*\s+as\s+\w*Icons?\s+from", text):
             res.finding("FE-PERF-001", f, text.count("\n", 0, m.start()) + 1, "Wholesale import of a heavy library", "low", m.group(0))
-    for asset in ctx.repo.files:
+    for asset in ctx.app_files():
         low_a = asset.lower()
         if any(seg in low_a for seg in ("app-tests/", "visual-regression/", "screenshots/", "__screenshots__/", "/e2e/", "cypress/", "playwright/", ".storybook/")):
             continue
-        if low_a.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif")) and not is_test_path(asset) and not is_fixture_path(asset):
+        if low_a.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif")):
             full_asset = os.path.join(ctx.repo.root, asset)
             try:
                 sz = os.path.getsize(full_asset)
@@ -1677,8 +1705,13 @@ def d_frontend(ctx: Ctx, res: Result) -> None:
 
 @detector("seo")
 def d_seo(ctx: Ctx, res: Result) -> None:
-    files = ctx.repo.files
-    robots = [f for f in files if re.search(r"(?:^|/)(?:public/|static/)?robots\.txt$|(?:^|/)app/robots\.(?:t|j)s$|robots\.txt\.(?:t|j)s$", f) and not is_fixture_path(f)]
+    if ctx.strong("noindex_app") and not ctx.strong("content_site"):
+        msg = "Application blocks indexing globally (noindex_app); public SEO checks do not apply."
+        for c in ("SEO-META-001", "SEO-CRAWL-001", "SEO-CRAWL-002", "SEO-CANON-001"):
+            res.na[c] = msg
+        return
+    files = ctx.app_files()
+    robots = [f for f in files if re.search(r"(?:^|/)(?:public/|static/)?robots\.txt$|(?:^|/)app/robots\.(?:t|j)s$|robots\.txt\.(?:t|j)s$", f)]
     if robots:
         t = ctx.repo.read(robots[0]) or ""
         if robots[0].endswith(".txt") and re.search(r"(?im)^user-agent:\s*\*\s*$", t) and re.search(r"(?im)^disallow:\s*/\s*$", t):
@@ -1694,7 +1727,7 @@ def d_seo(ctx: Ctx, res: Result) -> None:
     else:
         res.finding("SEO-CRAWL-002", "(repository root)", 1, "No sitemap or sitemap generator found", "medium")
     meta = canon = None
-    for f in [x for x in files if x.endswith(UI_EXT + JS_EXT) and not is_fixture_path(x)]:
+    for f in [x for x in files if x.endswith(UI_EXT + JS_EXT)]:
         text = ctx.repo.read(f) or ""
         if not meta and re.search(r"export const metadata|generateMetadata|<meta\s+name=['\"]description|useHead\(|useSeoMeta|<svelte:head>|NextSeo|<Head>", text):
             meta = f
@@ -1736,7 +1769,7 @@ def d_llm(ctx: Ctx, res: Result) -> None:
                     res.finding("AI-COST-001", f, i + 1, "Model call without an output token limit", "medium", line)
         if has_llm and re.search(r"(?<![\w.])(?:eval|exec)\s*\(|new Function\(", text) and not any(x["file"] == f and x["check"] == "AI-OUT-001" for x in res.findings):
             res.finding("AI-OUT-001", f, 1, "File calls an LLM and also uses eval/exec (trace whether model output can reach it)", "low")
-    evals = [f for f in ctx.repo.files if re.search(r"(?i)(?:^|/)evals?/|promptfoo[^/]*\.ya?ml$|(?:^|/)(?:[^/]*[_.-])?evals?(?:[_.-][^/]*)?\.(?:py|ts|js|ya?ml|jsonl)$", f)]
+    evals = [f for f in ctx.repo.app_files() if re.search(r"(?i)(?:^|/)evals?/|promptfoo[^/]*\.ya?ml$|(?:^|/)(?:[^/]*[_.-])?evals?(?:[_.-][^/]*)?\.(?:py|ts|js|ya?ml|jsonl)$", f) and not is_fixture_path(f)]
     eval_deps = [t["label"] for u in ctx.d["units"] for t in u["technologies"].get("llm_eval", [])]
     if evals or eval_deps:
         res.observe("AI-EVAL-001", f"Evaluation assets: {', '.join((evals[:3] + eval_deps)[:4])}", evals[0] if evals else None, 1)
