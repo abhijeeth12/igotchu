@@ -1,0 +1,2106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Igotchu Production-Readiness Audit</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236347f5'/%3E%3Ctext x='16' y='21' font-family='sans-serif' font-size='14' font-weight='800' fill='white' text-anchor='middle'%3EIG%3C/text%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg-canvas: #fafbfd;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f4f6fa;
+      --bg-code: #0f172a;
+
+      --text-primary: #182230;
+      --text-secondary: #475467;
+      --text-muted: #667085;
+
+      --border: #eaecf0;
+      --border-strong: #d0d5dd;
+
+      --sky-head: #bae0fe;
+      --sky-body: #e5f3ff;
+      --sky-text: #0c4a6e;
+      --sky-solid: #3898ec;
+
+      --mint-head: #b5efe9;
+      --mint-body: #e4faf7;
+      --mint-text: #115e59;
+      --mint-solid: #14b8a6;
+
+      --lav-head: #d5c8fe;
+      --lav-body: #f1ecff;
+      --lav-text: #4c1d95;
+      --lav-solid: #7c5dfa;
+
+      --honey-head: #fad98d;
+      --honey-body: #fef4da;
+      --honey-text: #78350f;
+      --honey-solid: #e59a1a;
+
+      --rose-head: #fecdd3;
+      --rose-body: #fff0f2;
+      --rose-text: #881337;
+      --rose-solid: #e11d48;
+
+      --accent: #6347f5;
+      --accent-soft: #f1ecff;
+      --accent-text: #4c1d95;
+
+      --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.03);
+      --shadow-sm: 0 2px 8px rgba(16, 24, 40, 0.04);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg-canvas: #050506;
+      --bg-surface: #0b0c0e;
+      --bg-subtle: #141519;
+      --bg-code: #040405;
+
+      --text-primary: #f5f5f7;
+      --text-secondary: #c7c9d1;
+      --text-muted: #8b8f9a;
+
+      --border: #1e2026;
+      --border-strong: #2d3039;
+
+      --sky-head: #112438;
+      --sky-body: #0b1623;
+      --sky-text: #8cc8ff;
+      --sky-solid: #60a5fa;
+
+      --mint-head: #0e2a27;
+      --mint-body: #091a18;
+      --mint-text: #5eead4;
+      --mint-solid: #2dd4bf;
+
+      --lav-head: #1d1736;
+      --lav-body: #120f22;
+      --lav-text: #c4b5fd;
+      --lav-solid: #a78bfa;
+
+      --honey-head: #281e0c;
+      --honey-body: #171208;
+      --honey-text: #fcd34d;
+      --honey-solid: #fbbf24;
+
+      --rose-head: #2e1118;
+      --rose-body: #1a0b0f;
+      --rose-text: #fda4af;
+      --rose-solid: #fb7185;
+
+      --accent: #8b74ff;
+      --accent-soft: rgba(139, 116, 255, 0.15);
+      --accent-text: #c4b5fd;
+
+      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
+      --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.65);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14.5px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select { font-family: inherit; }
+    a { color: var(--accent-text); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre { font-family: var(--font-mono); }
+    .tnum { font-variant-numeric: tabular-nums; }
+
+    .inline-code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 18px 32px 0 32px;
+    }
+
+    .topbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+      padding-bottom: 16px;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--lav-head);
+      color: var(--lav-text);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+      flex-shrink: 0;
+    }
+
+    .target-meta h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+
+    .target-sub {
+      color: var(--text-muted);
+      font-size: 12.5px;
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn:hover { background: var(--bg-subtle); }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover { filter: brightness(1.06); background: var(--accent); }
+
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 6px 10px;
+    }
+    .btn-ghost:hover { background: var(--bg-subtle); color: var(--text-primary); }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav-tabs::-webkit-scrollbar { display: none; }
+
+    .nav-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 2px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .nav-tab:hover { color: var(--text-primary); }
+    .nav-tab.active {
+      color: var(--accent-text);
+      border-bottom-color: var(--accent);
+    }
+
+    .tab-count {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+    }
+    .nav-tab.active .tab-count {
+      background: var(--lav-body);
+      color: var(--lav-text);
+    }
+
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 32px 32px 64px 32px;
+    }
+
+    .view-panel { display: none; }
+    .view-panel.active { display: block; }
+
+    .disposition-hero {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px 32px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 28px;
+    }
+
+    .disposition-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 28px;
+      flex-wrap: wrap;
+    }
+
+    .disposition-main {
+      flex: 1 1 500px;
+      min-width: 280px;
+    }
+
+    .disposition-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--rose-body);
+      color: var(--rose-text);
+      margin-bottom: 12px;
+    }
+    .disposition-eyebrow.ready { background: var(--mint-body); color: var(--mint-text); }
+    .disposition-eyebrow.cond { background: var(--honey-body); color: var(--honey-text); }
+    .disposition-eyebrow.unest { background: var(--lav-body); color: var(--lav-text); }
+
+    .disposition-headline {
+      margin: 0 0 8px 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+    }
+
+    .disposition-why {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 14.5px;
+      max-width: 680px;
+    }
+
+    .disposition-delta {
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .disposition-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    .gate-drawer {
+      margin-top: 22px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      display: none;
+    }
+    .gate-drawer.open { display: block; }
+
+    .gate-stepper {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    .gate-step {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+      font-size: 12.5px;
+    }
+
+    .gate-step.triggered {
+      background: var(--rose-body);
+      color: var(--rose-text);
+    }
+    .gate-step.triggered-unest { background: var(--lav-body); color: var(--lav-text); }
+    .gate-step.triggered-cond { background: var(--honey-body); color: var(--honey-text); }
+    .gate-step.triggered-ready { background: var(--mint-body); color: var(--mint-text); }
+
+    .gate-step-title { font-weight: 700; margin-bottom: 4px; }
+    .gate-step-desc { font-size: 12px; opacity: 0.85; line-height: 1.45; }
+
+    .pastel-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 20px;
+      margin-bottom: 32px;
+    }
+
+    .pastel-card {
+      border: none;
+      background: var(--bg-surface);
+      padding: 0;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+      box-shadow: var(--shadow-xs);
+    }
+
+    [data-theme="dark"] .pastel-card {
+      border: 1px solid var(--border);
+    }
+
+    .pastel-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .pastel-card-head {
+      padding: 13px 20px;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border-bottom: 1.5px solid rgba(255, 255, 255, 0.85);
+    }
+
+    [data-theme="dark"] .pastel-card-head {
+      border-bottom-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .pastel-card-body { padding: 20px 20px 22px 20px; }
+
+    .pastel-num {
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 6px;
+    }
+
+    .pastel-sub { font-size: 13px; font-weight: 500; opacity: 0.85; }
+
+    .tone-honey .pastel-card-head { background: var(--honey-head); color: var(--honey-text); }
+    .tone-honey .pastel-card-body { background: var(--honey-body); color: var(--honey-text); }
+
+    .tone-lav .pastel-card-head { background: var(--lav-head); color: var(--lav-text); }
+    .tone-lav .pastel-card-body { background: var(--lav-body); color: var(--lav-text); }
+
+    .tone-sky .pastel-card-head { background: var(--sky-head); color: var(--sky-text); }
+    .tone-sky .pastel-card-body { background: var(--sky-body); color: var(--sky-text); }
+
+    .tone-mint .pastel-card-head { background: var(--mint-head); color: var(--mint-text); }
+    .tone-mint .pastel-card-body { background: var(--mint-body); color: var(--mint-text); }
+
+    .overview-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px 28px;
+      box-shadow: var(--shadow-xs);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .card-title { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.015em; }
+    .card-sub { margin: 4px 0 0 0; font-size: 13px; color: var(--text-muted); }
+
+    .dim-list { display: flex; flex-direction: column; gap: 14px; }
+
+    .dim-row {
+      padding: 16px 18px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dim-row:hover { border-color: var(--accent); background: var(--bg-subtle); }
+
+    .dim-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .dim-name { font-weight: 700; font-size: 14px; color: var(--text-primary); }
+    .dim-meta { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--text-muted); }
+
+    .stacked-bar {
+      height: 7px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      overflow: hidden;
+      display: flex;
+      gap: 2px;
+    }
+
+    .seg-crit { background: var(--rose-solid); }
+    .seg-high { background: var(--honey-solid); }
+    .seg-imp { background: var(--sky-solid); }
+    .seg-unv { background: var(--lav-solid); }
+    .seg-pass { background: var(--mint-solid); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+
+    .badge-blocker { background: var(--rose-body); color: var(--rose-text); }
+    .badge-major { background: var(--honey-body); color: var(--honey-text); }
+    .badge-improve { background: var(--sky-body); color: var(--sky-text); }
+    .badge-unv { background: var(--lav-body); color: var(--lav-text); }
+    .badge-blocked { background: var(--honey-body); color: var(--honey-text); }
+    .badge-pass { background: var(--mint-body); color: var(--mint-text); }
+    .badge-accepted { background: var(--lav-body); color: var(--lav-text); }
+    .badge-neutral { background: var(--bg-subtle); color: var(--text-secondary); }
+
+    .part-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .part-box {
+      padding: 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+    }
+
+    .part-box-label { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .part-box-val { font-size: 20px; font-weight: 800; margin-top: 4px; }
+    .part-box-note { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+
+    .hotspot-list { display: flex; flex-direction: column; gap: 10px; }
+    .hotspot-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      cursor: pointer;
+      font-size: 13px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .hotspot-row:hover { border-color: var(--accent); background: var(--bg-subtle); }
+
+    .triage-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      padding: 4px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .seg-btn.active { background: var(--lav-body); color: var(--lav-text); }
+
+    .filter-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .search-input {
+      width: 240px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: 13px;
+    }
+
+    .select-input {
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .active-chips {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .filter-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: var(--lav-body);
+      color: var(--lav-text);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .filter-chip button {
+      border: none;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+      padding: 0;
+      font-weight: 800;
+      font-size: 14px;
+      line-height: 1;
+    }
+
+    .master-detail {
+      display: grid;
+      grid-template-columns: 380px minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    .queue-pane {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      max-height: calc(100vh - 220px);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .queue-header {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .queue-list { overflow-y: auto; }
+
+    .queue-item {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      transition: background 0.12s;
+      border-left: 3px solid transparent;
+    }
+    .queue-item:last-child { border-bottom: none; }
+    .queue-item:hover { background: var(--bg-subtle); }
+    .queue-item.selected { background: var(--sky-body); border-left-color: var(--sky-solid); }
+    .queue-item.resolved-local { opacity: 0.55; }
+
+    .queue-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .queue-item-id { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); }
+
+    .queue-item-title {
+      font-weight: 600;
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+
+    .queue-item-path {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .detail-pane {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px 32px;
+      box-shadow: var(--shadow-xs);
+      min-height: 520px;
+    }
+
+    .detail-header {
+      padding-bottom: 22px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 24px;
+    }
+
+    .detail-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .detail-title {
+      margin: 0 0 10px 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.35;
+    }
+
+    .detail-quiet-meta {
+      font-size: 13px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .section-block { margin-bottom: 26px; }
+    .section-block:last-child { margin-bottom: 0; }
+
+    .section-label {
+      font-size: 11.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .impact-box {
+      padding: 18px 20px;
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+      font-size: 14px;
+      line-height: 1.65;
+    }
+
+    .fix-box {
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--mint-head);
+      margin-bottom: 26px;
+    }
+
+    .fix-box-head {
+      padding: 11px 18px;
+      background: var(--mint-head);
+      color: var(--mint-text);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .fix-box-body {
+      padding: 18px 20px;
+      background: var(--mint-body);
+      color: var(--text-primary);
+      font-size: 14px;
+    }
+
+    .code-block {
+      background: var(--bg-code);
+      color: #e2e8f0;
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.6;
+      overflow-x: auto;
+      margin: 12px 0 0 0;
+    }
+
+    [data-theme="dark"] .code-block {
+      border: 1px solid var(--border);
+    }
+
+    .disclosure {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+    .disclosure summary {
+      padding: 13px 18px;
+      font-weight: 600;
+      font-size: 13.5px;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--text-primary);
+    }
+    .disclosure summary::-webkit-details-marker { display: none; }
+    .disclosure summary:hover { background: var(--bg-subtle); }
+    .disclosure-body {
+      padding: 0 18px 18px 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    .evidence-item { padding-top: 14px; }
+
+    .data-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    .data-table th {
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-strong);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .data-table td {
+      padding: 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    .data-table tr:last-child td { border-bottom: none; }
+
+    .cov-item { margin-bottom: 16px; }
+    .cov-item:last-child { margin-bottom: 0; }
+    .cov-head { display: flex; justify-content: space-between; font-size: 13.5px; margin-bottom: 6px; }
+    .cov-track { height: 8px; background: var(--bg-subtle); border-radius: 999px; overflow: hidden; }
+    .cov-fill { height: 100%; border-radius: 999px; }
+
+    .forecast-banner {
+      padding: 22px 26px;
+      border-radius: var(--radius-lg);
+      background: var(--lav-body);
+      color: var(--lav-text);
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .milestone-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 22px 26px;
+      margin-bottom: 20px;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      margin-top: 12px;
+    }
+    .check-row.checked { opacity: 0.5; text-decoration: line-through; }
+
+    .check-left { display: flex; align-items: flex-start; gap: 12px; }
+    .check-left input[type="checkbox"] { margin-top: 4px; width: 17px; height: 17px; cursor: pointer; accent-color: var(--accent); }
+
+    .empty-state { padding: 44px 24px; text-align: center; color: var(--text-muted); }
+
+    @media (max-width: 1080px) {
+      .pastel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .overview-grid { grid-template-columns: 1fr; }
+      .master-detail { grid-template-columns: 1fr; }
+      .queue-pane { max-height: 360px; }
+      .gate-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 640px) {
+      .topbar-inner, .container { padding-left: 16px; padding-right: 16px; }
+      .pastel-grid, .gate-stepper, .part-grid { grid-template-columns: 1fr; }
+      .search-input { width: 100%; }
+    }
+
+    @media print {
+      .topbar, .triage-bar, .btn { display: none !important; }
+      .view-panel { display: block !important; margin-bottom: 28px; }
+      body { background: #ffffff; color: #000000; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-row">
+        <div class="brand-group">
+          <div class="brand-logo" aria-hidden="true">IG</div>
+          <div class="target-meta">
+            <h1 id="headerTargetName">Igotchu Audit</h1>
+            <div class="target-sub" id="headerSubMeta"></div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn" id="themeToggleBtn" type="button">
+            <span id="themeIcon">Dark Mode</span>
+          </button>
+          <button class="btn" id="exportChecklistBtn" type="button">Copy Plan</button>
+          <button class="btn btn-primary" onclick="window.print()" type="button">Export PDF</button>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Audit sections">
+        <button class="nav-tab active" data-view="overview" role="tab" aria-selected="true">Overview</button>
+        <button class="nav-tab" data-view="findings" role="tab" aria-selected="false">
+          Findings <span class="tab-count tnum" id="tabBadgeFindings">0</span>
+        </button>
+        <button class="nav-tab" data-view="coverage" role="tab" aria-selected="false">Coverage &amp; Stack</button>
+        <button class="nav-tab" data-view="research" role="tab" aria-selected="false">Research</button>
+        <button class="nav-tab" data-view="roadmap" role="tab" aria-selected="false">
+          Roadmap <span class="tab-count tnum" id="tabBadgeRoadmap">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="view-overview" class="view-panel active">
+      <div class="disposition-hero" id="dispositionHero"></div>
+      <div class="pastel-grid" id="pastelGrid"></div>
+      <div class="overview-grid">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Readiness by Dimension</h2>
+              <p class="card-sub">Click any domain to inspect its findings and unverified checks.</p>
+            </div>
+          </div>
+          <div class="dim-list" id="dimensionList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Verification &amp; Hotspots</h2>
+              <p class="card-sub">Audit depth across code, runtime, and operations</p>
+            </div>
+            <button class="btn btn-ghost" onclick="switchView('coverage')">Full coverage &#8594;</button>
+          </div>
+          <div class="part-grid" id="partGrid"></div>
+          <div class="section-label" id="hotspotLabel" style="margin-top:8px;">Hotspot Files</div>
+          <div class="hotspot-list" id="hotspotList"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-findings" class="view-panel">
+      <div class="triage-bar">
+        <div class="segmented" id="triageTabs" role="tablist">
+          <button class="seg-btn active" data-triage="action">Action Required <span class="tab-count tnum" id="cntAction">0</span></button>
+          <button class="seg-btn" data-triage="improvements">Improvements <span class="tab-count tnum" id="cntImprove">0</span></button>
+          <button class="seg-btn" data-triage="unverified">Unverified <span class="tab-count tnum" id="cntUnv">0</span></button>
+          <button class="seg-btn" data-triage="passed">Passed &amp; N/A <span class="tab-count tnum" id="cntPass">0</span></button>
+        </div>
+
+        <div class="filter-controls">
+          <input id="searchInput" class="search-input" type="search" placeholder="Search findings (press /)..." />
+          <select id="filterDimension" class="select-input" aria-label="Filter by dimension">
+            <option value="all">All Dimensions</option>
+          </select>
+          <select id="filterSeverity" class="select-input" aria-label="Filter by severity">
+            <option value="all">All Severities</option>
+            <option value="blocker">Blocker</option>
+            <option value="major">Major</option>
+            <option value="minor">Minor</option>
+            <option value="info">Info</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="active-chips" id="activeFilterChips" style="display:none;"></div>
+
+      <div class="master-detail">
+        <div class="queue-pane">
+          <div class="queue-header">
+            <span id="queueCountLabel" class="tnum">0 checks</span>
+            <span>Keys: <code class="inline-code">j</code> / <code class="inline-code">k</code></span>
+          </div>
+          <div class="queue-list" id="queueList"></div>
+        </div>
+
+        <div class="detail-pane" id="detailPane"></div>
+      </div>
+    </section>
+
+    <section id="view-coverage" class="view-panel">
+      <div class="overview-grid" style="margin-bottom: 24px;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Discovered Architecture</h2>
+              <p class="card-sub">Service units, stacks, and convention conflicts</p>
+            </div>
+          </div>
+          <div id="techProfileContainer"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Component Coverage</h2>
+              <p class="card-sub">Share of discovered files inspected during audit</p>
+            </div>
+          </div>
+          <div id="fullCoverageContainer"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Detectors &amp; Verification Log</h2>
+            <p class="card-sub">Run scope, blocked tools, and adversarial adjustments</p>
+          </div>
+        </div>
+        <div id="detectorTableContainer"></div>
+        <details class="disclosure" style="margin-top: 20px;">
+          <summary>View Verification &amp; Redaction Log</summary>
+          <div class="disclosure-body" id="verificationLogContainer" style="padding-top:14px;"></div>
+        </details>
+        <details class="disclosure">
+          <summary>Audit Scope &amp; Limitations</summary>
+          <div class="disclosure-body" id="limitationsContainer" style="padding-top:14px;"></div>
+        </details>
+      </div>
+    </section>
+
+    <section id="view-research" class="view-panel">
+      <div class="card" style="margin-bottom: 24px;">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Project Research &amp; Standards</h2>
+            <p class="card-sub">Recorded project research and applicable authoritative benchmarks</p>
+          </div>
+        </div>
+        <div id="researchRegistryContainer"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Stack-Matched Emerging Threats</h2>
+            <p class="card-sub">Horizon scanning for detected repository technologies</p>
+          </div>
+        </div>
+        <div id="emergingThreatsContainer"></div>
+      </div>
+    </section>
+
+    <section id="view-roadmap" class="view-panel">
+      <div class="forecast-banner" id="forecastBanner"></div>
+      <div id="roadmapContainer"></div>
+    </section>
+  </main>
+
+  <script id="igotchu-audit-data" type="application/json">__IGOTCHU_DATA__</script>
+
+  <script>
+    const AUDIT_DATA = JSON.parse(document.getElementById("igotchu-audit-data").textContent);
+
+    const DIMENSION_ORDER = [
+      "Security & Safety",
+      "Reliability & Data",
+      "Architecture, Scalability & Performance",
+      "Frontend & UX",
+      "AI & ML",
+      "Testing, Maintainability & Operations",
+      "SEO & Discoverability"
+    ];
+
+    const STORAGE_KEY = `igotchu_triage_${(AUDIT_DATA.audit && AUDIT_DATA.audit.id) || "latest"}`;
+    const THEME_KEY = "igotchu_report_theme";
+
+    let state = {
+      activeView: "overview",
+      triageTab: "action",
+      search: "",
+      dimension: "all",
+      severity: "all",
+      fileFilter: "all",
+      selectedId: null,
+      gateOpen: false,
+      resolvedMap: loadResolvedMap()
+    };
+
+    function loadResolvedMap() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch { return {}; }
+    }
+    function saveResolvedMap() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.resolvedMap)); } catch {}
+    }
+
+    function escapeHtml(str) {
+      if (str == null) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatInlineCode(str) {
+      return escapeHtml(str).replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+    }
+
+    function safeUrl(url) {
+      if (!url || typeof url !== "string") return "";
+      const t = url.trim();
+      return (t.startsWith("https://") || t.startsWith("http://")) ? t : "";
+    }
+
+    function classifyCheck(c) {
+      if (c.state === "NOT APPLICABLE") return "na";
+      if (c.state === "PASS") return "pass";
+      if (c.state === "UNVERIFIED") return "unverified";
+      if (c.state === "BLOCKED") return "blocked";
+      if (c.accepted_risk && c.accepted_risk.effective) return "accepted";
+      if (c.finding_kind === "improvement") return "improvement";
+      if (c.severity === "blocker") return "critical";
+      if (c.severity === "major" || c.finding_kind === "issue") return "high_impact";
+      return "improvement";
+    }
+
+    function sevBadgeHtml(c) {
+      const cls = classifyCheck(c);
+      if (cls === "pass") return `<span class="badge badge-pass">Pass</span>`;
+      if (cls === "na") return `<span class="badge badge-neutral">N/A</span>`;
+      if (cls === "unverified") return `<span class="badge badge-unv">Unverified</span>`;
+      if (cls === "blocked") return `<span class="badge badge-blocked">Blocked</span>`;
+      if (cls === "accepted") return `<span class="badge badge-accepted">Accepted Risk</span>`;
+      if (cls === "critical") return `<span class="badge badge-blocker">Blocker</span>`;
+      if (cls === "high_impact") return `<span class="badge badge-major">High-Impact</span>`;
+      return `<span class="badge badge-improve">Improvement</span>`;
+    }
+
+    function computeDisposition(simulateLocal) {
+      const checks = AUDIT_DATA.checks || [];
+      const isDone = (c) => simulateLocal && Boolean(state.resolvedMap[c.id]);
+
+      const blockers = checks.filter(c => classifyCheck(c) === "critical" && !isDone(c));
+      const highImpact = checks.filter(c => classifyCheck(c) === "high_impact" && !isDone(c));
+      const unvMandatoryBlocker = checks.filter(c =>
+        (c.state === "UNVERIFIED" || c.state === "BLOCKED") &&
+        (c.suspected_severity === "blocker" || c.catalog_severity === "blocker") &&
+        (c.suspected_severity === "blocker" || c.requirement === "mandatory") &&
+        !isDone(c)
+      );
+      const unvMandatoryMajor = checks.filter(c =>
+        (c.state === "UNVERIFIED" || c.state === "BLOCKED") &&
+        c.catalog_severity === "major" &&
+        c.requirement === "mandatory" &&
+        !isDone(c)
+      );
+      const improvements = checks.filter(c => classifyCheck(c) === "improvement" && !isDone(c));
+
+      if (blockers.length > 0) {
+        return {
+          code: "NOT READY",
+          cls: "",
+          stepCls: "triggered",
+          triggeredRule: 1,
+          headline: `Resolve ${blockers.length} confirmed release blocker(s) before shipping.`,
+          why: `${blockers.length} confirmed blocker(s), ${highImpact.length} high-impact issue(s), and ${unvMandatoryBlocker.length + unvMandatoryMajor.length} mandatory unverified or blocked check(s) remain open.`
+        };
+      }
+      if (unvMandatoryBlocker.length > 0) {
+        return {
+          code: "READINESS NOT ESTABLISHED",
+          cls: "unest",
+          stepCls: "triggered-unest",
+          triggeredRule: 2,
+          headline: `No confirmed blockers, but ${unvMandatoryBlocker.length} mandatory blocker-level check(s) remain unverified.`,
+          why: `Establish evidence for unverified or blocked blocker-severity checks before relying on release readiness.`
+        };
+      }
+      if (highImpact.length > 0 || unvMandatoryMajor.length > 0) {
+        return {
+          code: "CONDITIONALLY READY",
+          cls: "cond",
+          stepCls: "triggered-cond",
+          triggeredRule: 3,
+          headline: `Zero blockers; ${highImpact.length} high-impact issue(s) and ${unvMandatoryMajor.length} mandatory check(s) remain open.`,
+          why: `Resolve or formally record accepted risk for remaining high-impact items.`
+        };
+      }
+      return {
+        code: "READY WITHIN AUDITED SCOPE",
+        cls: "ready",
+        stepCls: "triggered-ready",
+        triggeredRule: 4,
+        headline: `All mandatory checks addressed within audited scope.`,
+        why: `${improvements.length} optional or recommended improvement(s) available.`
+      };
+    }
+
+    function applyTheme(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      const icon = document.getElementById("themeIcon");
+      if (icon) icon.textContent = theme === "dark" ? "Light Mode" : "Dark Mode";
+      try { localStorage.setItem(THEME_KEY, theme); } catch {}
+    }
+
+    function initTheme() {
+      const saved = localStorage.getItem(THEME_KEY);
+      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      applyTheme(saved || (prefersDark ? "dark" : "light"));
+    }
+
+    document.getElementById("themeToggleBtn").addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme") || "light";
+      applyTheme(cur === "dark" ? "light" : "dark");
+    });
+
+    function switchView(viewName) {
+      state.activeView = viewName;
+      document.querySelectorAll(".nav-tab").forEach(btn => {
+        const active = btn.dataset.view === viewName;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      document.querySelectorAll(".view-panel").forEach(p => {
+        p.classList.toggle("active", p.id === `view-${viewName}`);
+      });
+      if (viewName === "findings") renderFindingsExplorer();
+      if (viewName === "roadmap") renderRoadmap();
+    }
+
+    function jumpToFindings(opts = {}) {
+      if (opts.triageTab) state.triageTab = opts.triageTab;
+      if (opts.dimension !== undefined) state.dimension = opts.dimension;
+      if (opts.severity !== undefined) state.severity = opts.severity;
+      if (opts.fileFilter !== undefined) state.fileFilter = opts.fileFilter;
+      if (opts.selectedId) state.selectedId = opts.selectedId;
+      switchView("findings");
+    }
+
+    window.toggleGateDrawer = function() {
+      state.gateOpen = !state.gateOpen;
+      const drawer = document.getElementById("gateDrawer");
+      if (drawer) drawer.classList.toggle("open", state.gateOpen);
+    };
+
+    document.querySelectorAll(".nav-tab").forEach(btn => {
+      btn.addEventListener("click", () => switchView(btn.dataset.view));
+    });
+
+    function renderHeader() {
+      const a = AUDIT_DATA.audit || {};
+      document.getElementById("headerTargetName").textContent = a.target_name || a.target || "Repository";
+      document.title = `${a.target_name || "Igotchu"}: Production-Readiness Audit`;
+      const parts = [];
+      if (a.commit_label) parts.push(a.commit_label);
+      if (a.id) parts.push(`Audit ${a.id}`);
+      parts.push(`${a.focus || "all"} (${a.depth || "standard"})`);
+      if (a.online) parts.push("online research");
+      if (a.run_tests) parts.push("tests executed");
+      document.getElementById("headerSubMeta").innerHTML = parts.map(p => `<span>${escapeHtml(p)}</span>`).join("<span>·</span>");
+    }
+
+    function renderOverview() {
+      const checks = AUDIT_DATA.checks || [];
+      const serverDisp = AUDIT_DATA.disposition || {};
+      const disp = computeDisposition(false);
+      if (serverDisp.label && serverDisp.why) {
+        disp.code = serverDisp.label;
+        disp.why = serverDisp.why;
+      }
+
+      const cntBlocker = checks.filter(c => classifyCheck(c) === "critical").length;
+      const cntHigh = checks.filter(c => classifyCheck(c) === "high_impact").length;
+      const cntImp = checks.filter(c => classifyCheck(c) === "improvement").length;
+      const cntUnvBlk = checks.filter(c => c.state === "UNVERIFIED" || c.state === "BLOCKED").length;
+      const cntPass = checks.filter(c => c.state === "PASS").length;
+      const cntAcc = checks.filter(c => classifyCheck(c) === "accepted").length;
+      const cntNa = checks.filter(c => c.state === "NOT APPLICABLE").length;
+
+      const delta = AUDIT_DATA.previous_delta;
+      let deltaHtml = "";
+      if (delta && delta.previous_id) {
+        const bits = [];
+        if (delta.blockers !== 0) bits.push(`${delta.blockers > 0 ? "+" : ""}${delta.blockers} blockers`);
+        if (delta.high_impact !== 0) bits.push(`${delta.high_impact > 0 ? "+" : ""}${delta.high_impact} high-impact`);
+        if (delta.passed !== 0) bits.push(`${delta.passed > 0 ? "+" : ""}${delta.passed} passes`);
+        const summary = bits.length ? bits.join(", ") : "No count changes";
+        deltaHtml = `<div class="disposition-delta">Compared to audit <code class="inline-code">${escapeHtml(delta.previous_id)}</code>: ${escapeHtml(summary)}</div>`;
+      }
+
+      const ctaBtn = cntBlocker > 0
+        ? `<button class="btn btn-primary" onclick="jumpToFindings({ triageTab: 'action', dimension: 'all', severity: 'blocker', fileFilter: 'all' })">Review ${cntBlocker} Blocker(s)</button>`
+        : (cntHigh > 0
+          ? `<button class="btn btn-primary" onclick="jumpToFindings({ triageTab: 'action', dimension: 'all', severity: 'all', fileFilter: 'all' })">Review ${cntHigh} Issue(s)</button>`
+          : (cntUnvBlk > 0
+            ? `<button class="btn btn-primary" onclick="jumpToFindings({ triageTab: 'unverified', dimension: 'all', severity: 'all', fileFilter: 'all' })">Verify ${cntUnvBlk} Check(s)</button>`
+            : `<button class="btn btn-primary" onclick="switchView('findings')">Browse Findings</button>`));
+
+      document.getElementById("dispositionHero").innerHTML = `
+        <div class="disposition-top">
+          <div class="disposition-main">
+            <span class="disposition-eyebrow ${disp.cls}">Release Disposition: ${escapeHtml(disp.code)}</span>
+            <h2 class="disposition-headline">${escapeHtml(disp.headline)}</h2>
+            <p class="disposition-why">${escapeHtml(disp.why)}</p>
+            ${deltaHtml}
+          </div>
+          <div class="disposition-actions">
+            ${ctaBtn}
+            <button class="btn" onclick="toggleGateDrawer()">How readiness is decided &#9662;</button>
+          </div>
+        </div>
+        <div class="gate-drawer ${state.gateOpen ? 'open' : ''}" id="gateDrawer">
+          <div style="font-size:12.5px;color:var(--text-secondary);">
+            Igotchu uses an evidence-gated rule chain instead of a blended numeric score. The first triggered gate determines the release disposition:
+          </div>
+          <div class="gate-stepper">
+            <div class="gate-step ${disp.triggeredRule === 1 ? disp.stepCls : ''}">
+              <div class="gate-step-title">1. Not Ready</div>
+              <div class="gate-step-desc">Confirmed blocker issue without an active accepted-risk override.</div>
+            </div>
+            <div class="gate-step ${disp.triggeredRule === 2 ? disp.stepCls : ''}">
+              <div class="gate-step-title">2. Not Established</div>
+              <div class="gate-step-desc">Zero blockers, but suspected blockers or mandatory blocker checks remain unverified.</div>
+            </div>
+            <div class="gate-step ${disp.triggeredRule === 3 ? disp.stepCls : ''}">
+              <div class="gate-step-title">3. Conditionally Ready</div>
+              <div class="gate-step-desc">Unaccepted high-impact issues or mandatory major checks remain open.</div>
+            </div>
+            <div class="gate-step ${disp.triggeredRule === 4 ? disp.stepCls : ''}">
+              <div class="gate-step-title">4. Ready in Scope</div>
+              <div class="gate-step-desc">All mandatory checks verified; improvements and Part B/C limits remain explicit.</div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById("tabBadgeFindings").textContent = checks.length;
+      document.getElementById("tabBadgeRoadmap").textContent = cntBlocker + cntHigh + cntUnvBlk + cntImp;
+
+      document.getElementById("pastelGrid").innerHTML = `
+        <button class="pastel-card tone-honey" onclick="jumpToFindings({ triageTab: 'action', severity: 'all', dimension: 'all', fileFilter: 'all' })">
+          <div class="pastel-card-head">Action Required</div>
+          <div class="pastel-card-body">
+            <div class="pastel-num tnum">${cntBlocker + cntHigh}</div>
+            <div class="pastel-sub">${cntBlocker} blockers · ${cntHigh} high-impact</div>
+          </div>
+        </button>
+
+        <button class="pastel-card tone-lav" onclick="jumpToFindings({ triageTab: 'unverified', severity: 'all', dimension: 'all', fileFilter: 'all' })">
+          <div class="pastel-card-head">Needs Evidence</div>
+          <div class="pastel-card-body">
+            <div class="pastel-num tnum">${cntUnvBlk}</div>
+            <div class="pastel-sub">Unverified or blocked checks</div>
+          </div>
+        </button>
+
+        <button class="pastel-card tone-sky" onclick="jumpToFindings({ triageTab: 'improvements', severity: 'all', dimension: 'all', fileFilter: 'all' })">
+          <div class="pastel-card-head">Improvements</div>
+          <div class="pastel-card-body">
+            <div class="pastel-num tnum">${cntImp}</div>
+            <div class="pastel-sub">Hardening &amp; UX upgrades</div>
+          </div>
+        </button>
+
+        <button class="pastel-card tone-mint" onclick="jumpToFindings({ triageTab: 'passed', severity: 'all', dimension: 'all', fileFilter: 'all' })">
+          <div class="pastel-card-head">Verified Healthy</div>
+          <div class="pastel-card-body">
+            <div class="pastel-num tnum">${cntPass}</div>
+            <div class="pastel-sub">${cntAcc} accepted · ${cntNa} N/A</div>
+          </div>
+        </button>
+      `;
+
+      const dimRows = DIMENSION_ORDER.map(dim => {
+        const sub = checks.filter(c => c.dimension === dim && c.state !== "NOT APPLICABLE");
+        if (!sub.length) return "";
+        const crit = sub.filter(c => classifyCheck(c) === "critical").length;
+        const high = sub.filter(c => classifyCheck(c) === "high_impact").length;
+        const imp = sub.filter(c => classifyCheck(c) === "improvement").length;
+        const unv = sub.filter(c => c.state === "UNVERIFIED" || c.state === "BLOCKED").length;
+        const pass = sub.filter(c => c.state === "PASS").length;
+        const total = sub.length;
+
+        let statusBadge = `<span class="badge badge-pass">Strong</span>`;
+        if (crit > 0) statusBadge = `<span class="badge badge-blocker">Critical Issues</span>`;
+        else if (high > 0) statusBadge = `<span class="badge badge-major">High-Impact</span>`;
+        else if (unv > 0) statusBadge = `<span class="badge badge-unv">Needs Evidence</span>`;
+        else if (imp > 0) statusBadge = `<span class="badge badge-improve">Upgrades Available</span>`;
+
+        const pct = (n) => ((n / total) * 100).toFixed(1);
+        const openCount = crit + high + unv;
+        const summaryText = openCount > 0 ? `${openCount} open · ${pass}/${total} pass` : `${pass}/${total} pass`;
+
+        return `
+          <div class="dim-row" onclick="jumpToFindings({ triageTab: 'all', dimension: '${escapeHtml(dim)}', severity: 'all', fileFilter: 'all' })">
+            <div class="dim-row-top">
+              <span class="dim-name">${escapeHtml(dim)}</span>
+              <div class="dim-meta">
+                <span class="tnum">${summaryText}</span>
+                ${statusBadge}
+              </div>
+            </div>
+            <div class="stacked-bar" aria-hidden="true">
+              ${crit ? `<div class="seg-crit" style="width:${pct(crit)}%"></div>` : ""}
+              ${high ? `<div class="seg-high" style="width:${pct(high)}%"></div>` : ""}
+              ${imp ? `<div class="seg-imp" style="width:${pct(imp)}%"></div>` : ""}
+              ${unv ? `<div class="seg-unv" style="width:${pct(unv)}%"></div>` : ""}
+              ${pass ? `<div class="seg-pass" style="width:${pct(pass)}%"></div>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+      document.getElementById("dimensionList").innerHTML = dimRows || `<div class="empty-state">No applicable dimensions evaluated.</div>`;
+
+      const parts = ["A", "B", "C"].map(p => {
+        const sub = checks.filter(c => c.evidence_category === p && c.state !== "NOT APPLICABLE");
+        const verified = sub.filter(c => c.state === "PASS" || c.state === "ISSUE FOUND").length;
+        return { p, total: sub.length, verified };
+      });
+      const partNames = { A: "Code", B: "Runtime", C: "Ops" };
+      document.getElementById("partGrid").innerHTML = parts.map(x => `
+        <div class="part-box">
+          <div class="part-box-label">Part ${x.p}</div>
+          <div class="part-box-val tnum">${x.verified}/${x.total}</div>
+          <div class="part-box-note">${partNames[x.p]}</div>
+        </div>
+      `).join("");
+
+      const fileMap = {};
+      checks.filter(c => c.state === "ISSUE FOUND" && c.file && !c.file.startsWith("(")).forEach(c => {
+        fileMap[c.file] = fileMap[c.file] || [];
+        fileMap[c.file].push(c);
+      });
+      const hotspots = Object.entries(fileMap).sort((a, b) => b[1].length - a[1].length).slice(0, 5);
+      const maxHotspot = hotspots.length ? hotspots[0][1].length : 0;
+      document.getElementById("hotspotLabel").textContent = maxHotspot > 1 ? "Files with Multiple Findings" : "Affected Files";
+      document.getElementById("hotspotList").innerHTML = hotspots.length
+        ? hotspots.map(([file, items]) => {
+            const hasBlocker = items.some(x => x.severity === "blocker");
+            return `
+              <div class="hotspot-row" onclick="jumpToFindings({ triageTab: 'all', dimension: 'all', severity: 'all', fileFilter: '${escapeHtml(file)}' })">
+                <code style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(file)}</code>
+                <span class="badge ${hasBlocker ? 'badge-blocker' : 'badge-major'} tnum">${items.length}</span>
+              </div>
+            `;
+          }).join("")
+        : `<div style="padding:14px;color:var(--text-muted);font-size:13px;background:var(--bg-subtle);border-radius:var(--radius-md);">No file-level issues recorded in this audit.</div>`;
+    }
+
+    function populateDimensionSelect() {
+      const sel = document.getElementById("filterDimension");
+      const dims = new Set((AUDIT_DATA.checks || []).map(c => c.dimension).filter(Boolean));
+      DIMENSION_ORDER.filter(d => dims.has(d)).forEach(d => {
+        const opt = document.createElement("option");
+        opt.value = d;
+        opt.textContent = d;
+        sel.appendChild(opt);
+      });
+    }
+
+    function getFilteredChecks() {
+      const checks = AUDIT_DATA.checks || [];
+      const q = state.search.trim().toLowerCase();
+
+      const tabMatch = (c) => {
+        const cls = classifyCheck(c);
+        if (state.triageTab === "action") return cls === "critical" || cls === "high_impact";
+        if (state.triageTab === "improvements") return cls === "improvement";
+        if (state.triageTab === "unverified") return cls === "unverified" || cls === "blocked";
+        if (state.triageTab === "passed") return cls === "pass" || cls === "na" || cls === "accepted";
+        return true;
+      };
+
+      const filtered = checks.filter(c => {
+        if (!tabMatch(c)) return false;
+        if (state.dimension !== "all" && c.dimension !== state.dimension) return false;
+        if (state.severity !== "all" && (c.severity || c.catalog_severity) !== state.severity) return false;
+        if (state.fileFilter !== "all" && c.file !== state.fileFilter) return false;
+        if (q) {
+          const hay = [c.id, c.title, c.file, c.dimension, c.why_matters, c.practical_impact, ...(c.evidence || []).map(e => e.note + " " + (e.ref || ""))].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const sevOrder = { blocker: 0, major: 1, minor: 2, info: 3 };
+      const clsOrder = { critical: 0, high_impact: 1, unverified: 2, blocked: 3, improvement: 4, accepted: 5, pass: 6, na: 7 };
+
+      filtered.sort((a, b) =>
+        (clsOrder[classifyCheck(a)] - clsOrder[classifyCheck(b)]) ||
+        ((sevOrder[a.severity || a.catalog_severity] ?? 9) - (sevOrder[b.severity || b.catalog_severity] ?? 9)) ||
+        a.id.localeCompare(b.id)
+      );
+      return filtered;
+    }
+
+    function updateTriageTabCounts() {
+      const checks = AUDIT_DATA.checks || [];
+      const cntAction = checks.filter(c => ["critical", "high_impact"].includes(classifyCheck(c))).length;
+      const cntImprove = checks.filter(c => classifyCheck(c) === "improvement").length;
+      const cntUnv = checks.filter(c => ["unverified", "blocked"].includes(classifyCheck(c))).length;
+      const cntPass = checks.filter(c => ["pass", "na", "accepted"].includes(classifyCheck(c))).length;
+
+      document.getElementById("cntAction").textContent = cntAction;
+      document.getElementById("cntImprove").textContent = cntImprove;
+      document.getElementById("cntUnv").textContent = cntUnv;
+      document.getElementById("cntPass").textContent = cntPass;
+
+      if (state.triageTab === "action" && cntAction === 0 && !state.selectedId) {
+        if (cntUnv > 0) state.triageTab = "unverified";
+        else if (cntImprove > 0) state.triageTab = "improvements";
+        else state.triageTab = "passed";
+      }
+
+      document.querySelectorAll("#triageTabs .seg-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.triage === state.triageTab);
+      });
+      document.getElementById("filterDimension").value = state.dimension;
+      document.getElementById("filterSeverity").value = state.severity;
+    }
+
+    function renderActiveFilterChips() {
+      const container = document.getElementById("activeFilterChips");
+      const chips = [];
+      if (state.triageTab === "all") chips.push({ key: "triageTab", label: "All Categories" });
+      if (state.dimension !== "all") chips.push({ key: "dimension", label: state.dimension });
+      if (state.severity !== "all") chips.push({ key: "severity", label: `Severity: ${state.severity}` });
+      if (state.fileFilter !== "all") chips.push({ key: "fileFilter", label: state.fileFilter });
+      if (state.search.trim()) chips.push({ key: "search", label: `"${state.search.trim()}"` });
+
+      if (!chips.length) {
+        container.style.display = "none";
+        container.innerHTML = "";
+        return;
+      }
+      container.style.display = "flex";
+      container.innerHTML = chips.map(ch => `
+        <span class="filter-chip">
+          ${escapeHtml(ch.label)}
+          <button type="button" aria-label="Remove filter" onclick="clearSingleFilter('${ch.key}')">&times;</button>
+        </span>
+      `).join("") + `<button class="btn btn-ghost" style="font-size:12px;" onclick="clearAllFilters()">Clear all</button>`;
+    }
+
+    window.clearSingleFilter = function(key) {
+      if (key === "search") { state.search = ""; document.getElementById("searchInput").value = ""; }
+      else if (key === "triageTab") state.triageTab = "action";
+      else state[key] = "all";
+      renderFindingsExplorer();
+    };
+
+    window.clearAllFilters = function() {
+      if (state.triageTab === "all") state.triageTab = "action";
+      state.dimension = "all";
+      state.severity = "all";
+      state.fileFilter = "all";
+      state.search = "";
+      document.getElementById("searchInput").value = "";
+      renderFindingsExplorer();
+    };
+
+    function renderFindingsExplorer() {
+      updateTriageTabCounts();
+      renderActiveFilterChips();
+      const items = getFilteredChecks();
+      document.getElementById("queueCountLabel").textContent = `${items.length} check(s)`;
+
+      if (items.length && !items.some(i => i.id === state.selectedId)) {
+        state.selectedId = items[0].id;
+      }
+
+      const queueList = document.getElementById("queueList");
+      if (!items.length) {
+        queueList.innerHTML = `<div class="empty-state">No checks in this view.<br/><br/><button class="btn" onclick="jumpToFindings({ triageTab: 'all', dimension: 'all', severity: 'all', fileFilter: 'all' })">Show All Checks</button></div>`;
+        document.getElementById("detailPane").innerHTML = `<div class="empty-state">Select a finding on the left or switch tabs to inspect checks.</div>`;
+        return;
+      }
+
+      queueList.innerHTML = items.map(c => {
+        const selected = c.id === state.selectedId;
+        const resolved = Boolean(state.resolvedMap[c.id]);
+        const loc = c.file && !c.file.startsWith("(") ? `${c.file}${c.line ? ':' + c.line : ''}` : c.dimension;
+        return `
+          <div class="queue-item ${selected ? 'selected' : ''} ${resolved ? 'resolved-local' : ''}" data-id="${escapeHtml(c.id)}" onclick="selectFinding('${escapeHtml(c.id)}')">
+            <div class="queue-item-top">
+              ${sevBadgeHtml(c)}
+              <span class="queue-item-id">${escapeHtml(c.id)}</span>
+            </div>
+            <div class="queue-item-title">${resolved ? '&#10003; ' : ''}${escapeHtml(c.title)}</div>
+            <div class="queue-item-path">${escapeHtml(loc)}</div>
+          </div>
+        `;
+      }).join("");
+
+      const current = items.find(i => i.id === state.selectedId) || items[0];
+      renderDetailPane(current);
+    }
+
+    window.selectFinding = function(id) {
+      state.selectedId = id;
+      renderFindingsExplorer();
+    };
+
+    window.toggleLocalResolved = function(id) {
+      if (state.resolvedMap[id]) delete state.resolvedMap[id];
+      else state.resolvedMap[id] = true;
+      saveResolvedMap();
+      if (state.activeView === "findings") renderFindingsExplorer();
+      if (state.activeView === "roadmap") renderRoadmap();
+    };
+
+    window.copyFixSteps = function(id, btnEl) {
+      const c = (AUDIT_DATA.checks || []).find(x => x.id === id);
+      if (!c) return;
+      const txt = `${c.id}: ${c.title}\nFix: ${c.recommendation || ''}\nVerify by: ${c.verify_by || ''}`;
+      if (navigator.clipboard) navigator.clipboard.writeText(txt);
+      if (btnEl) {
+        const orig = btnEl.textContent;
+        btnEl.textContent = "Copied!";
+        setTimeout(() => { btnEl.textContent = orig; }, 1500);
+      }
+    };
+
+    function renderDetailPane(c) {
+      const pane = document.getElementById("detailPane");
+      const cls = classifyCheck(c);
+      const isResolved = Boolean(state.resolvedMap[c.id]);
+
+      const accHtml = c.accepted_risk ? `
+        <div class="section-block">
+          <div class="impact-box" style="background:var(--lav-body);color:var(--lav-text);">
+            <strong>Accepted Risk:</strong> Approved by ${escapeHtml(c.accepted_risk.accepted_by || "team")} (expires ${escapeHtml(c.accepted_risk.expires || "never")})${c.accepted_risk.effective ? "" : " [NOT effective for release]"}.<br/>
+            ${formatInlineCode(c.accepted_risk.reason || "")}
+          </div>
+        </div>
+      ` : "";
+
+      const evs = c.evidence || [];
+      const primaryEv = evs.length ? evs[0] : null;
+      const extraEv = evs.length > 1 ? evs.slice(1) : [];
+
+      const refs = (c.references || []).map(r => {
+        const url = typeof r === "string" ? safeUrl(r) : safeUrl(r.url);
+        const label = typeof r === "string" ? r : (r.label || r.url);
+        return url ? { url, label } : null;
+      }).filter(Boolean);
+
+      pane.innerHTML = `
+        <div class="detail-header">
+          <div class="detail-top-row">
+            <div style="display:flex;align-items:center;gap:10px;">
+              ${sevBadgeHtml(c)}
+              <code class="inline-code">${escapeHtml(c.id)}</code>
+            </div>
+            <button class="btn ${isResolved ? 'btn-primary' : ''}" onclick="toggleLocalResolved('${escapeHtml(c.id)}')">
+              ${isResolved ? '&#10003; Addressed' : 'Mark Addressed'}
+            </button>
+          </div>
+          <h2 class="detail-title">${escapeHtml(c.title)}</h2>
+          <div class="detail-quiet-meta">
+            <span>${escapeHtml(c.dimension)}</span>
+            <span>·</span>
+            <span>Part ${escapeHtml(c.evidence_category)}</span>
+            <span>·</span>
+            <span>${escapeHtml(c.requirement)}</span>
+            ${c.confidence ? `<span>·</span><span>Confidence: ${escapeHtml(c.confidence)}</span>` : ""}
+            ${c.independently_verified ? `<span>·</span><span style="color:var(--mint-text);font-weight:600;">Independently verified</span>` : ""}
+            ${c.file && !c.file.startsWith("(") ? `<span>·</span><code class="inline-code">${escapeHtml(c.file)}${c.line ? ':' + c.line : ''}</code>` : ""}
+          </div>
+        </div>
+
+        ${accHtml}
+
+        <div class="section-block">
+          <div class="section-label">Why It Matters &amp; Impact</div>
+          <div class="impact-box">
+            ${c.why_matters ? `<div style="margin-bottom:10px;">${formatInlineCode(c.why_matters)}</div>` : ""}
+            ${c.practical_impact ? `<div><strong>${cls === 'improvement' ? 'Expected upgrade:' : (cls === 'na' ? 'Applicability:' : 'Impact / Status:')}</strong> ${formatInlineCode(c.practical_impact)}</div>` : ""}
+            ${c.escalation ? `<div style="margin-top:8px;font-size:13px;color:var(--text-secondary);"><strong>Severity notes:</strong> ${formatInlineCode(c.escalation)}</div>` : ""}
+          </div>
+        </div>
+
+        ${c.state !== "NOT APPLICABLE" ? `
+          <div class="fix-box">
+            <div class="fix-box-head">
+              <span>${c.state === "PASS" ? "Acceptance Criterion &amp; Verification" : "Recommended Fix &amp; Verification"}</span>
+              <button class="btn" style="padding:3px 10px;font-size:11.5px;" type="button" onclick="copyFixSteps('${escapeHtml(c.id)}', this)">Copy</button>
+            </div>
+            <div class="fix-box-body">
+              ${c.recommendation ? `<div style="margin-bottom:10px;">${formatInlineCode(c.recommendation)}</div>` : ""}
+              ${c.verify_by ? `<div style="font-size:13px;color:var(--mint-text);"><strong>Verify by:</strong> ${formatInlineCode(c.verify_by)}</div>` : ""}
+            </div>
+          </div>
+        ` : ""}
+
+        ${primaryEv ? `
+          <div class="section-block">
+            <div class="section-label">Primary Evidence</div>
+            <div class="impact-box">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                <span class="badge badge-neutral">${escapeHtml(primaryEv.kind)}</span>
+                ${primaryEv.ref ? `<code class="inline-code">${escapeHtml(primaryEv.ref)}</code>` : ""}
+              </div>
+              <div>${formatInlineCode(primaryEv.note || "")}</div>
+              ${primaryEv.excerpt ? `<pre class="code-block">${escapeHtml(primaryEv.excerpt)}</pre>` : ""}
+            </div>
+          </div>
+        ` : ""}
+
+        ${extraEv.length ? `
+          <details class="disclosure">
+            <summary>Additional Evidence (${extraEv.length})</summary>
+            <div class="disclosure-body">
+              ${extraEv.map(ev => `
+                <div class="evidence-item">
+                  <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap;">
+                    <span class="badge badge-neutral">${escapeHtml(ev.kind)}</span>
+                    ${ev.ref ? `<code class="inline-code">${escapeHtml(ev.ref)}</code>` : ""}
+                  </div>
+                  <div style="font-size:13.5px;color:var(--text-secondary);">${formatInlineCode(ev.note || "")}</div>
+                  ${ev.excerpt ? `<pre class="code-block">${escapeHtml(ev.excerpt)}</pre>` : ""}
+                </div>
+              `).join("")}
+            </div>
+          </details>
+        ` : ""}
+
+        ${(c.verification_notes && c.verification_notes.length) ? `
+          <details class="disclosure">
+            <summary>Verification Notes (${c.verification_notes.length})</summary>
+            <div class="disclosure-body" style="padding-top:14px;font-size:13.5px;color:var(--text-secondary);">
+              ${c.verification_notes.map(n => `<div style="margin-bottom:6px;">${formatInlineCode(n)}</div>`).join("")}
+            </div>
+          </details>
+        ` : ""}
+
+        ${refs.length ? `
+          <details class="disclosure">
+            <summary>Standards &amp; References (${refs.length})</summary>
+            <div class="disclosure-body" style="padding-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
+              ${refs.map(r => `<a class="btn" href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(r.label)} &#8599;</a>`).join("")}
+            </div>
+          </details>
+        ` : ""}
+      `;
+    }
+
+    function renderCoverageView() {
+      const units = AUDIT_DATA.units || [];
+      const conflicts = AUDIT_DATA.conflicts || [];
+      document.getElementById("techProfileContainer").innerHTML = units.length
+        ? `<div style="display:flex;flex-direction:column;gap:14px;">
+            ${units.map(u => {
+              const langStr = Array.isArray(u.languages)
+                ? u.languages.join(", ")
+                : Object.entries(u.languages || {}).map(([k, v]) => `${k} (${v})`).join(", ");
+              return `
+              <div style="padding:14px 16px;border:1px solid var(--border);border-radius:var(--radius-md);">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <code class="inline-code" style="font-weight:700;">${escapeHtml(u.path)}</code>
+                  <span class="badge badge-neutral">${escapeHtml(u.kind)}</span>
+                </div>
+                <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:8px;">${escapeHtml(langStr || "No source languages")}</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${Object.entries(u.technologies || {}).map(([k, vals]) => {
+                    const vStr = Array.isArray(vals) ? vals.join(", ") : String(vals || "");
+                    return `<span class="badge badge-improve">${escapeHtml(k)}: ${escapeHtml(vStr)}</span>`;
+                  }).join("")}
+                </div>
+              </div>
+            `;
+            }).join("")}
+            ${conflicts.map(cf => `
+              <div style="padding:14px 16px;border-radius:var(--radius-md);background:var(--honey-body);color:var(--honey-text);font-size:13px;">
+                <strong>Convention Conflict (${escapeHtml(cf.unit)}):</strong> ${escapeHtml(cf.details)}
+              </div>
+            `).join("")}
+          </div>`
+        : `<div class="empty-state">No service units discovered.</div>`;
+
+      const cov = AUDIT_DATA.coverage || { components: [], blind_spots: [] };
+      const comps = cov.components || [];
+      const spots = cov.blind_spots || [];
+      document.getElementById("fullCoverageContainer").innerHTML = comps.length
+        ? `<div>
+            ${comps.map(c => {
+              const pct = Math.round(c.coverage_pct ?? (c.total ? (c.inspected / c.total) * 100 : 100));
+              const color = pct >= 85 ? "var(--mint-solid)" : pct >= 50 ? "var(--sky-solid)" : "var(--honey-solid)";
+              return `
+                <div class="cov-item">
+                  <div class="cov-head">
+                    <strong>${escapeHtml(c.category)}</strong>
+                    <span class="tnum">${c.inspected}/${c.total} (${pct}%)</span>
+                  </div>
+                  <div class="cov-track"><div class="cov-fill" style="width:${pct}%;background:${color}"></div></div>
+                  ${(c.uncovered && c.uncovered.length) ? `<div style="font-size:12px;color:var(--text-muted);margin-top:6px;">Uncovered: ${c.uncovered.slice(0, 6).map(f => `<code class="inline-code">${escapeHtml(f)}</code>`).join(" ")}${c.uncovered.length > 6 ? ` +${c.uncovered.length - 6} more` : ""}</div>` : ""}
+                </div>
+              `;
+            }).join("")}
+            ${spots.length ? `
+              <div style="margin-top:20px;padding:14px 16px;border-radius:var(--radius-md);background:var(--lav-body);color:var(--lav-text);font-size:13px;">
+                <strong>Potential Blind Spots:</strong>
+                <ul style="margin:6px 0 0 18px;padding:0;">
+                  ${spots.map(b => `<li>${formatInlineCode(b)}</li>`).join("")}
+                </ul>
+              </div>
+            ` : ""}
+          </div>`
+        : `<div class="empty-state">Component coverage data unavailable for this target path.</div>`;
+
+      const dets = AUDIT_DATA.detectors || [];
+      document.getElementById("detectorTableContainer").innerHTML = dets.length
+        ? `<table class="data-table">
+            <thead><tr><th>Detector</th><th>Status</th><th>Coverage Scope</th></tr></thead>
+            <tbody>
+              ${dets.map(d => `
+                <tr>
+                  <td><code class="inline-code">${escapeHtml(d.name)}</code></td>
+                  <td>${d.status === "ran" ? `<span class="badge badge-pass">Ran</span>` : `<span class="badge badge-blocked">${escapeHtml(d.status)}</span>`}</td>
+                  <td>${formatInlineCode(d.scope || "")}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>`
+        : `<div class="empty-state">No detectors recorded.</div>`;
+
+      const vlog = AUDIT_DATA.verification_log || [];
+      document.getElementById("verificationLogContainer").innerHTML = vlog.length
+        ? `<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:13px;">
+            ${vlog.map(entry => `<li>${formatInlineCode(entry)}</li>`).join("")}
+          </ul>`
+        : `<div style="font-size:13px;color:var(--text-muted);">No verification log entries recorded.</div>`;
+
+      const lims = AUDIT_DATA.limitations || [];
+      document.getElementById("limitationsContainer").innerHTML = `
+        <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--text-secondary);">
+          ${lims.map(l => `<li>${formatInlineCode(l)}</li>`).join("")}
+        </ul>
+      `;
+    }
+
+    function renderResearchView() {
+      const entries = AUDIT_DATA.research || [];
+      const standards = AUDIT_DATA.standards || [];
+
+      let html = "";
+      if (entries.length) {
+        html += `
+          <div class="section-label">Recorded Project Research (${entries.length})</div>
+          <table class="data-table" style="margin-bottom:24px;">
+            <thead><tr><th>Component &amp; Topic</th><th>Type</th><th>Freshness</th><th>Findings</th></tr></thead>
+            <tbody>
+              ${entries.map(r => `
+                <tr>
+                  <td><strong>${escapeHtml(r.topic)}</strong><br/><span style="font-size:12px;color:var(--text-muted);">${escapeHtml(r.component)} · ${escapeHtml(r.id)}</span></td>
+                  <td><span class="badge badge-neutral">${escapeHtml(r.type)}</span></td>
+                  <td>${r.stale ? `<span class="badge badge-major">Stale (${r.age_days}d / ${r.max_days}d)</span>` : `<span class="badge badge-pass">Fresh (${r.age_days}d)</span>`}</td>
+                  <td>${formatInlineCode(r.findings || "")}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+      } else {
+        html += `<div style="padding:14px 16px;border-radius:var(--radius-md);background:var(--bg-subtle);font-size:13.5px;color:var(--text-secondary);margin-bottom:20px;">No project-specific research entries recorded yet in <code class="inline-code">.igotchu/research.json</code>.</div>`;
+      }
+
+      if (standards.length) {
+        html += `
+          <div class="section-label">Applicable Authoritative Standards (${standards.length})</div>
+          <table class="data-table">
+            <thead><tr><th>Standard</th><th>Authority</th><th>Guidance</th></tr></thead>
+            <tbody>
+              ${standards.map(s => {
+                const u = safeUrl(s.url);
+                return `
+                  <tr>
+                    <td>${u ? `<a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(s.name)}</strong> &#8599;</a>` : `<strong>${escapeHtml(s.name)}</strong>`}<br/><span style="font-size:12px;color:var(--text-muted);">${escapeHtml(s.id)}</span></td>
+                    <td><span class="badge badge-neutral">${escapeHtml(s.authority)}</span></td>
+                    <td>${formatInlineCode(s.guidance || "")}</td>
+                  </tr>
+                `;
+              }).join("")}
+            </tbody>
+          </table>
+        `;
+      }
+      document.getElementById("researchRegistryContainer").innerHTML = html;
+
+      const threats = AUDIT_DATA.emerging_threats || [];
+      document.getElementById("emergingThreatsContainer").innerHTML = threats.length
+        ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;">
+            ${threats.map(t => `
+              <div style="padding:18px 20px;border:1px solid var(--border);border-radius:var(--radius-md);display:flex;flex-direction:column;gap:8px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <code class="inline-code">${escapeHtml(t.id)}</code>
+                  <span style="font-size:12px;color:var(--text-muted);">${escapeHtml((t.matched_technologies || []).join(", ") || "architecture")}</span>
+                </div>
+                <div style="font-weight:700;font-size:14.5px;">${escapeHtml(t.title)}</div>
+                <div style="font-size:13.5px;color:var(--text-secondary);">${formatInlineCode(t.scenario || "")}</div>
+                <div style="font-size:13px;color:var(--mint-text);"><strong>Mitigation:</strong> ${formatInlineCode(t.mitigation || "")}</div>
+              </div>
+            `).join("")}
+          </div>`
+        : `<div class="empty-state">No stack-matched emerging threat patterns flagged for this repository.</div>`;
+    }
+
+    function renderRoadmap() {
+      const checks = AUDIT_DATA.checks || [];
+      const simulated = computeDisposition(true);
+      const actionChecks = checks.filter(c =>
+        (c.state === "ISSUE FOUND" && !(c.accepted_risk && c.accepted_risk.effective)) ||
+        c.state === "UNVERIFIED" ||
+        c.state === "BLOCKED"
+      );
+      const doneCount = actionChecks.filter(c => state.resolvedMap[c.id]).length;
+
+      document.getElementById("forecastBanner").innerHTML = `
+        <div>
+          <div style="font-size:11.5px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;opacity:0.85;">Simulated Gate Forecast</div>
+          <div style="font-size:18px;font-weight:700;margin-top:4px;">Projected Disposition: ${escapeHtml(simulated.code)}</div>
+          <div style="font-size:13px;margin-top:4px;opacity:0.9;">
+            ${doneCount} of ${actionChecks.length} items marked addressed locally · ${escapeHtml(simulated.why)}
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn" onclick="resetRoadmapProgress()">Reset</button>
+          <button class="btn btn-primary" onclick="copyActionPlan()">Copy Remaining Plan</button>
+        </div>
+      `;
+
+      const phases = [
+        { title: "Phase 1: Release Blockers", desc: "Critical defects that must be fixed or formally accepted before deploy.", items: checks.filter(c => classifyCheck(c) === "critical") },
+        { title: "Phase 2: Missing Verification Evidence", desc: "Unverified and blocked checks across code, runtime, and operations.", items: checks.filter(c => c.state === "UNVERIFIED" || c.state === "BLOCKED") },
+        { title: "Phase 3: High-Impact Issues", desc: "Major defects, reliability gaps, and mandatory operational issues.", items: checks.filter(c => classifyCheck(c) === "high_impact") },
+        { title: "Phase 4: Production Improvements", desc: "Recommended performance, accessibility, SEO, and hardening upgrades.", items: checks.filter(c => classifyCheck(c) === "improvement") }
+      ].filter(p => p.items.length > 0);
+
+      document.getElementById("roadmapContainer").innerHTML = phases.length
+        ? phases.map(ph => {
+            const phDone = ph.items.filter(i => state.resolvedMap[i.id]).length;
+            return `
+              <div class="milestone-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px;">
+                  <div>
+                    <h3 style="margin:0;font-size:15.5px;">${escapeHtml(ph.title)}</h3>
+                    <p style="margin:2px 0 0 0;font-size:13px;color:var(--text-muted);">${escapeHtml(ph.desc)}</p>
+                  </div>
+                  <span class="badge badge-neutral tnum">${phDone}/${ph.items.length}</span>
+                </div>
+                ${ph.items.map(item => {
+                  const checked = Boolean(state.resolvedMap[item.id]);
+                  return `
+                    <div class="check-row ${checked ? 'checked' : ''}">
+                      <div class="check-left">
+                        <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleLocalResolved('${escapeHtml(item.id)}')" aria-label="Mark ${escapeHtml(item.id)} addressed" />
+                        <div>
+                          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                            ${sevBadgeHtml(item)}
+                            <code class="inline-code">${escapeHtml(item.id)}</code>
+                            <strong>${escapeHtml(item.title)}</strong>
+                          </div>
+                          <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;">${formatInlineCode(item.recommendation || "")}</div>
+                        </div>
+                      </div>
+                      <button class="btn" style="flex-shrink:0;" onclick="jumpToFindings({ triageTab: 'all', selectedId: '${escapeHtml(item.id)}', dimension: 'all', severity: 'all', fileFilter: 'all' })">Inspect</button>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            `;
+          }).join("")
+        : `<div class="card"><div class="empty-state">No open remediation items in this audit.</div></div>`;
+    }
+
+    window.resetRoadmapProgress = function() {
+      state.resolvedMap = {};
+      saveResolvedMap();
+      renderRoadmap();
+    };
+
+    window.copyActionPlan = function() {
+      const a = AUDIT_DATA.audit || {};
+      const open = (AUDIT_DATA.checks || []).filter(c =>
+        (c.state === "ISSUE FOUND" || c.state === "UNVERIFIED" || c.state === "BLOCKED") &&
+        !(c.accepted_risk && c.accepted_risk.effective) &&
+        !state.resolvedMap[c.id]
+      );
+      const md = `# Igotchu Remediation Checklist (${a.target_name || a.target || "repo"})\n\n` +
+        open.map(c => `- [ ] [${(c.severity || c.catalog_severity || "info").toUpperCase()}] ${c.id}: ${c.title} (${c.file || "repo"})\n  Fix: ${c.recommendation || ""}`).join("\n");
+      if (navigator.clipboard) navigator.clipboard.writeText(md);
+      const btn = document.getElementById("exportChecklistBtn");
+      const orig = btn.textContent;
+      btn.textContent = "Copied!";
+      setTimeout(() => btn.textContent = orig, 1600);
+    };
+
+    document.getElementById("exportChecklistBtn").addEventListener("click", window.copyActionPlan);
+
+    document.querySelectorAll("#triageTabs .seg-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.triageTab = btn.dataset.triage;
+        renderFindingsExplorer();
+      });
+    });
+
+    document.getElementById("searchInput").addEventListener("input", e => {
+      state.search = e.target.value;
+      renderFindingsExplorer();
+    });
+    document.getElementById("filterDimension").addEventListener("change", e => {
+      state.dimension = e.target.value;
+      renderFindingsExplorer();
+    });
+    document.getElementById("filterSeverity").addEventListener("change", e => {
+      state.severity = e.target.value;
+      renderFindingsExplorer();
+    });
+
+    document.addEventListener("keydown", e => {
+      if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") {
+        if (e.key === "Escape") e.target.blur();
+        return;
+      }
+      if (e.key === "/" && state.activeView === "findings") {
+        e.preventDefault();
+        document.getElementById("searchInput").focus();
+      }
+      if ((e.key === "j" || e.key === "k") && state.activeView === "findings") {
+        const items = getFilteredChecks();
+        if (!items.length) return;
+        const idx = items.findIndex(i => i.id === state.selectedId);
+        const nextIdx = e.key === "j" ? Math.min(items.length - 1, idx + 1) : Math.max(0, idx - 1);
+        state.selectedId = items[nextIdx].id;
+        renderFindingsExplorer();
+        const el = document.querySelector(`.queue-item[data-id="${CSS.escape(state.selectedId)}"]`);
+        if (el) el.scrollIntoView({ block: "nearest" });
+      }
+    });
+
+    initTheme();
+    renderHeader();
+    populateDimensionSelect();
+    renderOverview();
+    renderCoverageView();
+    renderResearchView();
+    renderRoadmap();
+    renderFindingsExplorer();
+  </script>
+</body>
+</html>

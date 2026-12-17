@@ -159,6 +159,7 @@ const COMMAND_WRAPPERS = [
   'architecture',
   'audit',
   'context',
+  'dashboard',
   'explain',
   'hard-audit',
   'init',
@@ -616,6 +617,7 @@ ${c.bold}Usage:${c.reset}
 ${c.bold}Commands:${c.reset}
   ${c.cyan}install [agent]${c.reset}   Install skills for target AI assistant (or all detected)
   ${c.cyan}init [dir]${c.reset}        Initialize repository baseline (.igotchu/)
+  ${c.cyan}dashboard [dir]${c.reset}   Refresh and open the interactive HTML audit dashboard
   ${c.cyan}doctor${c.reset}            Check runtime dependencies, agents, and catalog health
   ${c.cyan}update${c.reset}            Refresh installed skill files from the current package
   ${c.cyan}list${c.reset}              List supported AI assistants and their skill directories
@@ -712,6 +714,7 @@ const PYTHON_COMMANDS = new Set([
   'record',
   'verify',
   'report',
+  'dashboard',
   'probe',
   'validate',
   'research',

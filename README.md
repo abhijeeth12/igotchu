@@ -141,6 +141,7 @@ Use any of the specialized commands based on your current task:
 /hard-audit        Deepest multi-agent audit: exhaustive verification & adversarial challenge
 /security-audit    Targeted security audit: threat modeling, attack surface, supply chain & AI safety
 /production-check  Operational release check: runbooks, database concurrency, infrastructure & recovery
+/dashboard         Refresh & open the interactive HTML audit dashboard from the latest audit
 
 # --- DEVELOPMENT COMMANDS (Everyday Engineering Workflows) --------------------
 /plan              Pre-implementation architectural review, risk tiering & ADR generation

@@ -98,11 +98,11 @@ applying them requires the developer to switch to a fixing task explicitly.
    - Audit bidirectional completeness:
      `python3 SKILL_DIR/scripts/igc.py coverage <repo> LEDGER`
      Confirms every discovered route, model, and background worker has received audit evaluation.
-   - Render consolidated report:
+   - Render consolidated reports (`report.md`, interactive `report.html`, and `.igotchu/report.html`):
      `python3 SKILL_DIR/scripts/igc.py report LEDGER`
    - Export for CI/CD and Code Scanning:
      `python3 SKILL_DIR/scripts/igc.py export LEDGER --format sarif --out LEDGER_DIR/report.sarif`
-   - Summarize to developer in ≤15 lines: disposition, blockers, top majors, missing evidence, and report path.
+   - Summarize to developer in ≤15 lines: disposition, blockers, top majors, missing evidence, Markdown report path, and a clickable link to `.igotchu/report.html` (or remind them they can run `/dashboard` anytime).
 
 ## Severity guidance
 

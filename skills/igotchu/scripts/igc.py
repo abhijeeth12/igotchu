@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from igc import audit as audit_mod  # noqa: E402
 from igc import catalog as catalog_mod  # noqa: E402
 from igc import coverage as coverage_mod  # noqa: E402
+from igc import dashboard as dashboard_mod  # noqa: E402
 from igc import discover as discover_mod  # noqa: E402
 from igc import export as export_mod  # noqa: E402
 from igc import ledger as ledger_mod  # noqa: E402
@@ -176,15 +177,74 @@ def cmd_verify(a):
     print(f"Disposition: {d['label']} — {d['why']}")
 
 
+def _write_reports(ledger_path: str, ledger: dict, fmt: str = "both", out: str = None, html_out: str = None, print_md: bool = False):
+    """Render Markdown report and/or interactive HTML dashboard from a ledger."""
+    ledger_dir = os.path.dirname(os.path.abspath(ledger_path))
+    verified = any(c.get("final") for c in ledger.get("checks", []))
+    md_path, html_path, latest_path = None, None, None
+
+    if fmt in ("both", "md"):
+        md = report_mod.render(ledger)
+        if out and (fmt == "md" or not out.lower().endswith(".html")):
+            md_path = out
+        else:
+            md_path = os.path.join(ledger_dir, "report.md")
+        with open(md_path, "w", encoding="utf-8") as fh:
+            fh.write(md)
+        print(f"Report: {md_path}")
+        if print_md:
+            print(md)
+
+    if fmt in ("both", "html"):
+        if not verified:
+            print("Dashboard: skipped (ledger has not been verified yet; run `igc.py verify` first).")
+        else:
+            prev_path = dashboard_mod.find_previous_ledger(ledger_path)
+            prev_ledger = read_json(prev_path) if prev_path else None
+            html_doc = dashboard_mod.render_html(ledger, previous_ledger=prev_ledger)
+            if html_out:
+                html_path = html_out
+            elif out and (fmt == "html" or out.lower().endswith(".html")):
+                html_path = out
+            elif out and fmt == "both":
+                html_path = os.path.splitext(out)[0] + ".html"
+            else:
+                html_path = os.path.join(ledger_dir, "report.html")
+            with open(html_path, "w", encoding="utf-8") as fh:
+                fh.write(html_doc)
+            print(f"Dashboard: {html_path}")
+            if not out and not html_out:
+                latest_path = dashboard_mod.sync_latest_dashboard(ledger_path, html_doc)
+                if latest_path:
+                    print(f"Latest dashboard: {latest_path}")
+    return {"md": md_path, "html": html_path, "latest_html": latest_path}
+
+
 def cmd_report(a):
     ledger = read_json(a.ledger)
-    md = report_mod.render(ledger)
-    out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.ledger)), "report.md")
-    with open(out, "w", encoding="utf-8") as fh:
-        fh.write(md)
-    print(f"Report: {out}")
-    if a.print:
-        print(md)
+    fmt = getattr(a, "format", "both") or "both"
+    _write_reports(a.ledger, ledger, fmt=fmt, out=a.out, html_out=getattr(a, "html_out", None), print_md=a.print)
+
+
+def cmd_dashboard(a):
+    repo = os.path.abspath(a.repo or ".")
+    ledger_path = a.ledger or dashboard_mod.find_latest_ledger(repo)
+    if not ledger_path or not os.path.isfile(ledger_path):
+        print(f"No audit ledger found under {os.path.join(repo, '.igotchu', 'audits')}. Run `/audit` or `igc.py audit {repo}` first.", file=sys.stderr)
+        sys.exit(2)
+    ledger = read_json(ledger_path)
+    if not any(c.get("final") for c in ledger.get("checks", [])):
+        print(f"Ledger {ledger_path} is not verified yet. Run `igc.py verify {ledger_path}` first.", file=sys.stderr)
+        sys.exit(2)
+    res = _write_reports(ledger_path, ledger, fmt="both")
+    target_html = res.get("latest_html") or res.get("html")
+    if target_html:
+        from pathlib import Path
+        print(f"Open in browser: {Path(target_html).resolve().as_uri()}")
+        if a.serve:
+            dashboard_mod.serve_dashboard(target_html, port=a.port, open_browser=not a.no_open)
+        elif a.open and not a.no_open:
+            dashboard_mod.open_in_browser(target_html)
 
 
 def cmd_probe(a):
@@ -413,11 +473,22 @@ def main(argv=None):
     s = sub.add_parser("verify", help="apply final verification rules")
     s.add_argument("ledger")
     s.set_defaults(fn=cmd_verify)
-    s = sub.add_parser("report", help="render report.md")
+    s = sub.add_parser("report", help="render report.md and interactive report.html")
     s.add_argument("ledger")
-    s.add_argument("--out")
+    s.add_argument("--format", default="both", choices=["both", "md", "html"], help="output format (default: both)")
+    s.add_argument("--out", help="output file path for report.md (or report.html when --format html)")
+    s.add_argument("--html-out", help="explicit output path for interactive HTML dashboard")
     s.add_argument("--print", action="store_true")
     s.set_defaults(fn=cmd_report)
+
+    s = sub.add_parser("dashboard", help="refresh and open the interactive HTML audit dashboard")
+    s.add_argument("repo", nargs="?", default=".")
+    s.add_argument("--ledger", help="explicit path to a verified ledger.json")
+    s.add_argument("--open", action="store_true", help="open the generated dashboard in the default browser")
+    s.add_argument("--no-open", action="store_true", help="do not open a browser window")
+    s.add_argument("--serve", action="store_true", help="serve dashboard over local read-only HTTP (127.0.0.1)")
+    s.add_argument("--port", type=int, default=0, help="port for --serve (default: auto)")
+    s.set_defaults(fn=cmd_dashboard)
     s = sub.add_parser("probe", help="safe runtime probes (Part B)")
     s.add_argument("kind", choices=["headers", "auth"])
     s.add_argument("--base-url", required=True)

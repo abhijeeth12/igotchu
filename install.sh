@@ -141,10 +141,10 @@ else
   cp -R "$SRC" "$DEST"
   find "$DEST" -name '__pycache__' -type d -prune -exec rm -rf {} +
 fi
-COMMANDS="architecture audit context explain hard-audit init plan production-check review security security-audit tests"
+COMMANDS="architecture audit context dashboard explain hard-audit init plan production-check review security security-audit tests"
 
 if [ "$ALL_COMMANDS" -eq 1 ]; then
-  COMMANDS="architecture audit context explain hard-audit init plan production-check review security security-audit tests"
+  COMMANDS="architecture audit context dashboard explain hard-audit init plan production-check review security security-audit tests"
   echo "Installing command wrappers into $BASE..."
   for cmd in $COMMANDS; do
     CMD_SRC="$SKILLS_DIR/$cmd"

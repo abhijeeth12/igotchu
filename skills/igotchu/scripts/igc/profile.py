@@ -104,7 +104,7 @@ def init(root: str, force: bool = False) -> Dict:
     put("accepted-risks.json", json.dumps([], indent=2) + "\n")
     put("config.json", json.dumps({"exclude": [], "hooks": {"risk_reminders": False},
                                    "release_policy": {"block_on": ["blocker"], "require_independent_verification": ["blocker"]}}, indent=2) + "\n")
-    put(".gitignore", "audits/\n")
+    put(".gitignore", "audits/\nreport.html\n")
     return {"dir": base, "written": written, "skipped_existing": skipped, "instruction_snippet": INSTRUCTION_SNIPPET,
             "existing_instruction_files": disc["instruction_files"], "discovery": disc}
 

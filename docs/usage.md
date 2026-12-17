@@ -29,6 +29,7 @@ plan adding refunds") and the skill routes to the matching workflow.
 | `hard-audit` | Every unverified item reviewed; independent verification required for mandatory blocker/major PASS | audit output dir only |
 | `security-audit` | Focus: security, supply chain, compliance, AI safety | audit output dir only |
 | `production-check` | Focus: release (mandatory checks plus architecture, scalability, performance, UX, accessibility, SEO, AI/ML, operations, infrastructure, data, reliability, testing) | audit output dir only |
+| `dashboard [path]` | Refresh and open the interactive HTML audit dashboard (`.igotchu/report.html`) from the latest verified ledger | `.igotchu/report.html` & audit dir |
 
 ## Toolkit (`python3 skills/igotchu/scripts/igc.py …`)
 
@@ -42,7 +43,8 @@ plan adding refunds") and the skill routes to the matching workflow.
 | `audit <repo> [--focus all\|security\|release\|<domain>] [--depth standard\|hard] [--run-tests [CMD]] [--online] [--out DIR]` | ledger.json + review-queue.md |
 | `record <ledger> --check ID --state PASS\|ISSUE\|NA\|UNVERIFIED\|BLOCKED --reasoning … --evidence 'path:line::note' [--evidence-kind file\|command\|runtime\|user\|research] [--severity --confidence --kind issue\|improvement] [--severity-rationale] [--dismiss 'id::reason'] [--verify --by NAME]` | validated judgement entry; captures excerpt + file hash |
 | `verify <ledger>` | final states, verification log, challenge.md, disposition |
-| `report <ledger> [--out FILE] [--print]` | report.md |
+| `report <ledger> [--format both\|md\|html] [--out FILE] [--html-out FILE] [--print]` | `report.md` + interactive `report.html` (and `.igotchu/report.html`) |
+| `dashboard [repo] [--ledger L] [--open] [--serve] [--port N]` | refresh and open/serve the interactive HTML audit dashboard |
 | `probe headers\|auth --base-url http://localhost:PORT [--paths /,/app] [--ledger L] [--allow-host H]` | safe Part B evidence |
 | `validate [--catalog] [--ledger L]` | schema and consistency validation |
 
@@ -56,9 +58,10 @@ plan adding refunds") and the skill routes to the matching workflow.
 | `accepted-risks.json` | team | machine-readable accepted trade-offs honoured by audits (`check_id`, `reason`, `accepted_by`, `expires`, `release_override` for blockers) |
 | `config.json` | team | `exclude` globs, `hooks.risk_reminders` opt-in, release policy |
 | `profile.json` | tool | last discovery snapshot (drift baseline) |
-| `audits/<id>/` | tool | ledger.json, review-queue.md, challenge.md, report.md (git-ignored) |
+| `audits/<id>/` | tool | ledger.json, review-queue.md, challenge.md, report.md, report.html (git-ignored) |
+| `report.html` | tool | latest interactive HTML audit dashboard (git-ignored) |
 
-Commit everything except `audits/`.
+Commit everything except `audits/` and `report.html`.
 
 ## Optional automation (enable only with team agreement)
 

@@ -49,7 +49,8 @@ except where noted. Prefer it over guessing whenever a fact can be established m
 | `triage <repo> [--base REF \| --staged \| --files a,b]` | Risk level of current changes + which references/checks apply + quick detector findings on changed files |
 | `checks --applicable <repo>` / `checks --id ID` | Applicable check list / full definition with acceptance criteria |
 | `init <repo>` / `context <repo>` | Create `.igotchu/` profile + baseline (writes only there) / detect drift |
-| `audit` → `record` → `verify` → `report` | Evidence-gated audit pipeline (see workflows/audit.md) |
+| `audit` → `record` → `verify` → `report` | Evidence-gated audit pipeline: generates `report.md`, `report.html`, and `.igotchu/report.html` (see workflows/audit.md) |
+| `dashboard <repo> [--open \| --serve]` | Refresh and open the interactive HTML audit dashboard from the latest verified ledger |
 | `scan <repo> --fail-on major` | Detector-only scan for CI/pre-commit (no PASS claims) |
 | `probe headers\|auth --base-url http://localhost:PORT` | Safe Part B runtime checks (GET only, loopback by default) |
 
@@ -82,6 +83,7 @@ except where noted. Prefer it over guessing whenever a fact can be established m
 | What tests are missing / write tests | [workflows/tests.md](references/workflows/tests.md) |
 | Explain a concern or recommendation | [workflows/explain.md](references/workflows/explain.md) |
 | Audit, hard-audit, security-audit, production-check | [workflows/audit.md](references/workflows/audit.md) |
+| Open or refresh the interactive audit dashboard | [workflows/dashboard.md](references/workflows/dashboard.md) |
 
 ### Guardian mode (default while the developer is building)
 

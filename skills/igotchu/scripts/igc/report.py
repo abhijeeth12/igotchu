@@ -286,6 +286,7 @@ def render(ledger: Dict) -> str:
         pass  # intentional: optional research summary omitted if not initialized
 
     L += ["", "## Export Options", "",
+          "- **Interactive HTML Dashboard**: Generated alongside this report as `report.html` (and `.igotchu/report.html`). Open it in any browser or run `igc.py dashboard`.",
           "- **SARIF 2.1.0 Export**: Run `python3 <SKILL_DIR>/scripts/igc.py export <ledger.json> --format sarif` for GitHub Code Scanning / CI integration.", ""]
 
     L += ["", "## Limitations", "",
@@ -303,3 +304,10 @@ def _catalog_desc(c: Dict) -> str:
     except NameError:
         _CAT = catalog_index(load_catalog())
     return _CAT.get(c["id"], {}).get("description", "")
+
+
+def render_html(ledger: Dict, previous_ledger: Dict = None) -> str:
+    """Render the self-contained interactive HTML dashboard from a verified ledger."""
+    from .dashboard import render_html as _render_html
+
+    return _render_html(ledger, previous_ledger=previous_ledger)

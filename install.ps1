@@ -116,7 +116,7 @@ try {
         }
     }
 
-    $Commands = @("architecture", "audit", "context", "explain", "hard-audit", "init", "plan", "production-check", "review", "security", "security-audit", "tests")
+    $Commands = @("architecture", "audit", "context", "dashboard", "explain", "hard-audit", "init", "plan", "production-check", "review", "security", "security-audit", "tests")
 
     foreach ($CurrentAgent in $TargetAgents) {
         $Base = Get-AgentBaseDir $CurrentAgent $Scope $Project

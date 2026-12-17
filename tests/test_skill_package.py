@@ -112,7 +112,7 @@ class ClaudeCodePlugin(unittest.TestCase):
 
     def test_command_skills_are_thin_and_resolve(self):
         cmds = ["init", "context", "plan", "review", "architecture", "security", "tests", "explain", "audit", "hard-audit",
-                "security-audit", "production-check"]
+                "security-audit", "production-check", "dashboard"]
         for c in cmds:
             path = os.path.join(ROOT, "skills", c, "SKILL.md")
             keys, body = frontmatter(path)

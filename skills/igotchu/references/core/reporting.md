@@ -39,8 +39,8 @@ See workflows/plan.md template. Requirements table only lists rows that matter.
 
 ## Audit output
 
-`igc.py report` renders the full report. When summarizing in chat: disposition + one-line why,
-blockers, top majors, suspected blockers, what Part B/C evidence is needed, report path.
+`igc.py report` renders both `report.md` and the self-contained interactive `report.html` dashboard (also synced to `.igotchu/report.html`). When summarizing in chat: disposition + one-line why,
+blockers, top majors, suspected blockers, what Part B/C evidence is needed, report path, and dashboard link.
 Never present a single readiness score; never let a summary hide an unresolved blocker; label
 "not independently verified" passes.
 

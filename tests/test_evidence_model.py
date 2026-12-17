@@ -47,7 +47,7 @@ class RecordRules(unittest.TestCase):
            "--reasoning", "env file holds a real secret", "--evidence", ".env:1::JWT_SECRET defined")
         igc("verify", self.ledger)
         igc("report", self.ledger)
-        for f in ("ledger.json", "report.md", "challenge.md"):
+        for f in ("ledger.json", "report.md", "report.html", "challenge.md"):
             self.assertNotIn(secret, read(os.path.join(os.path.dirname(self.ledger), f)), f)
 
     def test_verify_scrubs_secrets_written_by_any_writer(self):
