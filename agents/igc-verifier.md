@@ -35,6 +35,12 @@ For each check ID:
      rather than inflating SEO scores. Provide positive absence evidence.
    - For **ISSUE FOUND**: Confirm whether the finding hits active production entry points (exclude
      unimported example/demo files), what the blast radius is, and whether framework defaults mitigate it.
+     For SEO findings and out-of-catalog project discoveries surfaced in `review-queue.md`:
+     1. Confirm the route is genuinely public (not `/dashboard`, `/admin`, `/app`, or `noindex` via middleware/CDN config).
+     2. Check layout/parent inheritance and child components (`<Hero>` rendering `<h1>`, shared `<SEO>` wrappers) before confirming missing tags.
+     3. Verify whether configuration is environment-specific or intentional (e.g. preview `VERCEL_ENV` branches in `robots.ts`, default Vercel preview `noindex`, intentional AI training opt-out, XML namespaces `http://schema.org` / `sitemaps.org`).
+     4. Confirm runtime claims (redirects, 404 vs soft-200 status, post-JS DOM, CWV) rest on recorded Part B probe evidence rather than static assumptions; keep missing browser tools `BLOCKED`.
+     5. Reject overstated SEO claims and myths (canonicals are hints not strict directives; E-E-A-T is not an isolated ranking factor; `LocalBusiness` schema does not control Map Pack rankings; missing `llms.txt` or retired `HowTo`/`SearchAction` schema is never a defect).
 5. **Record your independently derived verdict**:
    - Write `--reasoning` in clear, developer-facing language explaining what fails or holds in production
      and its practical impact. Never prefix reasoning with internal debate jargon (`Refuted PASS:`,

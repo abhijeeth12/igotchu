@@ -1,78 +1,775 @@
 {
   "domain": "content-seo",
-  "description": "Public, indexable content: metadata, crawlability, rendering and publishing workflows.",
+  "description": "Public, indexable content and organic discoverability: crawlability, indexability, metadata inheritance, canonicalization, SSR/CSR rendering, structured data, media, internationalization, performance, and publishing security.",
   "checks": [
-    {"id": "SEO-META-001", "title": "Pages define unique titles and meta descriptions", "category": "seo",
-     "description": "Titles and descriptions drive search snippets and sharing.",
-     "applies": {"signals": ["content_site"], "when": "Public pages are meant to be found via search.", "na_policy": "confirm"},
-     "requirement": "recommended", "evidence_category": "A", "evidence": "Metadata APIs/head tags per page template.",
-     "method": "detector+agent", "detector": "seo",
-     "acceptance": "Every indexable template sets a title and description (dynamic pages derive them from content).",
-     "severity": "minor", "references": ["https://developers.google.com/search/docs/appearance/title-link", "https://developers.google.com/search/docs/appearance/snippet"],
-     "limitations": "Internal apps and dashboards are not indexable — record N/A with evidence.", "status": "implemented"},
-    {"id": "SEO-CRAWL-001", "title": "robots.txt exists and does not block production content", "category": "seo",
-     "description": "A missing robots.txt is tolerable; a staging 'Disallow: /' shipped to production is not.",
-     "applies": {"signals": ["content_site"], "when": "Public indexable site.", "na_policy": "confirm"},
-     "requirement": "recommended", "evidence_category": "A", "evidence": "robots.txt or robots generation config.",
-     "method": "detector", "detector": "seo", "pass_on_clean": true,
-     "acceptance": "robots.txt (static or generated) exists and does not disallow all paths unconditionally.",
-     "severity": "minor", "escalation": "Blocker for a marketing/content site if production disallows everything.",
-     "references": ["https://developers.google.com/search/docs/crawling-indexing/robots/intro"], "limitations": "Environment-dependent generation needs review.", "status": "implemented"},
-    {"id": "SEO-CRAWL-002", "title": "A sitemap is generated", "category": "seo",
-     "description": "Sitemaps help discovery of deep or new content.",
-     "applies": {"signals": ["content_site"], "when": "Public indexable site with many pages.", "na_policy": "confirm"},
-     "requirement": "recommended", "evidence_category": "A", "evidence": "sitemap.xml or sitemap generation.",
-     "method": "detector", "detector": "seo", "pass_on_clean": true,
-     "acceptance": "A sitemap is produced and referenced from robots.txt.", "severity": "minor",
-     "references": ["https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview"], "limitations": "", "status": "implemented"},
-    {"id": "SEO-CANON-001", "title": "Canonical URLs are declared for duplicate-prone pages", "category": "seo",
-     "description": "Query parameters, trailing slashes and pagination create duplicates.",
-     "applies": {"signals": ["content_site"], "when": "Public indexable site.", "na_policy": "confirm"},
-     "requirement": "recommended", "evidence_category": "A", "evidence": "Canonical link tags/metadata.",
-     "method": "detector+agent", "detector": "seo",
-     "acceptance": "Indexable templates declare canonical URLs.", "severity": "minor",
-     "references": ["https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls"], "limitations": "", "status": "implemented"},
-    {"id": "SEO-RENDER-001", "title": "Indexable content is server-rendered or statically generated", "category": "seo",
-     "description": "Content only available after client-side fetches is crawled late or not at all.",
-     "applies": {"signals": ["content_site"], "when": "Search visibility matters.", "na_policy": "confirm"},
-     "requirement": "recommended", "evidence_category": "A", "evidence": "Rendering mode of indexable routes.",
-     "method": "agent", "acceptance": "Indexable routes render primary content in the initial HTML.", "severity": "major",
-     "references": ["https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics"], "limitations": "Judgement-based.", "status": "agent-guided"},
-    {"id": "SEO-SD-001", "title": "Structured data where it brings rich results", "category": "seo",
-     "description": "Articles, products, FAQs and organizations benefit from schema.org markup.",
-     "applies": {"signals": ["content_site"], "when": "Content types eligible for rich results.", "na_policy": "confirm"},
-     "requirement": "optional", "evidence_category": "A", "evidence": "JSON-LD blocks.",
-     "method": "agent", "acceptance": "Eligible templates emit valid JSON-LD.", "severity": "info",
-     "references": ["https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data"], "limitations": "", "status": "agent-guided"},
-    {"id": "SEO-REDIR-001", "title": "Changed URLs redirect permanently", "category": "seo",
-     "description": "Renamed or removed URLs need 301/308 redirects to preserve links and rankings.",
-     "applies": {"signals": ["content_site"], "when": "URLs are being changed or removed.", "na_policy": "confirm"},
-     "requirement": "conditional", "evidence_category": "A", "evidence": "Redirect configuration for changed routes.",
-     "method": "agent", "acceptance": "Every removed/renamed public URL has a permanent redirect.", "severity": "minor",
-     "references": ["https://developers.google.com/search/docs/crawling-indexing/site-move-with-url-changes"], "limitations": "Change-dependent.", "status": "agent-guided"},
-    {"id": "SEO-B-001", "title": "Rendered pages pass an SEO/Lighthouse audit", "category": "seo",
-     "description": "Validate rendered metadata, status codes and indexability on a running site.",
-     "applies": {"signals": ["content_site"], "when": "Public indexable site.", "na_policy": "confirm"},
-     "requirement": "optional", "evidence_category": "B", "evidence": "Lighthouse SEO report or crawler output for key pages.",
-     "method": "runtime", "acceptance": "No critical indexability issues on key pages.", "severity": "info",
-     "references": ["https://developer.chrome.com/docs/lighthouse/seo/"], "limitations": "", "status": "designed"},
-    {"id": "SEO-OG-001", "title": "Public pages define Open Graph and social sharing metadata", "category": "seo",
-     "description": "og:title, og:description, og:image, and twitter:card control how shared links preview across social and messaging platforms.",
-     "applies": {"signals": ["content_site"], "when": "Public pages or docs are shared via links.", "na_policy": "confirm"},
-     "requirement": "recommended", "evidence_category": "A", "evidence": "Open Graph and Twitter meta tags or framework metadata exports.",
-     "method": "agent", "acceptance": "Key public pages and templates define Open Graph title, description, and preview image metadata.",
-     "severity": "minor", "references": ["https://ogp.me/"], "limitations": "Internal-only authenticated routes are N/A.", "status": "agent-guided"},
-    {"id": "SEO-INDEX-001", "title": "Non-public, auth, and error routes prevent unintended search indexing", "category": "security",
-     "description": "Auth flows, private dashboards, preview builds, and 404 routes should not be indexed or return soft-200 status codes.",
-     "applies": {"signals": ["content_site", "noindex_app"], "when": "Authenticated web apps or public sites with auth, dashboard, or preview routes.", "na_policy": "confirm"},
-     "requirement": "recommended", "evidence_category": "A", "evidence": "noindex meta/X-Robots-Tag headers, robots rules, and 404/410 status handling.",
-     "method": "agent", "acceptance": "Auth/internal routes and error pages emit noindex or proper 4xx status codes rather than soft-200s.",
-     "severity": "minor", "references": ["https://developers.google.com/search/docs/crawling-indexing/block-indexing"], "limitations": "Judgement-based.", "status": "agent-guided"},
-    {"id": "CONTENT-001", "title": "Drafts and unpublished content are not publicly accessible", "category": "security",
-     "description": "Preview/draft routes and CMS APIs must require authorization.",
-     "applies": {"signals": ["content_site"], "when": "A publishing workflow with drafts exists.", "na_policy": "confirm"},
-     "requirement": "mandatory", "evidence_category": "A", "evidence": "Draft/preview route protection and CMS token scopes.",
-     "method": "agent", "acceptance": "Draft content requires authorization; public API tokens are read-only for published content.",
-     "severity": "major", "references": ["https://nextjs.org/docs/app/guides/draft-mode"], "limitations": "Judgement-based.", "status": "agent-guided"}
+    {
+      "id": "SEO-CRAWL-001",
+      "title": "Robots policy exists and does not block production crawling",
+      "category": "seo",
+      "description": "A staging 'Disallow: /' rule shipped in robots.txt or dynamic robots.ts/robots.js prevents search engines from crawling the site; missing or oversized (>500 KiB) robots files or missing Sitemap declarations weaken crawl control.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public indexable website.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Static robots.txt or dynamic framework robots generator (app/robots.ts, robots.txt.ts, robots.py).",
+      "method": "detector",
+      "detector": "seo",
+      "pass_on_clean": true,
+      "acceptance": "A valid robots policy exists under 500 KiB, does not unconditionally disallow '/' in production, and declares Sitemap URL(s) when a sitemap exists.",
+      "severity": "minor",
+      "escalation": "Blocker for a public content or storefront site when production robots configuration disallows '/'.",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/robots/intro",
+        "https://www.rfc-editor.org/rfc/rfc9309.html"
+      ],
+      "limitations": "Static analysis cannot distinguish environment-gated preview blocking from misconfigured environment variables at runtime; verify live output with igc.py probe seo.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-CRAWL-002",
+      "title": "An accurate XML sitemap is generated from published content",
+      "category": "seo",
+      "description": "XML sitemaps help search engines discover deep, paginated, or frequently updated public URLs; false dependency declarations, stale dynamic caches, synthetic current-timestamp lastmod values, and draft inclusions degrade sitemap trust.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public indexable site with multiple URLs or dynamic content.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Generated sitemap.xml, app/sitemap.ts|js, sitemap generator configuration, and dynamic/published filters.",
+      "method": "detector",
+      "detector": "seo",
+      "pass_on_clean": false,
+      "acceptance": "A real sitemap artifact or generator config produces non-empty published-only URLs without fabricated request-time lastmod timestamps, sharding sitemaps cleanly if exceeding 50,000 URLs.",
+      "severity": "minor",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview",
+        "https://www.bing.com/webmasters/help/webmasters-guidelines-30fba23a"
+      ],
+      "limitations": "Runtime URL status consistency and large-catalog (>50k URL) row counts require runtime probing or CMS database verification.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-CRAWL-003",
+      "title": "Render-critical static assets are crawlable and Disallow does not block noindex evaluation",
+      "category": "seo",
+      "description": "Blocking CSS, JavaScript bundles, fonts, or /_next/static/ in robots rules prevents search crawlers from rendering pages cleanly, while disallowing URLs that rely on meta noindex stops crawlers from reading the noindex tag.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public indexable site with robots directives.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "robots.txt or robots.ts/js Disallow patterns cross-checked against asset paths and noindex routes.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Robots rules permit crawling CSS, JS, image, and font assets (e.g. /_next/static/, /assets/) and never disallow URLs whose removal from search depends on meta or X-Robots-Tag noindex.",
+      "severity": "major",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/block-indexing",
+        "https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics"
+      ],
+      "limitations": "Intentional blocks on JSON API routes (/api/, /_next/data/) are safe and excluded by convention; verify ambiguous wildcard rules in runtime.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-CRAWL-004",
+      "title": "Faceted parameters, filter combinations, and internal search pages avoid crawl traps",
+      "category": "seo",
+      "description": "Combinatorial multi-parameter filter links (?color=&size=&sort=) or crawlable internal search pages (/search?q=...) can generate unbounded near-duplicate URLs that dilute crawl efficiency on larger catalogs and directories.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public catalog, e-commerce, directory, or site with crawlable query-parameter filter links or internal search routes.",
+        "na_policy": "auto"
+      },
+      "requirement": "conditional",
+      "evidence_category": "A",
+      "evidence": "Filter/sort link builders (<a href>/<Link>), /search route templates, robots directives, and canonical/noindex rules.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Multi-parameter filter links either use non-crawlable UI state, disallow/noindex noisy combinations, or consolidate canonical URLs, and internal /search result routes prevent indexation.",
+      "severity": "minor",
+      "escalation": "Major on large e-commerce catalogs, job boards, or directories generating combinatorial parameter URLs.",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls",
+        "https://developers.google.com/search/docs/crawling-indexing/block-indexing"
+      ],
+      "limitations": "Small brochure sites and client-state-only filters without <a href> parameter links are unaffected.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-INDEX-001",
+      "title": "Non-public, auth, search, and error routes prevent unintended search indexing",
+      "category": "security",
+      "description": "Authentication flows, private dashboards, internal search results, and not-found error routes must avoid public indexing and soft-200 error responses (including Next.js App Router Suspense streaming flushing HTTP 200 before notFound() even when noindex meta is injected).",
+      "applies": {
+        "signals": ["content_site", "noindex_app"],
+        "when": "Authenticated web apps or public sites exposing auth, dashboard, admin, search, or dynamic [slug] routes.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "X-Robots-Tag headers, meta/robots metadata exports, auth middleware, and generateMetadata/notFound status handling.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Private/auth/admin routes require auth and emit noindex, and missing dynamic slugs return HTTP 404/410 before streaming body flush (not soft-404 HTTP 200).",
+      "severity": "minor",
+      "escalation": "Major if private/admin pages or empty error shells leak into search indexes or sitemaps.",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/block-indexing",
+        "https://nextjs.org/docs/app/api-reference/functions/not-found"
+      ],
+      "limitations": "CDN or reverse-proxy X-Robots-Tag header injection outside the repository cannot be proven from static code alone.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-INDEX-002",
+      "title": "Staging hosts are shielded from indexing and production metadata never falls back to localhost",
+      "category": "seo",
+      "description": "Hardcoding localhost or staging URLs as unguarded production fallbacks for metadataBase, canonicals, or sitemaps corrupts canonical signals across the whole site, while unshielded preview deployments duplicate production results.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public site deployed across preview/staging and production hosts.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "metadataBase expressions, SITE_URL/NEXT_PUBLIC_SITE_URL fallbacks, hosting configs, and preview X-Robots-Tag logic.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Production metadataBase/canonical/sitemap host resolution fails or uses verified production origins rather than unguarded localhost/staging literals, and preview hosts emit X-Robots-Tag: noindex (via app or verified platform default).",
+      "severity": "major",
+      "escalation": "Blocker when missing env vars cause production canonicals or sitemaps to emit http://localhost.",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls",
+        "https://nextjs.org/docs/app/api-reference/functions/generate-metadata#metadatabase"
+      ],
+      "limitations": "Platforms such as Vercel and Netlify inject X-Robots-Tag: noindex on default preview domains; confirm hosting behavior before marking missing middleware headers as broken.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-CANON-001",
+      "title": "Canonical URL hints are configured cleanly across duplicate-prone templates",
+      "category": "seo",
+      "description": "Search engines treat rel='canonical' as a strong hint rather than a strict directive; missing metadataBase for relative canonicals, static root-layout canonicals inherited across child pages, or page-N canonicalizing to page 1 split or collapse search signals.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public indexable website.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Layout/page canonical link tags, alternates.canonical metadata, metadataBase, and paginated route handlers.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Public templates declare resolved absolute per-route canonicals (with metadataBase when relative in Next.js) and align paginated/parameterized pages with self-referencing canonicals.",
+      "severity": "minor",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls"
+      ],
+      "limitations": "External CDN canonical headers and Googlebot canonical selection overrides require runtime probing or Search Console telemetry.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-URL-001",
+      "title": "Trailing slash, case, and canonical host policy stay aligned across config, canonicals, and sitemaps",
+      "category": "seo",
+      "description": "Disagreements between framework trailingSlash configuration, canonical link construction, and sitemap URL formatting generate needless 301/308 redirect hops and conflicting canonical hints.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public site configuring router URL formatting alongside canonicals or sitemaps.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "next.config/astro.config/nuxt.config trailingSlash rules correlated with canonicals, sitemaps, and host redirects.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Router trailingSlash, www vs apex host rules, canonical URLs, and sitemap <loc> entries emit the identical normalized URL format.",
+      "severity": "minor",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls"
+      ],
+      "limitations": "Hosting CDNs (Vercel, Cloudflare) may perform host/trailing-slash normalization outside application code; confirm with igc.py probe seo.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-REDIR-001",
+      "title": "Permanent URL moves and host canonicalization use 301/308 redirects without chains or loops",
+      "category": "seo",
+      "description": "Renamed or retired public URLs and www/apex canonicalization rules need permanent (301/308) single-hop redirects rather than 302/307 temporary codes or multi-hop chains that add latency and dilute signals.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public URLs are redirected, consolidated, changed, or removed.",
+        "na_policy": "confirm"
+      },
+      "requirement": "conditional",
+      "evidence_category": "A",
+      "evidence": "Redirect definitions in next.config.*, vercel.json, netlify.toml, _redirects, middleware.*, or framework routers.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Permanent route moves and canonical host/slash rules use single-hop 301/308 redirects without A->B->C chains or loops (excluding intentional temporary auth/promo redirects).",
+      "severity": "minor",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/site-move-with-url-changes",
+        "https://www.bing.com/webmasters/help/webmasters-guidelines-30fba23a"
+      ],
+      "limitations": "Platform/DNS-level redirects configured in Cloudflare or hosting dashboards require live verification via igc.py probe seo.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-RENDER-001",
+      "title": "Indexable pages serve primary content and SEO directives in initial HTML without CSR blindness",
+      "category": "seo",
+      "description": "Deferring primary article/product content, headings, canonicals, or links to client useEffect/CSR mounts delays Googlebot second-wave indexing, breaks Bingbot rendering limits, leaves AI/social bots blind, and pre-hydration noindex tags prevent Google rendering altogether.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public website where organic search or link/AI previews rely on initial HTML visibility.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Framework rendering entrypoints (index.html mount roots, 'use client' pages, useEffect head/robots mutations, SSR templates).",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Public indexable routes server-render or prerender primary content, title, description, canonical, and index directives in the initial HTTP HTML response without pre-hydration noindex flashes.",
+      "severity": "major",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics",
+        "https://www.bing.com/webmasters/help/webmasters-guidelines-30fba23a"
+      ],
+      "limitations": "Build-time SSG/prerender plugins or edge worker rendering must be verified against initial HTML via curl or igc.py probe seo.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-NAV-001",
+      "title": "Internal navigation and pagination use crawlable anchor tags with valid href URLs",
+      "category": "seo",
+      "description": "Navigation elements, cards, or pagination built with <div onClick>, <button>, href='#', href='javascript:void(0)', or click-only load-more handlers without paginated <a href> fallbacks prevent search crawlers from discovering linked pages.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public UI templates containing site navigation, content cards, or pagination.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "JSX/HTML/Vue/Svelte navigation, card, and pagination link elements on public templates.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Public route navigation and pagination use standard <a href> / framework <Link href> elements pointing to valid crawlable URLs rather than router.push on non-anchor elements.",
+      "severity": "minor",
+      "escalation": "Major if primary navigation menus or catalog pagination cannot be followed via <a href>.",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/links-crawlable"
+      ],
+      "limitations": "UI action controls (save, delete, modal toggles) and authenticated app dashboards are excluded.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-ONPAGE-001",
+      "title": "Public templates define semantic headings and landmark structure cleanly",
+      "category": "seo",
+      "description": "A clear primary <h1> heading and semantic landmarks (<main>, <article>, <nav>) help search engines and assistive technologies understand page topic structure; note that multiple <h1> tags alone do not trigger search penalties.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public content, marketing, or storefront templates.",
+        "na_policy": "auto"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Public route templates, shared Navbar/Header components, and composed heading components.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Public pages render a descriptive primary <h1> (not a logo text inside a global Navbar) within semantic landmarks (<main>/<article>).",
+      "severity": "minor",
+      "references": [
+        "https://developers.google.com/search/docs/fundamentals/seo-starter-guide"
+      ],
+      "limitations": "Page components often delegate <h1> rendering to child <Hero> or <PageHeader> components; confirm across composed child imports before reporting missing H1.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-META-001",
+      "title": "Public templates define unique, descriptive titles and meta descriptions",
+      "category": "seo",
+      "description": "Unique <title> and <meta name='description'> elements help search engines construct accurate title links and search snippets; arbitrary character-length limits (such as 60 vs 65 chars) should not be flagged.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public pages meant to appear in organic search.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Metadata API exports, layout title templates, and <title>/<meta name='description'> tags across public templates.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Every indexable route inherits a templated title or defines unique route-specific title and description metadata without placeholder strings ('Create Next App', 'Untitled').",
+      "severity": "minor",
+      "escalation": "Major if every public page emits an identical static title or placeholder title.",
+      "references": [
+        "https://developers.google.com/search/docs/appearance/title-link",
+        "https://developers.google.com/search/docs/appearance/snippet"
+      ],
+      "limitations": "CMS-driven dynamic route metadata values require runtime or CMS data inspection to confirm uniqueness.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-OG-001",
+      "title": "Public shareable pages define Open Graph and social preview metadata with absolute URLs",
+      "category": "seo",
+      "description": "og:title, og:description, og:image, og:url, and twitter:card control deterministic rich link previews when public pages are shared; relative og:image paths without metadataBase fail across unfurlers.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public marketing, article, docs, or storefront templates.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "openGraph/twitter Next/Nuxt metadata exports or og:* / twitter:* meta tags.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Shareable public templates define Open Graph title, description, type/url, and image metadata resolving to absolute HTTPS URLs.",
+      "severity": "minor",
+      "references": [
+        "https://ogp.me/"
+      ],
+      "limitations": "Dynamic @vercel/og image rendering and external CDN image reachability require runtime verification.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-LINK-001",
+      "title": "Outbound UGC/sponsored links declare rel attributes and internal links use descriptive anchors",
+      "category": "seo",
+      "description": "Descriptive internal link text strengthens topical context, while qualifying untrusted user-generated or sponsored outbound links with rel='ugc'/'sponsored'/'nofollow' (which Google treats as hints) aligns with Spam Policies.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public site with internal cross-linking, user comments/profiles, or sponsored/affiliate links.",
+        "na_policy": "auto"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Internal <a href>/<Link> anchor text, aria-labels/sr-only helpers, and UGC/affiliate outbound anchor attributes.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Public internal links avoid unlabelled generic anchors ('click here', 'read more' without accessible context), and UGC/paid outbound links declare appropriate rel hints.",
+      "severity": "minor",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/qualify-outbound-links",
+        "https://developers.google.com/search/docs/crawling-indexing/links-crawlable"
+      ],
+      "limitations": "Accessible card links using aria-label or sr-only headings are acceptable for UX; confirm anchor context in components before reporting.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-ARCH-001",
+      "title": "Public routes avoid orphan pages and preserve logical internal link pathways",
+      "category": "seo",
+      "description": "Orphan public routes listed only in sitemaps or nested >4 clicks deep receive minimal internal link equity and risk slower discovery or drop-off in search crawls.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Multi-page public site with content hierarchies, categories, or landing pages.",
+        "na_policy": "auto"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Navbar/footer/hub link templates, breadcrumb components, and public route tree.",
+      "method": "agent",
+      "acceptance": "Every indexable public route section is linked from navigation hubs, category pages, or breadcrumbs within shallow crawl depth.",
+      "severity": "minor",
+      "references": [
+        "https://developers.google.com/search/docs/fundamentals/seo-starter-guide"
+      ],
+      "limitations": "Dynamic database/CMS-driven link graphs ([slug] records) cannot be fully enumerated from source code alone and require a live crawl.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "SEO-CONTENT-001",
+      "title": "Programmatic, UGC, and dynamic templates guard against thin, empty, or doorway pages",
+      "category": "seo",
+      "description": "Programmatic [slug]/[city] routes, empty tag/filter pages, or expired listings returning indexable HTTP 200 templates without unique value risk scaled content abuse and doorway issues under Google Spam Policies.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public site generating programmatic landing pages, directory profiles, tag archives, or UGC listings.",
+        "na_policy": "auto"
+      },
+      "requirement": "conditional",
+      "evidence_category": "A",
+      "evidence": "Dynamic route query handlers, empty-result notFound()/noindex guards, expired-item handling, and template differentiation logic.",
+      "method": "agent",
+      "acceptance": "Empty dynamic/filter/tag states trigger 404/noindex rather than thin 200 pages, expired entities update cleanly, and programmatic pages render substantive unique data.",
+      "severity": "minor",
+      "escalation": "Major when bulk template/doorway routes generate large numbers of thin or duplicated indexable pages.",
+      "references": [
+        "https://developers.google.com/search/docs/essentials/spam-policies"
+      ],
+      "limitations": "Editorial quality and unique market differentiation stored in external databases require content-team/runtime inspection.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "SEO-EEAT-001",
+      "title": "Editorial, commerce, and trust-sensitive templates expose clear authorship, timestamps, and contact/policy disclosures",
+      "category": "seo",
+      "description": "Search Quality Raters evaluate Experience, Expertise, Authoritativeness, and Trustworthiness (E-E-A-T) via proxy trust signals rather than a single ranking factor or meta tag; transparent authors, dates, and policy pages build reader and reviewer confidence.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public editorial blogs, documentation, YMYL (health/finance), or commerce storefronts.",
+        "na_policy": "auto"
+      },
+      "requirement": "optional",
+      "evidence_category": "A",
+      "evidence": "Article/product layout templates, author/date fields, trust routes (/about, /contact, /privacy), and matching Article/Organization JSON-LD.",
+      "method": "agent",
+      "acceptance": "Editorial/YMYL and commerce templates display author attribution, publication/update timestamps where relevant, and reachable contact/trust policy pages.",
+      "severity": "minor",
+      "references": [
+        "https://developers.google.com/search/docs/fundamentals/creating-helpful-content"
+      ],
+      "limitations": "Applies as an improvement on editorial/commerce sites; do not force blog bylines onto simple SaaS pricing/marketing pages.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "SEO-SD-001",
+      "title": "Eligible public templates provide accurate Schema.org structured data for rich results",
+      "category": "seo",
+      "description": "Structured data enables eligible rich results (Article, Product, Organization, LocalBusiness, BreadcrumbList, VideoObject) and entity disambiguation; it is not a direct ranking factor and deprecated types (HowTo, Sitelinks Searchbox) do not cause penalties.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public pages eligible for active rich results in Google Search Gallery.",
+        "na_policy": "auto"
+      },
+      "requirement": "optional",
+      "evidence_category": "A",
+      "evidence": "JSON-LD schema blocks aligned with Google Search Gallery requirements and visible page content.",
+      "method": "agent",
+      "acceptance": "Eligible templates emit accurate Schema.org JSON-LD matching visible content with required properties for active Search Gallery types.",
+      "severity": "info",
+      "references": [
+        "https://developers.google.com/search/docs/appearance/structured-data/search-gallery",
+        "https://schema.org/docs/schemas.html"
+      ],
+      "limitations": "Missing optional rich-result enhancements are suggestions, not functional bugs.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "SEO-SD-002",
+      "title": "JSON-LD structured data is syntactically valid and escapes script-breakout characters",
+      "category": "seo",
+      "description": "Rendering raw JSON.stringify(data) inside dangerouslySetInnerHTML without escaping '<' as '\\u003c' enables </script> injection XSS when CMS/product strings contain tags, while malformed JSON-LD silently disables rich results.",
+      "applies": {
+        "signals": ["any"],
+        "all_signals": ["content_site", "structured_data"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public website emitting application/ld+json script tags.",
+        "na_policy": "confirm"
+      },
+      "requirement": "conditional",
+      "evidence_category": "A",
+      "evidence": "JSON-LD <script type='application/ld+json'> blocks, dangerouslySetInnerHTML serialization calls, and static JSON parsing.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Static JSON-LD blocks parse cleanly and dynamic JSON.stringify JSON-LD renders escape '<' (e.g. .replace(/</g, '\\\\u003c')) to prevent </script> breakout.",
+      "severity": "major",
+      "escalation": "Blocker when untrusted user or external CMS data flows into unescaped JSON-LD dangerouslySetInnerHTML.",
+      "references": [
+        "https://nextjs.org/docs/app/guides/json-ld",
+        "https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data"
+      ],
+      "limitations": "Hardcoded static schema constants without external data pose lower XSS risk than dynamic CMS/DB fields.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-SEC-001",
+      "title": "Canonicals, sitemaps, OG tags, and subresources enforce HTTPS without insecure http:// URLs",
+      "category": "seo",
+      "description": "Plaintext http:// canonicals, sitemap URLs, or og:url declarations split authority between HTTP and HTTPS origins, and mixed-content script/iframe/image subresources weaken browser security and lightweight HTTPS trust signals.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public web templates, canonical builders, sitemaps, and robots Sitemap: entries.",
+        "na_policy": "confirm"
+      },
+      "requirement": "conditional",
+      "evidence_category": "A",
+      "evidence": "Canonical/sitemap/OG URL strings and template <script>/<iframe/<link>/<img> resource attributes.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Production canonicals, sitemaps, OG/hreflang URLs, and template subresources use https:// (excluding XML namespace URIs such as schema.org/sitemaps.org and local dev URLs).",
+      "severity": "minor",
+      "escalation": "Major when production canonicals, sitemaps, or active script/iframe/stylesheet subresources use plaintext http://.",
+      "references": [
+        "https://developers.google.com/search/docs/appearance/page-experience",
+        "https://web.dev/articles/why-https-matters"
+      ],
+      "limitations": "Static scans allowlist xmlns URI constants and localhost dev guards; CDN edge HTTPS redirects must be confirmed dynamically.",
+      "status": "implemented"
+    },
+    {
+      "id": "CONTENT-001",
+      "title": "Drafts, previews, and unpublished CMS content are not publicly accessible",
+      "category": "security",
+      "description": "Draft mode handlers, preview endpoints, and CMS read tokens must enforce authentication and isolate unpublished records from public routes and generated sitemaps.",
+      "applies": {
+        "signals": ["content_site"],
+        "when": "A publishing workflow with drafts, CMS preview routes, or preview API tokens exists.",
+        "na_policy": "confirm"
+      },
+      "requirement": "mandatory",
+      "evidence_category": "A",
+      "evidence": "Draft/preview API route handlers, draftMode()/previewData authorization checks, and CMS token scopes.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Draft and preview routes require valid authorization/shared secrets and public CMS queries read strictly published records.",
+      "severity": "major",
+      "references": [
+        "https://nextjs.org/docs/app/guides/draft-mode"
+      ],
+      "limitations": "CMS role permissions configured inside external dashboards require Part C or API inspection.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-MEDIA-001",
+      "title": "Indexable images use semantic img/picture tags and avoid lazy-loading above-the-fold hero visuals",
+      "category": "seo",
+      "description": "Explicitly setting loading='lazy' on the primary above-the-fold hero image delays Largest Contentful Paint discovery, while rendering primary product or editorial photography exclusively via CSS background-image excludes it from image indexing.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public pages with editorial, hero, or product images.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Hero and primary page <img>/<Image> loading/priority/fetchpriority attributes and non-decorative image markup.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Above-the-fold hero/LCP images load eagerly (priority / fetchpriority='high' without loading='lazy') and key content images use semantic <img>/<picture> markup.",
+      "severity": "minor",
+      "escalation": "Major if a primary hero/LCP image explicitly sets loading='lazy'.",
+      "references": [
+        "https://developers.google.com/search/docs/appearance/google-images",
+        "https://web.dev/articles/lcp"
+      ],
+      "limitations": "Below-the-fold gallery images should retain loading='lazy'; static detectors use hero/banner context heuristics requiring component confirmation.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-MEDIA-002",
+      "title": "Primary video content uses crawlable HTML elements and VideoObject structured data",
+      "category": "seo",
+      "description": "Substantive public videos require detectable <video>, <embed>, or <iframe> elements in HTML alongside VideoObject schema metadata (thumbnailUrl, uploadDate, contentUrl/embedUrl) for video search eligibility.",
+      "applies": {
+        "signals": ["any"],
+        "all_signals": ["content_site", "video_content"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public pages featuring substantive video content (excluding ambient muted decorative loops).",
+        "na_policy": "auto"
+      },
+      "requirement": "optional",
+      "evidence_category": "A",
+      "evidence": "Public video player templates, VideoObject JSON-LD blocks, and video sitemap entries if present.",
+      "method": "agent",
+      "acceptance": "Indexable videos mount crawlable HTML video/iframe elements and valid VideoObject metadata on dedicated landing pages.",
+      "severity": "info",
+      "references": [
+        "https://developers.google.com/search/docs/appearance/video"
+      ],
+      "limitations": "Decorative muted autoplay hero loops do not require VideoObject markup.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "SEO-I18N-001",
+      "title": "Multilingual sites expose distinct locale URLs, reciprocal hreflang tags, and per-locale self-canonicals",
+      "category": "seo",
+      "description": "Cookie-only language switching without distinct crawlable URLs, malformed BCP 47 locale tags (e.g. en-UK instead of en-GB), missing return hreflang/x-default entries, or canonicalizing localized pages to the default locale drops translated pages from search.",
+      "applies": {
+        "signals": ["any"],
+        "all_signals": ["content_site", "i18n_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Internationalized or multilingual public content site.",
+        "na_policy": "confirm"
+      },
+      "requirement": "conditional",
+      "evidence_category": "A",
+      "evidence": "i18n middleware/config, [locale] route structures, alternates.languages / hreflang tags, and localized canonicals.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Each locale uses a distinct crawlable URL with self-referencing canonical, valid BCP 47 codes, reciprocal hreflang tags across alternates, and an x-default fallback.",
+      "severity": "major",
+      "references": [
+        "https://developers.google.com/search/docs/specialty/international/localized-versions"
+      ],
+      "limitations": "Multi-region sitemap hreflang consistency across full URL sets requires runtime/build output inspection.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-LOCAL-001",
+      "title": "Storefront and location pages expose consistent NAP, LocalBusiness schema, and unique local content",
+      "category": "seo",
+      "description": "Physical storefronts and service-area businesses benefit from consistent Name-Address-Phone details, unique location pages (avoiding city-swap doorway duplication), and LocalBusiness JSON-LD for rich result eligibility and entity clarity (note: schema does not directly control Google Map Pack rankings).",
+      "applies": {
+        "signals": ["any"],
+        "all_signals": ["content_site", "local_business"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Physical storefront, multi-branch business, or local service-area site.",
+        "na_policy": "auto"
+      },
+      "requirement": "optional",
+      "evidence_category": "A",
+      "evidence": "Store/branch route templates, LocalBusiness JSON-LD markup, and visible NAP details.",
+      "method": "agent",
+      "acceptance": "Location pages provide unique local details, consistent visible NAP information, and valid LocalBusiness schema when eligible.",
+      "severity": "minor",
+      "references": [
+        "https://developers.google.com/search/docs/appearance/structured-data/local-business"
+      ],
+      "limitations": "Map Pack visibility depends primarily on Google Business Profile, proximity, relevance, and prominence outside repository code.",
+      "status": "agent-guided"
+    },
+    {
+      "id": "SEO-MOB-001",
+      "title": "Mobile views preserve primary content, navigation links, and structured data without blocking interstitials",
+      "category": "seo",
+      "description": "Googlebot primarily indexes the mobile render; conditionally unmounting primary text, internal links, or JSON-LD via JavaScript viewport hooks (while CSS-hidden responsive drawers stay in DOM) removes that content under mobile-first indexing.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public web templates rendered across mobile and desktop viewports.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Responsive breakpoint hooks (useMediaQuery/isMobile) in public templates and initial-load dialog/overlay state.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Primary content, crawlable links, metadata, and JSON-LD remain present in the mobile DOM without full-screen blocking interstitials on initial load.",
+      "severity": "minor",
+      "escalation": "Major if JavaScript viewport checks omit primary content, links, or JSON-LD on mobile.",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/mobile/mobile-sites-mobile-first-indexing"
+      ],
+      "limitations": "Visual overflow, tap-target spacing, and live mobile DOM parity require browser inspection (SEO-B-002 / FE-UX-002).",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-CWV-001",
+      "title": "Public document heads avoid render-blocking external scripts, unconfigured web fonts, and unsized embeds",
+      "category": "seo",
+      "description": "Core Web Vitals act mainly as a page-experience tiebreaker in search while strongly impacting user retention; synchronous external <script src> in <head>, unconfigured web fonts, and unsized <iframe>/<video> embeds directly degrade LCP and CLS.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public web layouts, document heads, and third-party embed components.",
+        "na_policy": "confirm"
+      },
+      "requirement": "recommended",
+      "evidence_category": "A",
+      "evidence": "Document <head> scripts without async/defer, font links missing display=swap, and unsized <iframe>/<video> elements.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "External head scripts load asynchronously or via framework defer strategies, fonts set font-display swap / framework optimizers, and embeds reserve aspect ratio or explicit dimensions.",
+      "severity": "minor",
+      "references": [
+        "https://web.dev/articles/vitals",
+        "https://developers.google.com/search/docs/appearance/page-experience"
+      ],
+      "limitations": "Actual LCP, INP, and CLS timings require lab tools (SEO-B-002) and field CrUX data (Part C); static scans exclude tiny inline theme-init scripts.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-AI-001",
+      "title": "AI crawler policy distinguishes training vs retrieval bots and keeps core content in initial HTML",
+      "category": "seo",
+      "description": "AI search fetchers (OAI-SearchBot, ChatGPT-User, PerplexityBot, ClaudeBot) typically inspect raw initial HTML without full JavaScript execution; teams should intentionally separate training-bot opt-outs (GPTBot, Google-Extended) from search retrieval rules and avoid accidental nosnippet blocks. Note: missing llms.txt is not an SEO defect.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public content, marketing, or documentation sites considering AI answer-engine crawlability.",
+        "na_policy": "auto"
+      },
+      "requirement": "optional",
+      "evidence_category": "A",
+      "evidence": "robots.txt / robots.ts AI user-agent directives, nosnippet/data-nosnippet usage, and initial HTML visibility.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Robots AI bot rules match explicit team intent (distinguishing training vs retrieval crawlers where desired), and public pages avoid unintended nosnippet restrictions.",
+      "severity": "info",
+      "references": [
+        "https://platform.openai.com/docs/bots",
+        "https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag"
+      ],
+      "limitations": "Blocking all AI crawlers is a valid business policy; Google Search and AI Overviews do not require llms.txt.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-B-001",
+      "title": "Live HTTP probe confirms robots.txt, sitemap.xml, redirects, headers, initial HTML tags, and 404 behavior",
+      "category": "seo",
+      "description": "Static code cannot observe reverse-proxy headers, live redirect chains, CDN trailing-slash rewrites, or runtime HTTP 404 vs soft-200 error statuses; stdlib runtime probing verifies live HTTP and raw initial HTML responses.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "Public indexable website tested against a running local or staging HTTP origin.",
+        "na_policy": "confirm"
+      },
+      "requirement": "optional",
+      "evidence_category": "B",
+      "evidence": "Output from igc.py probe seo (robots.txt, sitemap.xml, redirect hops, X-Robots-Tag, canonical headers, raw HTML metadata/H1/JSON-LD, and 404 canary).",
+      "method": "runtime",
+      "acceptance": "Live HTTP responses return clean non-blocking robots/sitemap endpoints, single-hop 301/308 redirects, expected initial HTML meta/canonical tags, and HTTP 404/410 on missing routes.",
+      "severity": "minor",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/http-network-errors",
+        "https://developer.chrome.com/docs/lighthouse/seo/"
+      ],
+      "limitations": "Requires a running application URL; reflects single-pass HTTP and raw HTML responses rather than executed client JavaScript or Search Console coverage.",
+      "status": "implemented"
+    },
+    {
+      "id": "SEO-B-002",
+      "title": "Browser verification confirms raw-vs-rendered DOM parity, rendered JSON-LD, mobile layout, and imported CWV evidence",
+      "category": "seo",
+      "description": "Verifies post-hydration DOM parity (title, canonical, meta robots, rendered JSON-LD) and mobile horizontal overflow when optional Playwright and Chromium are installed; external Lighthouse/CWV JSON can be imported manually via `igc.py record`.",
+      "applies": {
+        "signals": ["content_site"],
+        "exclude_signals": ["noindex_app"],
+        "when": "JavaScript-rendered or interactive public web application evaluated with optional headless browser tools.",
+        "na_policy": "auto"
+      },
+      "requirement": "optional",
+      "evidence_category": "B",
+      "evidence": "Playwright raw-vs-rendered DOM parity JSON from `igc.py probe browser`, plus optional manual Lighthouse/CrUX runtime evidence recorded via `igc.py record --evidence-kind runtime`.",
+      "method": "runtime",
+      "acceptance": "Rendered DOM preserves essential metadata/canonical/content parity without unexpected client noindex, rendered JSON-LD parses cleanly, horizontal overflow is absent at 390px, and imported CWV/Lighthouse evidence shows no critical blockers.",
+      "severity": "minor",
+      "references": [
+        "https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics",
+        "https://developer.chrome.com/docs/lighthouse/seo/"
+      ],
+      "limitations": "Requires optional Playwright and Chromium installation (must remain BLOCKED when unavailable). Automated browser probing verifies rendered DOM parity and overflow only; Lighthouse execution, field CrUX telemetry, index coverage, and crawl budget require manual external runs or Search Console exports.",
+      "status": "designed"
+    }
   ]
 }

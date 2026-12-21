@@ -10,10 +10,12 @@ from __future__ import annotations
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
 
-from .util import Repo, is_agent_meta_path, is_fixture_path, is_test_path, is_unimported_example, now_iso, read_json, write_json
+from .util import (Repo, is_agent_meta_path, is_error_template, is_fixture_path, is_generated_or_doc_html,
+                   is_test_path, is_unimported_example, now_iso, read_json, write_json)
 
 RESEARCH_FILE = "research.json"
 IGC_DIR = ".igotchu"
@@ -23,6 +25,7 @@ SOURCES_FILE = "source-registry.json"
 FRESHNESS_DAYS = {
     "security-advisory": 60,
     "emerging-threat": 90,
+    "seo-standards": 90,
     "dependency-version": 90,
     "framework-docs": 180,
     "industry-domain": 180,
@@ -183,6 +186,86 @@ SOURCE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "update_frequency": "continuous",
         "guidance": "LCP/INP/CLS performance optimization, bundle splitting, image optimization, and responsive UX standards.",
     },
+    "GOOGLE-SEARCH-GALLERY": {
+        "id": "GOOGLE-SEARCH-GALLERY",
+        "name": "Google Search Structured Data Gallery & Rich Results Policies",
+        "url": "https://developers.google.com/search/docs/appearance/structured-data/search-gallery",
+        "category": "seo",
+        "domains": ["content-seo", "frontend"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "continuous",
+        "guidance": "Authoritative eligibility, required properties, and deprecated/restricted schema rules (HowTo, FAQPage, Sitelinks Searchbox, Product).",
+    },
+    "GOOGLE-JS-SEO": {
+        "id": "GOOGLE-JS-SEO",
+        "name": "Google Search JavaScript SEO Basics",
+        "url": "https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics",
+        "category": "seo",
+        "domains": ["content-seo", "frontend"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "continuous",
+        "guidance": "Googlebot two-wave rendering, SSR vs CSR tradeoffs, hydration head parity, HTTP status codes on error pages, and soft-404 avoidance.",
+    },
+    "GOOGLE-SPAM-POLICIES": {
+        "id": "GOOGLE-SPAM-POLICIES",
+        "name": "Google Search Essentials Spam Policies",
+        "url": "https://developers.google.com/search/docs/essentials/spam-policies",
+        "category": "seo",
+        "domains": ["content-seo"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "continuous",
+        "guidance": "Guardrails for programmatic SEO against doorway pages, scaled content abuse, cloaking, sneaky redirects, and structured data policy violations.",
+    },
+    "SCHEMA-ORG": {
+        "id": "SCHEMA-ORG",
+        "name": "Schema.org Vocabulary Specification",
+        "url": "https://schema.org/docs/schemas.html",
+        "category": "seo",
+        "domains": ["content-seo"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "continuous",
+        "guidance": "Canonical JSON-LD type hierarchy, property definitions, and machine-readable vocabulary semantics for Organization, Product, Article, BreadcrumbList, and LocalBusiness.",
+    },
+    "BING-WEBMASTER": {
+        "id": "BING-WEBMASTER",
+        "name": "Microsoft Bing Webmaster Guidelines & IndexNow Documentation",
+        "url": "https://www.bing.com/webmasters/help/webmasters-guidelines-30fba23a",
+        "category": "seo",
+        "domains": ["content-seo"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "periodic",
+        "guidance": "Bingbot crawling and rendering limits, XML sitemaps, canonical hygiene, IndexNow instant notification protocol, and multi-engine discoverability.",
+    },
+    "RFC-9309": {
+        "id": "RFC-9309",
+        "name": "RFC 9309 Robots Exclusion Protocol",
+        "url": "https://www.rfc-editor.org/rfc/rfc9309.html",
+        "category": "seo",
+        "domains": ["content-seo"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "stable",
+        "guidance": "Formal internet specification for robots.txt parsing, user-agent group matching, longest-match Allow/Disallow precedence, and HTTP status handling.",
+    },
+    "OPEN-GRAPH": {
+        "id": "OPEN-GRAPH",
+        "name": "The Open Graph Protocol Specification",
+        "url": "https://ogp.me/",
+        "category": "seo",
+        "domains": ["content-seo", "frontend"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "stable",
+        "guidance": "Required metadata keys (og:title, og:type, og:image, og:url) and absolute URL rules for deterministic link previews across social platforms and messaging apps.",
+    },
+    "AI-CRAWLERS-OFFICIAL": {
+        "id": "AI-CRAWLERS-OFFICIAL",
+        "name": "Official AI Search Crawler & Training Bot Specifications (OpenAI / Anthropic)",
+        "url": "https://platform.openai.com/docs/bots",
+        "category": "seo",
+        "domains": ["content-seo", "security"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "continuous",
+        "guidance": "Distinguishing OAI-SearchBot/Claude-SearchBot from training bots (GPTBot/ClaudeBot), robots.txt directives, and non-JS initial-HTML fetching behavior.",
+    },
 }
 
 # Emerging Threat Intelligence Catalog (Horizon Scanning)
@@ -313,6 +396,60 @@ EMERGING_THREATS_CATALOG: List[Dict[str, Any]] = [
         "scenario": "Shipping staging `robots.txt` rules (`Disallow: /`), missing `<link rel=\"canonical\">` on parameterized pages, or returning HTTP 200 on not-found routes prevents search indexing.",
         "mitigation": "Verify production `robots.txt`/sitemap rules, emit canonical URLs and Open Graph metadata on public templates, and return proper 404/noindex on error and auth routes.",
     },
+    {
+        "id": "THREAT_SEO_002",
+        "title": "Streaming SSR HTTP 200 Soft-404 Status Code Leakage",
+        "technologies": ["next", "react", "@remix-run/react", "nuxt", "@sveltejs/kit"],
+        "domains": ["content-seo", "frontend"],
+        "threat_class": "streaming-ssr-soft-404",
+        "scenario": "When streaming SSR flushes HTTP 200 headers before async data resolution triggers `notFound()` or error boundaries, Googlebot and Bingbot receive an error shell with HTTP 200 and index it as a soft-404.",
+        "mitigation": "Resolve existence checks before streaming response headers on public routes or emit explicit `<meta name=\"robots\" content=\"noindex\">` in error/not-found fallbacks.",
+    },
+    {
+        "id": "THREAT_SEO_003",
+        "title": "Client-Side Rendering (CSR) Blindness for Bingbot, Social Fetchers & AI Search Bots",
+        "technologies": ["react", "vue", "svelte", "vite", "csr_spa", "spa"],
+        "domains": ["content-seo", "frontend"],
+        "threat_class": "csr-crawler-blindness",
+        "scenario": "While Googlebot queues two-wave JS rendering, AI search crawlers (OAI-SearchBot, GPTBot, ClaudeBot, PerplexityBot), social unfurlers, and lightweight fetchers rarely execute client bundles, seeing an empty `<div id=\"root\">` shell.",
+        "mitigation": "Use SSR, SSG, or verified build-time prerendering for public indexable pages so initial HTML contains headings, body copy, canonical links, Open Graph tags, and JSON-LD.",
+    },
+    {
+        "id": "THREAT_SEO_004",
+        "title": "Pre-Hydration Noindex & Head Metadata Override Conflicts",
+        "technologies": ["next", "react", "nuxt", "vue", "@remix-run/react"],
+        "domains": ["content-seo", "frontend"],
+        "threat_class": "pre-hydration-noindex",
+        "scenario": "Emitting `<meta name=\"robots\" content=\"noindex\">` or placeholder metadata in initial SSR HTML and removing it client-side (or injecting conflicting canonicals via JS) leaves search engines obeying the initial `noindex` directive.",
+        "mitigation": "Compute final indexability directives, titles, and canonicals server-side in initial HTML and never rely on client hydration to remove `noindex`.",
+    },
+    {
+        "id": "THREAT_SEO_005",
+        "title": "Above-the-Fold Hero Media `loading=\"lazy\"` & CLS Regression",
+        "technologies": ["next", "nuxt", "astro", "react", "vue", "@sveltejs/kit"],
+        "domains": ["content-seo", "frontend", "performance"],
+        "threat_class": "lcp-hero-lazy-regression",
+        "scenario": "Setting `loading=\"lazy\"` on the primary above-the-fold hero image/LCP element or omitting explicit dimensions/aspect ratios delays resource discovery and triggers Cumulative Layout Shift.",
+        "mitigation": "Use eager loading / `priority` / `fetchpriority=\"high\"` for the primary above-the-fold hero visual and provide explicit `width`/`height` or aspect ratios.",
+    },
+    {
+        "id": "THREAT_SEO_006",
+        "title": "Canonical `metadataBase`, `trailingSlash` & Sitemap Cache Desynchronization",
+        "technologies": ["next", "nuxt", "astro", "gatsby", "@sveltejs/kit"],
+        "domains": ["content-seo"],
+        "threat_class": "canonical-sitemap-desync",
+        "scenario": "Missing `metadataBase` emits localhost or relative canonicals, while mismatched `trailingSlash` settings or stale CDN/ISR sitemap caches cause sitemaps to submit URLs that redirect (301/308) or canonicalize elsewhere.",
+        "mitigation": "Set explicit production `metadataBase`, enforce consistent `trailingSlash` across router, canonicals, and `sitemap.xml`, and verify HTTP 200 canonical URLs in sitemaps.",
+    },
+    {
+        "id": "THREAT_SEO_007",
+        "title": "JSON-LD `</script>` Script-Breakout XSS & Retired Rich-Result Schema Drift",
+        "technologies": ["structured_data", "schema-dts", "next", "nuxt", "astro", "ecommerce"],
+        "domains": ["content-seo", "security"],
+        "threat_class": "jsonld-xss-and-schema-drift",
+        "scenario": "Raw `JSON.stringify(data)` inside `<script type=\"application/ld+json\">` allows `</script>` injection from untrusted CMS/product titles, while implementing retired rich-result schemas (HowTo, restricted FAQPage, Sitelinks Searchbox) wastes audit effort.",
+        "mitigation": "Escape `<` as `\\u003c` in serialized JSON-LD and validate schemas against current Google Search Gallery supported types and Schema.org requirements.",
+    },
 ]
 
 
@@ -346,8 +483,141 @@ def load_research(repo_root: str) -> Dict[str, Any]:
     return read_json(p)
 
 
+def read_existing_research(repo_root: str) -> Dict[str, Any]:
+    """Load research ledger if present without creating `.igotchu/research.json` on disk."""
+    p = _research_path(repo_root)
+    if not os.path.exists(p):
+        return {"entries": [], "sources_registry": {}, "contradictions": []}
+    try:
+        return read_json(p)
+    except (OSError, ValueError):
+        return {"entries": [], "sources_registry": {}, "contradictions": []}
+
+
 def _norm_research_key(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
+
+
+def _is_valid_source_url(url: str) -> bool:
+    if not isinstance(url, str):
+        return False
+    u = url.strip()
+    if not u or any(ch.isspace() for ch in u):
+        return False
+    try:
+        parsed = urlparse(u)
+    except ValueError:
+        return False
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
+    host = (parsed.hostname or "").strip().lower()
+    if not host or "." not in host or host.startswith(".") or host.endswith("."):
+        return False
+    return True
+
+
+MAX_FUTURE_CLOCK_SKEW = timedelta(days=1)
+
+
+def _parse_utc_timestamp(raw: Any) -> datetime:
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError("empty or non-string timestamp")
+    ts = raw.strip()
+    if ts.endswith("Z"):
+        ts = ts[:-1] + "+00:00"
+    dt = datetime.fromisoformat(ts)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _validate_research_sources(
+    sources: List[Dict[str, str]],
+    require_verified_at: bool = False,
+    now: Optional[datetime] = None,
+) -> None:
+    ref_now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    max_future = ref_now + MAX_FUTURE_CLOCK_SKEW
+    for s in sources:
+        if not isinstance(s, dict):
+            raise ValueError(f"Invalid research source entry: expected dict, got {type(s).__name__}")
+        url = s.get("url")
+        if not url or not str(url).strip() or not _is_valid_source_url(str(url)):
+            raise ValueError(f"Invalid research source URL: {url!r} (expected http/https URL with domain host)")
+        ver = s.get("verified_at")
+        if ver is not None and str(ver).strip():
+            try:
+                ver_dt = _parse_utc_timestamp(ver)
+            except (ValueError, TypeError) as exc:
+                raise ValueError(f"Invalid source verified_at timestamp {ver!r}: {exc}") from exc
+            if ver_dt > max_future:
+                raise ValueError(
+                    f"Future source verified_at timestamp {ver!r} exceeds {MAX_FUTURE_CLOCK_SKEW.days}d clock-skew tolerance."
+                )
+        elif require_verified_at:
+            raise ValueError("Research source is missing required 'verified_at' ISO timestamp.")
+
+
+def _entry_freshness_error(entry: Dict[str, Any], now: Optional[datetime] = None) -> Optional[str]:
+    ref_now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    max_future = ref_now + MAX_FUTURE_CLOCK_SKEW
+    rtype = entry.get("research_type", "framework-docs")
+    max_days = FRESHNESS_DAYS.get(rtype, 180)
+    rec_time_str = entry.get("recorded_at")
+    if not rec_time_str or not isinstance(rec_time_str, str) or not rec_time_str.strip():
+        return "missing recorded_at timestamp"
+    try:
+        rec_date = _parse_utc_timestamp(rec_time_str)
+    except (ValueError, TypeError) as exc:
+        return f"invalid timestamp ({type(exc).__name__})"
+    if rec_date > max_future:
+        return "future recorded_at timestamp"
+    age_days = (ref_now - rec_date).days
+    if age_days > max_days:
+        return f"stale research ({age_days}d > {max_days}d)"
+    sources = entry.get("sources") or []
+    if not sources:
+        return "missing research sources"
+    for s in sources:
+        if not isinstance(s, dict):
+            return "invalid source entry"
+        ver_str = s.get("verified_at")
+        if not ver_str or not isinstance(ver_str, str) or not ver_str.strip():
+            return "missing source verified_at timestamp"
+        try:
+            ver_date = _parse_utc_timestamp(ver_str)
+        except (ValueError, TypeError) as exc:
+            return f"invalid source verified_at timestamp ({type(exc).__name__})"
+        if ver_date > max_future:
+            return "future source verified_at timestamp"
+        v_age = (ref_now - ver_date).days
+        if v_age > max_days:
+            return f"stale source verification ({v_age}d > {max_days}d)"
+    return None
+
+
+_GENERIC_FILLER_RE = re.compile(
+    r"^(?:checked|verified|reviewed|confirmed|audited)\s+(?:all\s+)?[\w\s,/-]{3,40}(?:are ok|looks? (?:good|ok|fine)|is fine|passed|done)\.?$"
+    r"|^(?:ok|done|n/?a|tbd|none|good|pass(?:ed)?)\.?$",
+    re.I,
+)
+
+
+def _entry_completeness_error(entry: Dict[str, Any], now_utc: Optional[datetime] = None) -> Optional[str]:
+    """Unified quality, source, status, and freshness gate shared across SEO and non-SEO research pillars."""
+    findings_txt = (entry.get("findings") or "").strip()
+    if len(findings_txt) < 40 or _GENERIC_FILLER_RE.match(findings_txt):
+        return "findings too brief or generic"
+    if entry.get("finding_status") == "external-recommendation":
+        return "external-recommendation cannot satisfy verified research completeness"
+    sources = entry.get("sources") or []
+    valid_srcs = [s for s in sources if isinstance(s, dict) and _is_valid_source_url(str(s.get("url") or ""))]
+    if not valid_srcs:
+        return "no valid http/https source URL"
+    fresh_err = _entry_freshness_error(entry, now_utc)
+    if fresh_err:
+        return fresh_err
+    return None
 
 
 def record_research(
@@ -364,10 +634,26 @@ def record_research(
     author: str = "agent",
     contradictions: Optional[List[str]] = None,
     finding_status: str = "verified-applicable",
+    out_of_catalog: bool = False,
+    umbrella_check: Optional[str] = None,
+    project_evidence: Optional[List[str]] = None,
+    risk_summary: Optional[str] = None,
+    strict: bool = False,
 ) -> Dict[str, Any]:
     """Record or deduplicate-merge a research entry into the persistent research ledger."""
     if finding_status not in ("verified-applicable", "external-recommendation"):
-        finding_status = "verified-applicable"
+        raise ValueError(
+            f"Invalid finding_status {finding_status!r}: expected 'verified-applicable' or 'external-recommendation'."
+        )
+    if not isinstance(sources, list):
+        raise ValueError("Research sources must be a list.")
+    if not sources and (strict or finding_status == "verified-applicable"):
+        raise ValueError("Research entry requires at least one verified source.")
+    _validate_research_sources(sources, require_verified_at=strict)
+    if strict:
+        findings_clean = (findings or "").strip()
+        if len(findings_clean) < 40 or _GENERIC_FILLER_RE.match(findings_clean):
+            raise ValueError("Research findings must be substantive (>= 40 chars, non-filler).")
     data = load_research(repo_root)
     entries = data.setdefault("entries", [])
     comp_key = _norm_research_key(component)
@@ -398,11 +684,18 @@ def record_research(
             ("candidate_checks", candidate_checks or []),
             ("unresolved_questions", unresolved_questions or []),
             ("contradictions", contradictions or []),
+            ("project_evidence", project_evidence or []),
         ):
             cur = existing.setdefault(fld, [])
             for item in incoming:
                 if item and item not in cur:
                     cur.append(item)
+        if out_of_catalog:
+            existing["out_of_catalog"] = True
+        if umbrella_check and not existing.get("umbrella_check"):
+            existing["umbrella_check"] = umbrella_check
+        if risk_summary and risk_summary not in (existing.get("risk_summary") or ""):
+            existing["risk_summary"] = ((existing.get("risk_summary") or "").rstrip() + " " + risk_summary).strip()
         if findings and findings not in existing.get("findings", ""):
             existing["findings"] = (existing.get("findings", "").rstrip() + "\n" + findings).strip()
         if applicability and applicability not in existing.get("applicability", ""):
@@ -426,6 +719,10 @@ def record_research(
             "candidate_checks": candidate_checks or [],
             "unresolved_questions": unresolved_questions or [],
             "contradictions": contradictions or [],
+            "out_of_catalog": bool(out_of_catalog),
+            "umbrella_check": umbrella_check or "",
+            "project_evidence": [p for p in (project_evidence or []) if p],
+            "risk_summary": risk_summary or "",
         }
         entries.append(entry)
     data["last_updated_at"] = now_iso()
@@ -455,7 +752,18 @@ def evaluate_freshness(repo_root: str) -> List[Dict[str, Any]]:
         rtype = entry.get("research_type", "framework-docs")
         max_days = FRESHNESS_DAYS.get(rtype, 180)
         rec_time_str = entry.get("recorded_at")
-        if not rec_time_str:
+        if not rec_time_str or not isinstance(rec_time_str, str) or not rec_time_str.strip():
+            results.append({
+                "entry_id": entry.get("id", "?"),
+                "component": entry.get("component", "?"),
+                "topic": entry.get("topic", "?"),
+                "research_type": rtype,
+                "age_days": None,
+                "max_days": max_days,
+                "stale": True,
+                "error": "missing recorded_at timestamp",
+                "sources_count": len(entry.get("sources", [])),
+            })
             continue
         try:
             ts = rec_time_str.replace("Z", "+00:00")
@@ -472,13 +780,23 @@ def evaluate_freshness(repo_root: str) -> List[Dict[str, Any]]:
                 "stale": stale,
                 "sources_count": len(entry.get("sources", [])),
             })
-        except Exception:
-            pass
+        except (ValueError, TypeError, KeyError) as exc:
+            results.append({
+                "entry_id": entry.get("id", "?"),
+                "component": entry.get("component", "?"),
+                "topic": entry.get("topic", "?"),
+                "research_type": rtype,
+                "age_days": None,
+                "max_days": max_days,
+                "stale": True,
+                "error": f"invalid timestamp ({type(exc).__name__})",
+                "sources_count": len(entry.get("sources", [])),
+            })
     return results
 
 
 def summarize_research(repo_root: str) -> str:
-    """Render human-readable markdown summary of project research."""
+    """Render human-readable markdown summary of project research, preserving out-of-catalog discoveries."""
     data = load_research(repo_root)
     entries = data.get("entries", [])
     if not entries:
@@ -494,13 +812,43 @@ def summarize_research(repo_root: str) -> str:
         eid = e["id"]
         f = freshness.get(eid, {})
         status = "STALE" if f.get("stale") else "FRESH"
-        classification = (
-            "External Best-Practice Recommendation (verify before reporting)"
-            if e.get("finding_status") == "external-recommendation"
-            else "Verified Codebase Applicability"
-        )
+        if e.get("finding_status") == "external-recommendation":
+            classification = "External Best-Practice Recommendation (verify before reporting)"
+        elif e.get("unresolved_questions"):
+            classification = "Unverified Research Lead (open questions remain)"
+        else:
+            classification = "Verified Codebase Applicability"
         src_count = len(e.get("sources", []))
         lines.append(f"| `{eid}` | {e.get('component')} | {e.get('topic')} | {e.get('research_type')} | {classification} | {src_count} | {status} |")
+
+    custom_entries = [
+        e for e in entries
+        if e.get("out_of_catalog") or e.get("umbrella_check") or e.get("project_evidence") or e.get("risk_summary") or e.get("unresolved_questions")
+    ]
+    if custom_entries:
+        lines.extend(["", "#### Project-Specific & Out-of-Catalog Discoveries", ""])
+        for e in custom_entries:
+            eid = e["id"]
+            umb = e.get("umbrella_check") or (", ".join(e.get("candidate_checks") or []) or "Standalone project risk (no exact catalog ID)")
+            if e.get("finding_status") == "external-recommendation":
+                st = "External Recommendation (Unverified Locally)"
+            elif e.get("unresolved_questions"):
+                st = "Unverified Research Lead"
+            else:
+                st = "Verified Applicability"
+            lines.append(f"- **`{eid}` ({e.get('component')}): {e.get('topic')}** [{st}] (Mapped check: `{umb}`)")
+            summary_txt = e.get("risk_summary") or e.get("findings") or ""
+            if summary_txt:
+                lines.append(f"  - Findings: {summary_txt}")
+            if e.get("applicability"):
+                lines.append(f"  - Applicability: {e['applicability']}")
+            if e.get("project_evidence"):
+                lines.append(f"  - Code evidence: {'; '.join(e['project_evidence'][:5])}")
+            if e.get("unresolved_questions"):
+                lines.append(f"  - Unverified lead / open questions: {'; '.join(e['unresolved_questions'][:3])}")
+            src_urls = [s.get("url") for s in (e.get("sources") or []) if s.get("url")]
+            if src_urls:
+                lines.append(f"  - Sources: {', '.join(src_urls[:4])}")
     return "\n".join(lines)
 
 
@@ -533,16 +881,24 @@ def get_source(source_id: str) -> Optional[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 def _extract_technologies(repo_root: str, discovery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    from .discover import discover
+    from .discover import TECH, discover
     disc = discovery or discover(repo_root)
-    tech = {}
+    label_to_name = {label.lower(): pkg for pkg, (_, label, _) in TECH.items()}
+    tech: Dict[str, Dict[str, Any]] = {}
     for unit in disc.get("units", []):
         for cat, items in unit.get("technologies", {}).items():
             for it in items:
-                tech[it["name"]] = it
+                if isinstance(it, dict):
+                    tech[it["name"]] = it
+                elif isinstance(it, str):
+                    strength = "weak" if it.endswith(" (declared only)") else "strong"
+                    label = it.replace(" (declared only)", "").strip()
+                    key = label_to_name.get(label.lower(), label.lower())
+                    tech[key] = {"name": key, "label": label, "category": cat, "strength": strength}
     for sig_name, sig_info in disc.get("signals", {}).items():
+        strength = sig_info.get("strength", "strong") if isinstance(sig_info, dict) else str(sig_info)
         if sig_name not in tech:
-            tech[sig_name] = {"name": sig_name, "label": sig_name, "category": "signal"}
+            tech[sig_name] = {"name": sig_name, "label": sig_name, "category": "signal", "strength": strength}
     return tech
 
 
@@ -615,12 +971,59 @@ def _extract_routes(repo_root: str, repo: Optional[Repo] = None) -> List[Dict[st
     return routes
 
 
+_COMP_SEO_PAGE_RE = re.compile(
+    r"(?:^|/)(?:src/)?app/(?:.+/)?page\.(?:t|j)sx?$|"
+    r"(?:^|/)(?:src/)?pages/(?!api/|_app\.|_document\.|_error\.).+\.(?:t|j)sx?$|"
+    r"(?:^|/)(?:src/)?pages/(?!api/).+\.astro$|"
+    r"(?:^|/)(?:src/)?routes/(?!api/).*\+page\.svelte$|"
+    r"(?:^|/)(?:src/)?pages/(?!api/).+\.vue$",
+)
+_COMP_SEO_SHELL_RE = re.compile(
+    r"(?:^|/)(?:src/)?(?:app|pages)/(?:.+/)?(?:layout|_app|_document)\.(?:t|j)sx?$|"
+    r"(?:^|/)(?:src/)?routes/.*\+layout\.svelte$|"
+    r"(?:^|/)(?:src/)?layouts/.*\.(?:astro|vue)$",
+)
+_COMP_SEO_PRIV_SEG_RE = re.compile(
+    r"(?:^|/)(?:admin|dashboard|app|account|settings|billing|auth|login|signin|sign-in|signup|sign-up|portal|internal)(?:/|$)",
+    re.I,
+)
+
+
+def _route_subpath(rel: str) -> str:
+    return re.sub(r"^(?:.*?/)?(?:src/)?(?:app|pages|routes)/", "", rel)
+
+
+def _seo_applicable_from_sigs(strong_sigs: set) -> bool:
+    if "noindex_app" in strong_sigs and "content_site" not in strong_sigs:
+        return False
+    return "content_site" in strong_sigs
+
+
+def _applicable_seo_pillars(comp_data: Dict[str, Any]) -> List[str]:
+    strong_sigs = set(comp_data.get("strong_signals", []))
+    if not _seo_applicable_from_sigs(strong_sigs):
+        return []
+    pillars = ["crawl_indexability", "rendering_metadata", "canonical_urls"]
+    if strong_sigs & {"structured_data", "ecommerce", "local_business", "video_content"}:
+        pillars.append("structured_data")
+    if "i18n_site" in strong_sigs:
+        pillars.append("i18n_hreflang")
+    if "ecommerce" in strong_sigs:
+        pillars.append("ecommerce_catalog")
+    return pillars
+
+
 def reconstruct_components(repo_root: str, discovery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Reconstruct high-level application components and trust boundaries from code."""
-    from .discover import discover
+    from .discover import discover, is_path_in_public_seo_scope, public_seo_profiles
     repo_obj = Repo(repo_root)
     disc = discovery or discover(repo_root)
     tech = _extract_technologies(repo_root, disc)
+    strong_signals = [
+        k for k, v in disc.get("signals", {}).items()
+        if (v.get("strength") if isinstance(v, dict) else v) == "strong"
+    ]
+    seo_profiles = public_seo_profiles(disc)
 
     components: Dict[str, List[Dict[str, Any]]] = {
         "entrypoints": _extract_routes(repo_root, repo=repo_obj),
@@ -664,38 +1067,70 @@ def reconstruct_components(repo_root: str, discovery: Optional[Dict[str, Any]] =
         if suffix in (".tsx", ".jsx", ".vue", ".svelte", ".astro"):
             components["frontend_ui"].append({"file": rel, "type": "ui-component"})
 
-        # SEO surface artifacts
-        if low.endswith(("robots.txt", "sitemap.xml", "robots.ts", "robots.js", "sitemap.ts", "sitemap.js")) or "next-sitemap" in low:
-            components["seo_surface"].append({"file": rel, "type": "seo-artifact"})
+        # SEO surface artifacts, metadata shells, public templates, feeds, structured data, and routing configs
+        in_public_seo = is_path_in_public_seo_scope(rel, disc) and not is_generated_or_doc_html(rel)
+        if in_public_seo:
+            if re.search(r"(?:^|/)(?:public/|static/)?(?:robots\.txt|sitemap[^/]*\.xml)$|(?:^|/)(?:src/)?app/(?:robots|sitemap)\.(?:t|j)s$|robots\.txt\.(?:t|j)s$|sitemap\.xml\.(?:t|j)s$|next-sitemap", low):
+                components["seo_surface"].append({"file": rel, "type": "seo-artifact"})
+            elif re.search(r"(?:^|/)(?:public/)?(?:feed|rss)\.xml$|(?:^|/)(?:src/)?app/(?:feed|rss)(?:\.xml)?\.(?:t|j)s$", low):
+                components["seo_surface"].append({"file": rel, "type": "seo-feed"})
+            elif _COMP_SEO_SHELL_RE.search(rel):
+                components["seo_surface"].append({"file": rel, "type": "seo-metadata-shell"})
+            elif (_COMP_SEO_PAGE_RE.search(rel) and not is_error_template(rel)) or (low.endswith((".html", ".htm")) and not is_error_template(rel)):
+                sub = _route_subpath(rel)
+                if not _COMP_SEO_PRIV_SEG_RE.search(sub):
+                    components["seo_surface"].append({"file": rel, "type": "seo-public-page"})
+                    if "application/ld+json" in (repo_obj.read(rel) or ""):
+                        components["seo_surface"].append({"file": rel, "type": "seo-structured-data"})
+            elif "content_site" in strong_signals and re.search(r"(?:^|/)(?:next|nuxt|astro|svelte|remix)\.config\.\w+$|(?:^|/)(?:vercel\.json|netlify\.toml|middleware\.(?:t|j)s|_headers|_redirects)$", low):
+                cfg_txt = repo_obj.read(rel) or ""
+                if re.search(r"redirect|rewrite|trailingslash|i18n|x-robots-tag|images\s*:", cfg_txt, re.I):
+                    components["seo_surface"].append({"file": rel, "type": "seo-routing-config"})
 
         # CI/CD & Infra
         if suffix not in (".svg", ".png", ".jpg", ".webp") and _COMP_INFRA_RE.search(low):
             components["infrastructure_cicd"].append({"file": rel, "type": "infra-or-cicd"})
 
-    strong_signals = [k for k, v in disc.get("signals", {}).items() if v.get("strength") == "strong"]
     return {
         "repo_root": repo_root,
         "scanned_at": now_iso(),
         "tech_stack": tech,
         "strong_signals": strong_signals,
+        "seo_profiles": seo_profiles,
         "components": components,
         "summary": {k: len(v) for k, v in components.items()},
     }
 
 
 def horizon_scan(repo_root: str, discovery: Optional[Dict[str, Any]] = None, tech_list: Optional[List[str]] = None) -> List[Dict[str, Any]]:
-    """Scan for emerging threats, novel vulnerability classes, and agentic AI hazards."""
+    """Scan for emerging threats, novel vulnerability classes, and SEO/Agentic hazards."""
     from .discover import discover
     disc = discovery or discover(repo_root)
-    detected_tech = set(tech_list or _extract_technologies(repo_root, disc).keys())
+    tech_map = _extract_technologies(repo_root, disc)
+    strong_sigs = {
+        k for k, v in disc.get("signals", {}).items()
+        if (v.get("strength") if isinstance(v, dict) else v) == "strong"
+    }
+    if tech_list is not None:
+        detected_tech = set(tech_list)
+    else:
+        # Exclude weak-only signals (e.g., weak declared-only heuristics) when filtering signal threats
+        detected_tech = {
+            k for k, v in tech_map.items()
+            if not (v.get("category") == "signal" and v.get("strength") != "strong")
+        }
+    is_private_noindex = "noindex_app" in strong_sigs and "content_site" not in strong_sigs
 
     applicable_threats = []
     for threat in EMERGING_THREATS_CATALOG:
+        # Do not spam private authenticated dashboards with public SEO indexability threats
+        if is_private_noindex and threat.get("id", "").startswith("THREAT_SEO_") and "security" not in threat.get("domains", []):
+            continue
         target_techs = set(threat.get("technologies", []))
         match = target_techs.intersection(detected_tech)
         if match or not target_techs:
             item = dict(threat)
-            item["matched_technologies"] = list(match)
+            item["matched_technologies"] = sorted(match)
             applicable_threats.append(item)
 
     return applicable_threats
@@ -764,100 +1199,207 @@ def generate_research_plan(
     comp_data = reconstruct_components(repo_root, discovery)
     techs = list(comp_data["tech_stack"].keys())
     horizon = horizon_scan(repo_root, discovery)
+    strong_sigs = set(comp_data.get("strong_signals", []))
+    seo_profiles = comp_data.get("seo_profiles", [])
+    seo_pillars = _applicable_seo_pillars(comp_data)
+    archetypes = sorted({p.get("archetype") for p in seo_profiles if p.get("archetype") and p.get("archetype") != "unclassified"})
+    renderings = sorted({p.get("rendering_mode") for p in seo_profiles if p.get("rendering_mode") and p.get("rendering_mode") != "unknown"})
 
     tasks: List[Dict[str, Any]] = []
 
-    # 1. repo-analyst task
-    tasks.append({
-        "role": "repo-analyst",
-        "objective": "Map architecture, data flow paths, trust boundaries, and public entry points",
-        "scope": f"{comp_data['summary']['entrypoints']} routes, {comp_data['summary']['persistence']} schema files",
-        "deliverable": "architecture-map.md & component-inventory.json",
-        "focus_areas": ["Entry point authentication guards", "Data store transactions & migrations", "External APIs"],
-    })
+    if focus == "seo":
+        pub_count = sum(p.get("public_route_templates", 0) for p in seo_profiles)
+        priv_count = sum(p.get("private_route_templates", 0) for p in seo_profiles)
+        is_private = ("noindex_app" in strong_sigs and "content_site" not in strong_sigs)
+        arch_desc = ", ".join(archetypes) or ("private_app" if is_private else "web application")
+        rend_desc = ", ".join(renderings) or "unknown rendering"
 
-    # 2. standards-researcher task
-    tasks.append({
-        "role": "standards-researcher",
-        "objective": "Identify governing tier-1 standards (OWASP, NIST, W3C) applicable to detected stack",
-        "scope": f"Technologies: {', '.join(techs[:8]) or 'general stack'}",
-        "deliverable": "applicable-standards.md",
-        "sources": ["OWASP-ASVS", "OWASP-TOP10", "OWASP-API", "NIST-SSDF", "W3C-WCAG"],
-    })
+        tasks.append({
+            "role": "repo-analyst",
+            "pillar": "architecture_boundaries",
+            "objective": f"Map public vs private URL templates, rendering modes ({rend_desc}), metadata inheritance shells, and canonical/sitemap entrypoints for archetype '{arch_desc}'",
+            "scope": f"{pub_count} public templates, {priv_count} private templates, {comp_data['summary']['seo_surface']} SEO surface items",
+            "deliverable": "architecture-map.md & component-inventory.json",
+            "focus_areas": [
+                "Separate public marketing/content routes from authenticated /dashboard, /admin, or /app routes",
+                "Trace root layout -> nested route metadata & canonical inheritance chains",
+                "Inspect middleware, trailingSlash, and CDN/edge rewrite rules affecting crawled HTML",
+            ],
+        })
+        tasks.append({
+            "role": "standards-researcher",
+            "pillar": "crawl_indexability",
+            "objective": "Identify governing search engine specifications (Google Search Central, RFC 9309, Bing Webmaster, Schema.org, Open Graph) applicable to this site",
+            "scope": f"Stack: {', '.join(techs[:8]) or 'web'} | Archetype: {arch_desc}",
+            "deliverable": "applicable-standards.md",
+            "sources": ["GOOGLE-SEARCH-CENTRAL", "GOOGLE-JS-SEO", "RFC-9309", "BING-WEBMASTER", "GOOGLE-SEARCH-GALLERY", "SCHEMA-ORG", "OPEN-GRAPH", "AI-CRAWLERS-OFFICIAL"],
+        })
+        tasks.append({
+            "role": "security-researcher",
+            "pillar": "structured_data_and_crawler_safety",
+            "objective": "Audit SEO-adjacent attack surfaces: JSON-LD script-breakout XSS, open redirects, CMS draft preview leaks, and private route exposure via sitemaps",
+            "scope": f"Depth: {depth} | SEO surface files: {comp_data['summary']['seo_surface']}",
+            "deliverable": "threat-model.md & attack-surface.json",
+            "focus_areas": [
+                "Unescaped '<' / '</script>' serialization in application/ld+json script tags",
+                "Staging/draft CMS content or private admin URLs leaked into sitemap.xml or robots.txt Disallow lists",
+                "Distinguish intentional training-bot blocking (GPTBot) from AI-search indexing (OAI-SearchBot/ClaudeBot)",
+            ],
+        })
+        tech_focus = [
+            f"Framework metadata API & canonical resolution ({rend_desc}, metadataBase, trailingSlash)",
+            "SSR vs CSR initial HTML parity (critical copy, links, title/canonical before hydration)",
+        ]
+        if "i18n_site" in strong_sigs:
+            tech_focus.append("Bidirectional hreflang links, x-default fallback, locale prefixes, and localized canonicals")
+        if "ecommerce" in strong_sigs:
+            tech_focus.append("Faceted navigation URL bloat, variant canonicalization, out-of-stock HTTP status, and Product schema")
+        if "structured_data" in strong_sigs or "local_business" in strong_sigs:
+            tech_focus.append("JSON-LD syntax vs current Google Search Gallery supported types (avoid deprecated HowTo/Searchbox)")
+        tasks.append({
+            "role": "technology-researcher",
+            "pillar": "rendering_metadata",
+            "objective": "Research framework-specific rendering, metadata inheritance, canonical URL emission, and Core Web Vitals (LCP hero media / CLS dimensions)",
+            "scope": f"Tech stack: {', '.join(techs) if techs else 'standard'}",
+            "deliverable": "technology-hazards.md",
+            "focus_areas": tech_focus,
+        })
+        tasks.append({
+            "role": "reliability-researcher",
+            "pillar": "canonical_urls",
+            "objective": "Verify sitemap freshness, HTTP 404/301/308 status semantics, trailing-slash canonical alignment, and streaming SSR notFound() behavior",
+            "scope": f"{comp_data['summary']['seo_surface']} SEO surface items, {len(seo_pillars)} applicable SEO pillars",
+            "deliverable": "reliability-failure-modes.md",
+            "focus_areas": [
+                "Streaming SSR returning HTTP 200 instead of 404/410 on missing slugs (soft-404)",
+                "ISR / CDN stale caching keeping removed URLs in sitemap.xml or caching preview noindex headers",
+                "301 vs 307/308 redirect chains and canonical-vs-redirect loops",
+            ],
+        })
+        seo_threats = [t["title"] for t in horizon if "content-seo" in t.get("domains", []) or "frontend" in t.get("domains", [])]
+        tasks.append({
+            "role": "emerging-researcher",
+            "pillar": "ai_search_and_modern_rendering",
+            "objective": "Horizon scan for modern search hazards: streaming SSR soft-404s, non-JS AI crawler blindness, pre-hydration noindex, and Google Spam Policies",
+            "scope": f"{len(horizon)} total threats ({len(seo_threats)} SEO/Frontend focused)",
+            "deliverable": "emerging-threat-assessment.md",
+            "threats_to_evaluate": (seo_threats or [t["title"] for t in horizon])[:8],
+        })
+        tasks.append({
+            "role": "incident-researcher",
+            "pillar": "crawl_and_canonical_incidents",
+            "objective": "Investigate real-world search deindexing postmortems relevant to this stack and preserve novel out-of-catalog project risks",
+            "scope": f"Archetype: {arch_desc} | Pillars: {', '.join(seo_pillars) or 'private-noindex verification'}",
+            "deliverable": "incident-postmortems.md",
+            "focus_areas": [
+                "Production deployments accidentally shipping staging Disallow: / or preview X-Robots-Tag headers",
+                "Root layout static canonicals collapsing an entire multi-page site onto the homepage",
+                "Custom CMS, middleware, or CDN rewrite workflows creating project-specific indexability hazards",
+            ],
+        })
+        tasks.append({
+            "role": "independent-verifier",
+            "pillar": "evidence_and_myth_filtering",
+            "objective": "Filter SEO myths from verified requirements; separate confirmed codebase issues from best-practice recommendations and verify out-of-catalog evidence",
+            "scope": "All SEO specialist deliverables and discovery entries",
+            "deliverable": "independent-research-review.md",
+            "rules": [
+                "Reject unverified SEO blog myths (never treat llms.txt presence as a search ranking requirement or invent E-E-A-T meta tags)",
+                "Distinguish confirmed crawl/index blockers from optional enhancements (--finding-status external-recommendation)",
+                "Preserve out-of-catalog project discoveries with explicit file:line evidence and closest umbrella check mapping",
+            ],
+        })
+    else:
+        # 1. repo-analyst task
+        tasks.append({
+            "role": "repo-analyst",
+            "objective": "Map architecture, data flow paths, trust boundaries, and public entry points",
+            "scope": f"{comp_data['summary']['entrypoints']} routes, {comp_data['summary']['persistence']} schema files",
+            "deliverable": "architecture-map.md & component-inventory.json",
+            "focus_areas": ["Entry point authentication guards", "Data store transactions & migrations", "External APIs"],
+        })
 
-    # 3. security-researcher task
-    tasks.append({
-        "role": "security-researcher",
-        "objective": "Conduct STRIDE threat modeling & attack surface analysis on routes and integrations",
-        "scope": f"Focus: {focus}, Depth: {depth}",
-        "deliverable": "threat-model.md & attack-surface.json",
-        "focus_areas": ["BOLA/IDOR on entity IDs", "SSRF in external client calls", "Webhook signature verification"],
-    })
+        # 2. standards-researcher task
+        tasks.append({
+            "role": "standards-researcher",
+            "objective": "Identify governing tier-1 standards (OWASP, NIST, W3C) applicable to detected stack",
+            "scope": f"Technologies: {', '.join(techs[:8]) or 'general stack'}",
+            "deliverable": "applicable-standards.md",
+            "sources": ["OWASP-ASVS", "OWASP-TOP10", "OWASP-API", "NIST-SSDF", "W3C-WCAG"],
+        })
 
-    # 4. technology-researcher task
-    tasks.append({
-        "role": "technology-researcher",
-        "objective": "Research official framework production hardening, known limitations, performance/scalability patterns, SEO/UX standards, and locked version hazards",
-        "scope": f"Tech stack: {', '.join(techs) if techs else 'standard'}",
-        "deliverable": "technology-hazards.md",
-        "focus_areas": [
-            "Framework default cookie, session, and caching behavior",
-            "Known framework limitations, scaling bottlenecks, and async event-loop pitfalls",
-            "ORM query performance, indexing, and connection pooling limits",
-            "SEO metadata, canonicals, Core Web Vitals, and accessibility standards (when frontend/content_site applies)",
-        ],
-    })
+        # 3. security-researcher task
+        tasks.append({
+            "role": "security-researcher",
+            "objective": "Conduct STRIDE threat modeling & attack surface analysis on routes and integrations",
+            "scope": f"Focus: {focus}, Depth: {depth}",
+            "deliverable": "threat-model.md & attack-surface.json",
+            "focus_areas": ["BOLA/IDOR on entity IDs", "SSRF in external client calls", "Webhook signature verification"],
+        })
 
-    # 5. reliability-researcher task
-    tasks.append({
-        "role": "reliability-researcher",
-        "objective": "Investigate failure propagation, concurrency lost updates, database scaling/indexing, circuit breakers, and horizontal scalability bottlenecks",
-        "scope": f"{comp_data['summary']['persistence']} datastores, {comp_data['summary']['async_background']} background workers",
-        "deliverable": "reliability-failure-modes.md",
-        "focus_areas": [
-            "Read-modify-write concurrency races and connection pool sizing",
-            "N+1 query patterns, index coverage, and offset vs cursor pagination",
-            "Graceful degradation and circuit breakers for external APIs",
-            "Shared state (sessions, rate limits, file uploads) vs multi-instance scaling",
-        ],
-    })
+        # 4. technology-researcher task
+        tasks.append({
+            "role": "technology-researcher",
+            "objective": "Research official framework production hardening, known limitations, performance/scalability patterns, SEO/UX standards, and locked version hazards",
+            "scope": f"Tech stack: {', '.join(techs) if techs else 'standard'}",
+            "deliverable": "technology-hazards.md",
+            "focus_areas": [
+                "Framework default cookie, session, and caching behavior",
+                "Known framework limitations, scaling bottlenecks, and async event-loop pitfalls",
+                "ORM query performance, indexing, and connection pooling limits",
+                "SEO metadata, canonicals, Core Web Vitals, and accessibility standards (when frontend/content_site applies)",
+            ],
+        })
 
-    # 6. emerging-researcher task
-    tasks.append({
-        "role": "emerging-researcher",
-        "objective": "Horizon scanning for 2024-2026 exploit techniques, Agentic AI bypasses, async/ORM performance cliffs, SSR hydration/LCP regressions, and recent CVEs",
-        "scope": f"{len(horizon)} identified emerging risk vectors",
-        "deliverable": "emerging-threat-assessment.md",
-        "threats_to_evaluate": [t["title"] for t in horizon[:8]],
-    })
+        # 5. reliability-researcher task
+        tasks.append({
+            "role": "reliability-researcher",
+            "objective": "Investigate failure propagation, concurrency lost updates, database scaling/indexing, circuit breakers, and horizontal scalability bottlenecks",
+            "scope": f"{comp_data['summary']['persistence']} datastores, {comp_data['summary']['async_background']} background workers",
+            "deliverable": "reliability-failure-modes.md",
+            "focus_areas": [
+                "Read-modify-write concurrency races and connection pool sizing",
+                "N+1 query patterns, index coverage, and offset vs cursor pagination",
+                "Graceful degradation and circuit breakers for external APIs",
+                "Shared state (sessions, rate limits, file uploads) vs multi-instance scaling",
+            ],
+        })
 
-    # 7. incident-researcher task
-    tasks.append({
-        "role": "incident-researcher",
-        "objective": "Investigate real-world postmortems across security outages, database locks, scaling bottlenecks, and frontend/SEO regressions",
-        "scope": "Production failure and degradation case studies",
-        "deliverable": "incident-postmortems.md",
-        "focus_areas": [
-            "Database migration locks and connection pool exhaustion",
-            "Cascading third-party timeouts and missing graceful fallbacks",
-            "Bundle/LCP regressions, hydration mismatches, and unintended disallow rules",
-        ],
-    })
+        # 6. emerging-researcher task
+        tasks.append({
+            "role": "emerging-researcher",
+            "objective": "Horizon scanning for 2024-2026 exploit techniques, Agentic AI bypasses, async/ORM performance cliffs, SSR hydration/LCP regressions, and recent CVEs",
+            "scope": f"{len(horizon)} identified emerging risk vectors",
+            "deliverable": "emerging-threat-assessment.md",
+            "threats_to_evaluate": [t["title"] for t in horizon[:8]],
+        })
 
-    # 8. independent-verifier task
-    tasks.append({
-        "role": "independent-verifier",
-        "objective": "Blind verification of source credibility, primary citation validation, separation of verified codebase findings from external recommendations, and contradiction audit",
-        "scope": "All specialist deliverables and research findings",
-        "deliverable": "independent-research-review.md",
-        "rules": [
-            "Reject secondary blog posts",
-            "Distinguish verified codebase applicability from generic external best practices (--finding-status external-recommendation)",
-            "Document unresolved contradictions",
-        ],
-    })
+        # 7. incident-researcher task
+        tasks.append({
+            "role": "incident-researcher",
+            "objective": "Investigate real-world postmortems across security outages, database locks, scaling bottlenecks, and frontend/SEO regressions",
+            "scope": "Production failure and degradation case studies",
+            "deliverable": "incident-postmortems.md",
+            "focus_areas": [
+                "Database migration locks and connection pool exhaustion",
+                "Cascading third-party timeouts and missing graceful fallbacks",
+                "Bundle/LCP regressions, hydration mismatches, and unintended disallow rules",
+            ],
+        })
 
-    strong_sigs = set(comp_data.get("strong_signals", []))
+        # 8. independent-verifier task
+        tasks.append({
+            "role": "independent-verifier",
+            "objective": "Blind verification of source credibility, primary citation validation, separation of verified codebase findings from external recommendations, and contradiction audit",
+            "scope": "All specialist deliverables and research findings",
+            "deliverable": "independent-research-review.md",
+            "rules": [
+                "Reject secondary blog posts",
+                "Distinguish verified codebase applicability from generic external best practices (--finding-status external-recommendation)",
+                "Document unresolved contradictions",
+            ],
+        })
+
     dimension_guidance: Dict[str, List[str]] = {
         "architecture_and_scalability": [
             "Evaluate module separation between transport handlers, domain workflows, and persistence.",
@@ -871,10 +1413,25 @@ def generate_research_plan(
         dimension_guidance["frontend_and_ux"] = [
             "Research SSR/hydration safety, error boundaries, bundle splitting, image optimization, and responsive viewport/accessibility standards.",
         ]
-    if "content_site" in strong_sigs:
-        dimension_guidance["seo_and_discoverability"] = [
-            "Research SSR/SSG crawlability, unique titles/descriptions, canonical links, Open Graph tags, robots.txt, and sitemaps via Google Search Central.",
+    if _seo_applicable_from_sigs(strong_sigs):
+        seo_guidance = [
+            "Research SSR/CSR crawlability parity, unique titles/descriptions with layout inheritance, canonical URL normalization (metadataBase, trailingSlash), robots.txt/robots.ts rules, and XML/dynamic sitemaps via Google Search Central and Bing Webmaster docs.",
         ]
+        if "csr_spa" in strong_sigs:
+            seo_guidance.append("Evaluate client-side SPA rendering impact on non-JS search and AI crawlers; check whether public pages need SSR/SSG or verified prerendering.")
+        if "hybrid_saas" in strong_sigs:
+            seo_guidance.append("Audit hybrid SaaS public vs private route boundaries: ensure /dashboard, /admin, and /app templates carry auth + X-Robots-Tag/meta noindex and stay excluded from sitemaps.")
+        if "i18n_site" in strong_sigs:
+            seo_guidance.append("Research multilingual hreflang reciprocity, x-default configuration, localized self-canonicals, and per-locale sitemap entries.")
+        if "ecommerce" in strong_sigs:
+            seo_guidance.append("Research parameterized facet/sort URL canonicalization, out-of-stock HTTP status semantics, and Merchant Product JSON-LD completeness.")
+        if "structured_data" in strong_sigs:
+            seo_guidance.append("Validate JSON-LD schema types against current Google Search Gallery support (skipping retired HowTo/Searchbox claims) and verify </script> escaping.")
+        if "local_business" in strong_sigs:
+            seo_guidance.append("Verify LocalBusiness/PostalAddress schema accuracy and consistent location page metadata.")
+        if "video_content" in strong_sigs:
+            seo_guidance.append("Check VideoObject structured data, crawlable poster/embed URLs, and dedicated landing URLs for indexable video content.")
+        dimension_guidance["seo_and_discoverability"] = seo_guidance
 
     return {
         "repo_root": repo_root,
@@ -882,6 +1439,8 @@ def generate_research_plan(
         "focus": focus,
         "depth": depth,
         "component_summary": comp_data["summary"],
+        "seo_profiles": seo_profiles,
+        "seo_pillars": seo_pillars,
         "emerging_threats_count": len(horizon),
         "dimension_guidance": dimension_guidance,
         "tasks": tasks,
@@ -934,6 +1493,16 @@ def init_audit_research(audit_dir: str, repo_root: str, focus: str = "all", dept
     ]
     for k, v in comps["tech_stack"].items():
         arch_md.append(f"- **{k}**: {v.get('label', k)} ({v.get('category', 'general')})")
+    if comps.get("seo_profiles"):
+        arch_md.append("")
+        arch_md.append("## SEO Architecture & Rendering Profiles")
+        arch_md.append("")
+        for idx, prof in enumerate(comps["seo_profiles"], 1):
+            arch_md.append(
+                f"- **Unit {idx}**: archetype=`{prof.get('archetype')}`, rendering=`{prof.get('rendering_mode')}`, "
+                f"public_templates={prof.get('public_route_templates', 0)}, private_templates={prof.get('private_route_templates', 0)}, "
+                f"seo_artifacts={len(prof.get('seo_artifacts', []))}"
+            )
     arch_md.append("")
     arch_md.append("## Component Breakdown")
     arch_md.append("")
@@ -989,14 +1558,48 @@ def init_audit_research(audit_dir: str, repo_root: str, focus: str = "all", dept
 # Research Completeness & Gap Closure Analyzer
 # ---------------------------------------------------------------------------
 
+_SEO_PILLAR_RULES = {
+    "crawl_indexability": {
+        "label": "crawlability & indexability (robots, sitemaps, status codes, private route boundaries)",
+        "checks": ("SEO-CRAWL-", "SEO-INDEX-", "SEO-REDIR-", "SEO-B-"),
+        "keywords": ("robots", "sitemap", "crawl", "noindex", "indexability", "soft-404", "soft 404", "redirect", "status code", "indexnow", "rfc 9309"),
+    },
+    "rendering_metadata": {
+        "label": "rendering parity, page metadata & CWV (SSR/CSR HTML, title/description, Open Graph, hero LCP)",
+        "checks": ("SEO-META-", "SEO-RENDER-", "SEO-OG-", "SEO-MEDIA-", "SEO-CWV-", "CONTENT-", "FE-PERF-"),
+        "keywords": ("metadata", "title", "description", "open graph", "opengraph", "og:", "ssr crawl", "ssr html", "ssr parity", "crawlable", "csr", "core web vitals", "lcp", "cwv", "cls"),
+    },
+    "canonical_urls": {
+        "label": "canonicalization & URL normalization (canonical links, metadataBase, trailing slashes, duplicate URLs)",
+        "checks": ("SEO-CANON-", "SEO-URL-"),
+        "keywords": ("canonical", "metadatabase", "trailing slash", "trailingslash", "duplicate url", "url structure", "permalink", "normalization"),
+    },
+    "structured_data": {
+        "label": "structured data & rich results (JSON-LD schemas, Google Search Gallery eligibility, </script> escaping)",
+        "checks": ("SEO-SD-",),
+        "keywords": ("structured data", "json-ld", "jsonld", "schema.org", "rich result", "rich snippet", "videoobject", "localbusiness"),
+    },
+    "i18n_hreflang": {
+        "label": "international & multilingual SEO (hreflang reciprocity, x-default, locale canonicals)",
+        "checks": ("SEO-I18N-",),
+        "keywords": ("hreflang", "x-default", "locale", "i18n", "international", "multilingual", "alternates.languages"),
+    },
+    "ecommerce_catalog": {
+        "label": "e-commerce catalog SEO (faceted URLs, product schema, out-of-stock handling, pagination)",
+        "checks": ("SEO-CRAWL-004", "SEO-CANON-001", "SEO-URL-001", "SEO-SD-001"),
+        "keywords": ("product schema", "faceted", "pagination", "out-of-stock", "out of stock", "variant", "ecommerce", "storefront", "merchant"),
+    },
+}
+
+
 def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, Any]:
     """Verify bidirectional research completeness and identify uninvestigated gaps.
     
     Checks:
       1. Did all high-risk components (routes with auth, payment endpoints, AI tools) receive research?
-      2. Were emerging threats evaluated against detected technologies?
-      3. Are there unaddressed contradictions?
-      4. Are sources authoritative?
+      2. When public SEO applies, were all applicable SEO pillars researched (never satisfied by one catch-all row)?
+      3. Were non-SEO / private noindex projects kept free of irrelevant SEO mandates?
+      4. Are security/reliability claims corroborated with >= 2 authoritative sources?
     """
     rdir = os.path.join(audit_dir, "research")
     comp_file = os.path.join(rdir, "component-inventory.json")
@@ -1004,6 +1607,8 @@ def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, An
         comps = read_json(comp_file)
     else:
         comps = reconstruct_components(repo_root)
+    q_file = os.path.join(rdir, "research-questions.json")
+    plan_focus = (read_json(q_file).get("focus", "all") if os.path.exists(q_file) else "all")
 
     ledger_data = load_research(repo_root)
     entries = ledger_data.get("entries", [])
@@ -1017,7 +1622,7 @@ def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, An
         "external_integrations": ("external_integrations", "external", "webhook", "webhooks", "payment", "payments", "stripe", "paypal", "billing", "checkout", "shopify", "integration"),
         "ai_agent_infrastructure": ("ai_agent_infrastructure", "ai-ml", "ai", "llm", "agent", "rag", "prompt", "openai", "anthropic", "langchain", "mcp"),
         "frontend_ui": ("frontend_ui", "frontend", "ux", "ui", "react", "next", "nextjs", "vue", "svelte", "a11y", "accessibility", "hydration", "performance"),
-        "seo_surface": ("seo", "seo_surface", "content-seo", "content_site", "sitemap", "robots", "metadata"),
+        "seo_surface": ("seo", "seo_surface", "content-seo", "content_site", "sitemap", "robots", "metadata", "canonical", "hreflang", "schema"),
     }
     check_prefixes = {
         "entrypoints": ("BE-AUTH", "BE-AUTHZ", "BE-VAL", "BE-RATE", "FS-AUTH", "SEC-AUTH"),
@@ -1025,46 +1630,137 @@ def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, An
         "external_integrations": ("BE-WEBHOOK", "PAY-", "OPS-BRK"),
         "ai_agent_infrastructure": ("AI-",),
         "frontend_ui": ("FE-", "FS-"),
-        "seo_surface": ("SEO-",),
+        "seo_surface": ("SEO-", "CONTENT-"),
     }
+    quality_warnings: List[str] = []
+    now_utc = datetime.now(timezone.utc)
+
     for e in entries:
         comp_low = (e.get("component") or "").lower()
         comp_parts = set(re.split(r"[^a-z0-9]+", comp_low))
         cand_ids = [str(x).upper() for x in (e.get("candidate_checks") or [])]
-        for bucket, toks in bucket_tokens.items():
-            if comp_low in toks or (comp_parts & set(toks)) or any(cid.startswith(pfx) for cid in cand_ids for pfx in check_prefixes[bucket]):
-                covered_buckets.add(bucket)
+        if e.get("umbrella_check"):
+            cand_ids.append(str(e["umbrella_check"]).upper())
+        matched_buckets = [
+            bucket for bucket, toks in bucket_tokens.items()
+            if comp_low in toks or (comp_parts & set(toks)) or any(cid.startswith(pfx) for cid in cand_ids for pfx in check_prefixes[bucket])
+        ]
+        if not matched_buckets:
+            continue
+        comp_err = _entry_completeness_error(e, now_utc)
+        if comp_err:
+            if e.get("finding_status") != "external-recommendation":
+                quality_warnings.append(f"{e.get('id')} rejected for research completeness: {comp_err}.")
+            continue
+        for bucket in matched_buckets:
+            covered_buckets.add(bucket)
+
+    applicable_pillars = _applicable_seo_pillars(comps)
+    covered_set: set[str] = set()
+    for e in entries:
+        cids = [str(x).upper() for x in (e.get("candidate_checks") or [])]
+        if e.get("umbrella_check"):
+            cids.append(str(e["umbrella_check"]).upper())
+
+        # Shared substantive grounding, source URL, status, and freshness gate for BOTH pinned and unpinned entries.
+        findings_txt = (e.get("findings") or "").strip()
+        comp_err = _entry_completeness_error(e, now_utc)
+        if comp_err:
+            if e.get("finding_status") != "external-recommendation":
+                if cids and any(cid.startswith(pfx) for cid in cids for p in applicable_pillars for pfx in _SEO_PILLAR_RULES[p]["checks"]):
+                    w = f"{e.get('id')} rejected for SEO pillar completeness: {comp_err}."
+                    if w not in quality_warnings:
+                        quality_warnings.append(w)
+            continue
+
+        if cids:
+            # Pinned entries already passed length, filler, status, source URL, and freshness gates above.
+            for pillar in applicable_pillars:
+                spec = _SEO_PILLAR_RULES[pillar]
+                if any(cid.startswith(pfx) for cid in cids for pfx in spec["checks"]):
+                    covered_set.add(pillar)
+            continue
+
+        proj_evs = [str(x).strip() for x in (e.get("project_evidence") or []) if str(x).strip()]
+        risk_sum = (e.get("risk_summary") or "").strip()
+        has_tech_anchor = bool(
+            re.search(
+                r"[\w.-]+\.(?:tsx?|jsx?|mjs|cjs|html|xml|txt|json|vue|svelte|astro)\b"
+                r"|(?:^|\s)/[a-z0-9_.\-\[\]/*]+"
+                r"|\b[a-z]+[A-Z][A-Za-z0-9]{2,}\b"
+                r"|\b[a-z_]+\.[a-z_]{2,}\b"
+                r"|\b(?:x-default|hreflang|noindex|json-ld|ld\+json|next/dynamic|Filter/sort|product schema)\b",
+                findings_txt,
+                re.I,
+            )
+        )
+        if not proj_evs and len(risk_sum) < 15 and not has_tech_anchor:
+            continue
+
+        topic_comp_txt = f"{e.get('component', '')} {e.get('topic', '')}".lower()
+        body_txt = " ".join([
+            topic_comp_txt,
+            findings_txt,
+            e.get("risk_summary", ""),
+            " ".join(e.get("questions") or []),
+        ]).lower()
+        best_pillar = None
+        best_score = 0
+        for pillar in applicable_pillars:
+            spec = _SEO_PILLAR_RULES[pillar]
+            topic_hits = sum(1 for kw in spec["keywords"] if kw in topic_comp_txt)
+            body_hits = sum(1 for kw in spec["keywords"] if kw in body_txt)
+            if topic_hits >= 1 or body_hits >= 2:
+                score = topic_hits * 3 + body_hits
+                if score > best_score:
+                    best_score = score
+                    best_pillar = pillar
+        if best_pillar:
+            covered_set.add(best_pillar)
+    covered_pillars: List[str] = [p for p in applicable_pillars if p in covered_set]
+    missing_pillars = [p for p in applicable_pillars if p not in covered_pillars]
 
     summary = comps.get("summary", {})
     strong_sigs = set(comps.get("strong_signals", []))
     gaps: List[str] = []
-    # Check entrypoints
-    if summary.get("entrypoints", 0) > 0 and "entrypoints" not in covered_buckets:
-        gaps.append(f"{summary['entrypoints']} route entrypoints lack specific authorization/input validation research")
+    if plan_focus != "seo":
+        # Check entrypoints
+        if summary.get("entrypoints", 0) > 0 and "entrypoints" not in covered_buckets:
+            gaps.append(f"{summary['entrypoints']} route entrypoints lack specific authorization/input validation research")
 
-    # Check persistence / datastore scalability & performance
-    if summary.get("persistence", 0) > 0 and "persistence" not in covered_buckets:
-        gaps.append(f"{summary['persistence']} schema/migration files lack database performance, indexing, connection pool, or concurrency research")
+        # Check persistence / datastore scalability & performance
+        if summary.get("persistence", 0) > 0 and "persistence" not in covered_buckets:
+            gaps.append(f"{summary['persistence']} schema/migration files lack database performance, indexing, connection pool, or concurrency research")
 
-    # Check external integrations
-    if summary.get("external_integrations", 0) > 0 and "external_integrations" not in covered_buckets:
-        gaps.append(f"{summary['external_integrations']} external integration files lack webhook signature, idempotency, or fallback research")
+        # Check external integrations
+        if summary.get("external_integrations", 0) > 0 and "external_integrations" not in covered_buckets:
+            gaps.append(f"{summary['external_integrations']} external integration files lack webhook signature, idempotency, or fallback research")
 
-    # Check AI agent infrastructure
-    if summary.get("ai_agent_infrastructure", 0) > 0 and "ai_agent_infrastructure" not in covered_buckets:
-        gaps.append(f"{summary['ai_agent_infrastructure']} AI/agent files lack prompt injection / tool boundary research")
+        # Check AI agent infrastructure
+        if summary.get("ai_agent_infrastructure", 0) > 0 and "ai_agent_infrastructure" not in covered_buckets:
+            gaps.append(f"{summary['ai_agent_infrastructure']} AI/agent files lack prompt injection / tool boundary research")
 
     # Check frontend UI & UX/performance
     if summary.get("frontend_ui", 0) > 0 and "frontend_ui" not in covered_buckets:
         gaps.append(f"{summary['frontend_ui']} frontend UI files lack SSR hydration, bundle performance, accessibility, or responsive UX research")
 
-    # Check public SEO surface only when confirmed as content_site
-    if "content_site" in strong_sigs and "seo_surface" not in covered_buckets:
-        gaps.append("Confirmed public content site lacks SEO metadata, canonical, crawlability, and SSR indexing research")
+    # Check applicable SEO pillars individually instead of accepting one broad seo_surface entry
+    for mp in missing_pillars:
+        gaps.append(f"Public site missing SEO research pillar '{mp}': {_SEO_PILLAR_RULES[mp]['label']}")
 
-    quality_warnings: List[str] = []
     high_risk_words = ("auth", "security", "advisory", "cve", "payment", "webhook", "ssrf", "injection", "concurrency", "race")
     for e in entries:
+        fresh_err = _entry_freshness_error(e, now_utc)
+        if fresh_err:
+            w = f"{e.get('id')} ({e.get('component')} / {e.get('topic')}) has freshness issue: {fresh_err}."
+            if w not in quality_warnings:
+                quality_warnings.append(w)
+        invalid_urls = [
+            str(s.get("url")) for s in (e.get("sources") or [])
+            if isinstance(s, dict) and s.get("url") and not _is_valid_source_url(str(s.get("url")))
+        ]
+        if invalid_urls:
+            quality_warnings.append(f"{e.get('id')} contains invalid source URL(s): {', '.join(invalid_urls)}.")
         if e.get("finding_status") == "verified-applicable" and len(e.get("sources", [])) < 2:
             txt = f"{e.get('component', '')} {e.get('topic', '')} {e.get('research_type', '')}".lower()
             if e.get("research_type") == "security-advisory" or any(w in txt for w in high_risk_words):
@@ -1078,6 +1774,11 @@ def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, An
         "complete": complete,
         "researched_components_count": len(researched_components),
         "total_research_entries": len(entries),
+        "seo_pillars": {
+            "applicable": applicable_pillars,
+            "covered": covered_pillars,
+            "missing": missing_pillars,
+        },
         "gaps": gaps,
         "quality_warnings": quality_warnings,
         "recommendation": "Ready to proceed to deterministic audit stage." if complete else "Spawn specialist follow-up research for identified gaps before finalizing audit.",

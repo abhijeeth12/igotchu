@@ -7,6 +7,7 @@ Variants share one pipeline, catalog, evidence model and report:
 | audit / full-scan | `--focus all --depth standard` | Full Part A; review queue limited to non-optional checks |
 | hard-audit / full-hard-scan | `--depth hard` | Every UNVERIFIED item reviewed; agent PASS on mandatory blocker/major checks needs independent verification |
 | security-audit | `--focus security` | Security, supply-chain, compliance, AI-safety checks |
+| seo-audit | `--focus seo` | SEO domain (31 checks), SEO-critical frontend checks, SEO multi-pillar research, and `probe seo` / optional `probe browser` |
 | production-check | `--focus release` | Mandatory checks + operations, infrastructure, data, testing, reliability |
 
 **Audit-only.** Do not modify the target application, configuration, databases or deployments. Do not
@@ -28,12 +29,12 @@ applying them requires the developer to switch to a fixing task explicitly.
      `source-registry.json`, `contradiction-register.md`, `tool-integration-matrix.md`.
    - Scan for applicable emerging threats, novel exploit classes, and Agentic AI hazards:
      `python3 SKILL_DIR/scripts/igc.py horizon-scan <repo>`
-   - Query authoritative primary standards (NIST, OWASP, W3C, CISA):
-     `python3 SKILL_DIR/scripts/igc.py sources --category <standards|ai-security|vulnerability-intelligence>`
+   - Query authoritative primary standards (NIST, OWASP, Google Search Central, W3C, CISA):
+     `python3 SKILL_DIR/scripts/igc.py sources --category <seo|standards|ai-security|vulnerability-intelligence>`
    - Inspect `.igotchu/research.json` and perform fresh targeted research across the 7 layers
      (General, Industry, Stack, Feature, Version, Emerging, Incidents):
      `python3 SKILL_DIR/scripts/igc.py research <repo> --freshness`
-     Record findings: `python3 SKILL_DIR/scripts/igc.py research <repo> --component <C> --topic <T> --findings "..." --source-url "..."`
+     Record findings: `python3 SKILL_DIR/scripts/igc.py research <repo> --component <C> --topic <T> --findings "..." --source-url "..." [--out-of-catalog --umbrella-check <ID> --project-evidence "path:line" --risk-summary "..."]`
    - Audit research completeness & close bidirectional gaps before proceeding:
      `python3 SKILL_DIR/scripts/igc.py research-verify <out_dir> <repo>`
 
@@ -71,9 +72,12 @@ applying them requires the developer to switch to a fixing task explicitly.
 
 5. **Part B (runtime) & Part C (external/operational).**
    - *Part B (runtime)* — only with an environment the developer controls and authorizes:
-     `igc.py probe auth --base-url http://localhost:PORT --ledger LEDGER`, `igc.py probe headers ...`.
+     `igc.py probe auth --base-url http://localhost:PORT --ledger LEDGER`, `igc.py probe headers ...`,
+     `igc.py probe seo --base-url http://localhost:PORT --ledger LEDGER` (for `SEO-B-001`: live robots/sitemap, hop-checked redirects, headers, initial HTML, 404 canary), and optionally
+     `igc.py probe browser --base-url http://localhost:PORT --ledger LEDGER` (for `SEO-B-002`: raw-vs-rendered DOM parity and horizontal overflow when Playwright and Chromium exist; Lighthouse/CWV metrics must be run externally and imported via `igc.py record --evidence-kind runtime`; keep missing browser tools `BLOCKED`, never fake PASS).
      Other runtime evidence (integration test output, load test summary) is recorded with `--evidence-kind runtime`.
      Never probe non-local hosts without explicit authorization (`--allow-host`), never use mutating requests.
+     Never claim browser probes establish Search Console coverage, live index count, crawl budget, backlinks, or real-user CrUX field data; those require Part C evidence.
    - *Part C (external/operational)* — ask the team for evidence: backup restore drill record, alert
      routing exports, rollback rehearsal, on-call rotation docs. Record with `--evidence-kind user --evidence "<artifact id>::<what it shows>"`.
      Without external evidence, Part C checks stay BLOCKED.
@@ -98,8 +102,9 @@ applying them requires the developer to switch to a fixing task explicitly.
    - Audit bidirectional completeness:
      `python3 SKILL_DIR/scripts/igc.py coverage <repo> LEDGER`
      Confirms every discovered route, model, and background worker has received audit evaluation.
-   - Render consolidated reports (`report.md`, interactive `report.html`, and `.igotchu/report.html`):
+   - Render consolidated reports (`report.md`, interactive `report.html`, and `.igotchu/report.html` when `--out`/`--html-out` are omitted):
      `python3 SKILL_DIR/scripts/igc.py report LEDGER`
+     Passing `--out FILE` or `--html-out FILE` writes only the specified path(s) without overwriting `.igotchu/report.html` (run `igc.py dashboard` to update it explicitly).
    - Export for CI/CD and Code Scanning:
      `python3 SKILL_DIR/scripts/igc.py export LEDGER --format sarif --out LEDGER_DIR/report.sarif`
    - Summarize to developer in ≤15 lines: disposition, blockers, top majors, missing evidence, Markdown report path, and a clickable link to `.igotchu/report.html` (or remind them they can run `/dashboard` anytime).

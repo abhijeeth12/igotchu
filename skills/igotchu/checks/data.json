@@ -365,7 +365,7 @@
       "acceptance": "Updates to balances, inventory, quotas, and state transitions use atomic database expressions (UPDATE ... SET val = val + 1), SELECT FOR UPDATE, or optimistic version checks (WHERE version = :expected).",
       "severity": "blocker",
       "references": [
-        "https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Management_Cheat_Sheet.html"
+        "https://cheatsheetseries.owasp.org/cheatsheets/Business_Logic_Security_Cheat_Sheet.html"
       ],
       "limitations": "ORMs might provide atomic helpers like increment() that bypass manual SQL.",
       "status": "implemented"

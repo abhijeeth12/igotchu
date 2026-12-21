@@ -36,8 +36,14 @@ React SPAs (Vite, CRA-era apps) and Next.js (App Router and Pages Router), inclu
 - Interactive elements are `<button>`/`<a>`, not clickable `<div>`s; forms have labels; `<html lang>` is set in the root layout. [FE-A11Y-003, FE-A11Y-002]
 
 ### SEO (public pages only)
-- Use the `metadata` export or `generateMetadata` per route, with canonical via `alternates.canonical`, `app/robots.ts` and `app/sitemap.ts`. [SEO-META-001, SEO-CANON-001, SEO-CRAWL-001]
-- Draft mode routes require a secret and auth. [CONTENT-001]
+- Configure explicit production `metadataBase` in the root `layout.tsx` (never unguarded `http://localhost:3000` fallbacks outside `NODE_ENV === 'development'`) so relative `alternates.canonical` and `openGraph.images` resolve properly (`SEO-CANON-001`, `SEO-OG-001`, `SEO-INDEX-002`).
+- Use `title: { template: '%s | Brand', default: 'Brand' }` in root layouts plus per-route `metadata` / `generateMetadata` overrides rather than static root canonicals (`SEO-META-001`, `SEO-CANON-001`).
+- Keep `trailingSlash` in `next.config.*` aligned with `sitemap.ts` URL builders and canonical paths (`SEO-URL-001`).
+- App Router `robots.ts` and `sitemap.ts`: avoid shipping unconditional `disallow: '/'`; declare `export const dynamic = 'force-dynamic'` or `revalidate` on CMS-backed `sitemap.ts` so routes stay fresh; derive `lastModified` from content timestamps instead of `new Date()` (`SEO-CRAWL-001`, `SEO-CRAWL-002`).
+- Streaming `notFound()` behavior: Next.js 15+ blocks streaming for `htmlLimitedBots` and automatically injects `<meta name="robots" content="noindex" />` during streaming `notFound()`, yet `notFound()` invoked inside `<Suspense>` or below `loading.tsx` still flushes HTTP `200` headers to browsers and custom/AI fetchers unless existence is validated inside `generateMetadata()` (`SEO-INDEX-001`).
+- Never mark full public `page.tsx` routes `'use client'` when they fetch primary copy inside `useEffect`, and keep `<Image priority>` (never `loading="lazy"`) on above-the-fold hero visuals (`SEO-RENDER-001`, `SEO-MEDIA-001`).
+- Escape `<` as `\u003c` inside `<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }} />` (`SEO-SD-002`).
+- Draft mode routes (`draftMode().enable()`) must verify a signed/secret token and user authorization (`CONTENT-001`).
 
 ### Forms and mutations
 - Validate server-side in the action or route with the same schema the client uses (zod shared module); client validation is UX only. [FE-FORM-001]

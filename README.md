@@ -10,8 +10,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![npm: package](https://img.shields.io/badge/npm-igotchu-CB3837.svg?logo=npm&logoColor=white)](https://www.npmjs.com/package/igotchu)
 [![Python: 3.9+](https://img.shields.io/badge/Python-3.9+-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
-[![Catalog: 198 Checks](https://img.shields.io/badge/Checks-198_Validated-success.svg)](docs/checklist.md)
-[![Tests: 125 Passing](https://img.shields.io/badge/Tests-125%20Passed-brightgreen.svg)](docs/testing-results.md)
+[![Catalog: 218 Checks](https://img.shields.io/badge/Checks-218_Validated-success.svg)](docs/checklist.md)
+[![Tests: 183 Passing](https://img.shields.io/badge/Tests-183%20Passed-brightgreen.svg)](docs/testing-results.md)
 [![SARIF: 2.1.0](https://img.shields.io/badge/SARIF-2.1.0_Export-orange.svg)](docs/audit-methodology.md)
 [![Dependencies: Zero](https://img.shields.io/badge/Dependencies-Zero_(Stdlib)-blueviolet.svg)](docs/architecture.md)
 
@@ -140,6 +140,7 @@ Use any of the specialized commands based on your current task:
 /audit             One-command production-readiness audit (auto-init, online research & sub-agent)
 /hard-audit        Deepest multi-agent audit: exhaustive verification & adversarial challenge
 /security-audit    Targeted security audit: threat modeling, attack surface, supply chain & AI safety
+/seo-audit         Evidence-gated SEO audit: crawlability, indexability, metadata, schema & probes
 /production-check  Operational release check: runbooks, database concurrency, infrastructure & recovery
 /dashboard         Refresh & open the interactive HTML audit dashboard from the latest audit
 
@@ -216,7 +217,7 @@ Static checklists assume all applications are the same. Igotchu first analyzes t
 - Discovered components (public vs protected routes, database migrations, background workers, external webhooks).
 - Trust boundaries and irreversible operations (payments, balance deductions, file uploads, role changes).
 
-It uses these discoveries to formulate targeted research questions. The built-in 198-check catalog is the **starting baseline, not the ceiling**: the research engine identifies custom, stack-specific requirements that no pre-compiled checklist could anticipate.
+It uses these discoveries to formulate targeted research questions. The built-in 218-check catalog is the **starting baseline, not the ceiling**: the research engine identifies custom, stack-specific requirements that no pre-compiled checklist could anticipate.
 
 ### B. Multi-Stage Research & Horizon Scanning
 During audits, Igotchu activates its **7-Layer Research Methodology**:
@@ -241,7 +242,7 @@ Igotchu eliminates the hallucination problem by decoupling **assertion** from **
 | **Adversarial Challenge** | Mandatory blocker and major passes are challenged with domain adversarial questions by the independent verifier subagent. |
 | **Contradiction Register** | When authoritative sources or framework versions disagree, the divergence is recorded in `contradiction-register.md` rather than forcing false agreement. |
 
-### D. Comprehensive 198-Check Master Catalog
+### D. Comprehensive 218-Check Master Catalog
 Igotchu provides balanced coverage across **12 engineering domains** (and reports readiness across 7 engineering dimensions):
 
 | Domain | Checks | Primary Focus & Risk Areas |
@@ -256,7 +257,7 @@ Igotchu provides balanced coverage across **12 engineering domains** (and report
 | **AI / ML & Agents** | 15 | Autonomous agent loop runaway, indirect prompt injection via RAG, tool boundary isolation, model denial of service |
 | **Payments** | 12 | Server-side price calculation, webhook signature verification, timestamp tolerance windows, integer minor unit arithmetic |
 | **Mobile** | 7 | Secure credential storage (Keychain/Keystore), deep link validation, certificate pinning, screenshot security |
-| **Content & SEO** | 11 | Canonical tags, robots.txt, Open Graph meta tags, structured data validation, sitemaps, indexation hygiene |
+| **Content & SEO** | 31 | Public/private route boundaries, crawlability, indexability, metadata inheritance, canonicals, rendering, JSON-LD, i18n, media, runtime probes |
 | **Universal Quality** | 13 | Architecture decoupling, test coverage for failure paths, error handling, logging hygiene, documentation sync |
 
 *Explore full check definitions and acceptance criteria in the [Master Checklist](docs/checklist.md).*
@@ -348,11 +349,11 @@ Dive deeper into Igotchu's architecture, methodologies, and technical specificat
 
 - **[Technical Architecture Manual](docs/architecture.md)** — Architectural principles, progressive disclosure, and component models.
 - **[Audit Methodology & Evidence Model](docs/audit-methodology.md)** — Deep dive into 14-point evidence packages and verification rules.
-- **[Master Checklist Catalog](docs/checklist.md)**: Complete catalog of all 198 schema-validated checks and acceptance criteria.
+- **[Master Checklist Catalog](docs/checklist.md)**: Complete catalog of all 218 schema-validated checks and acceptance criteria.
 - **[Research Protocol & Source Registry](skills/igotchu/references/core/research-protocol.md)** — 7-layer research methodology and primary citation standards.
 - **[Emerging Developments & Horizon Scanning](skills/igotchu/references/core/emerging-developments.md)** — Novel exploit classes and Agentic AI failure modes.
 - **[Tool Ecosystem Integration Matrix](skills/igotchu/references/core/tool-ecosystem.md)** — Integration guidance for Semgrep, Trivy, OSV, and MCP servers.
-- **[Command & Workflow Reference](docs/usage.md)** — Detailed instructions for all 12 operational modes.
+- **[Command & Workflow Reference](docs/usage.md)**: Detailed instructions for all 14 operational modes.
 - **[Platform Compatibility Guide](docs/compatibility.md)** — Multi-agent and IDE integration matrix.
 - **[Verification & Test Results](docs/testing-results.md)** — Test suite execution records and coverage reports.
 

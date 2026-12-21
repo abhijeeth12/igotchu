@@ -1,6 +1,6 @@
 ---
 name: igotchu
-description: Senior-engineering guardian for AI coding work. Use whenever the user asks to write, change, plan, review or ship code touching authentication or authorization, payments/checkout/refunds/money, database schemas or migrations, webhooks, background jobs or queues, file uploads, Docker/Kubernetes/Terraform/CI, secrets or config, public APIs, or AI/LLM/RAG features; when choosing architecture or technology (monolith vs microservices, Kafka/queues, caching, databases); when asked whether code is secure, tested or production-ready; and for audits. Surfaces overlooked requirements (authorization, idempotency, transactions, failure handling, tests, observability, rollback) in proportion to risk, challenges unsafe shortcuts, keeps changes consistent with the project baseline, and runs evidence-gated production-readiness/security audits (PASS/ISSUE/UNVERIFIED/N/A/BLOCKED). Commands: init, context, plan, review, architecture, security, tests, explain, audit, hard-audit, security-audit, production-check.
+description: Senior-engineering guardian for AI coding work. Use whenever the user asks to write, change, plan, review or ship code touching authentication or authorization, payments/checkout/refunds/money, database schemas or migrations, webhooks, background jobs or queues, file uploads, Docker/Kubernetes/Terraform/CI, secrets or config, public APIs, or AI/LLM/RAG features; when choosing architecture or technology (monolith vs microservices, Kafka/queues, caching, databases); when asked whether code is secure, tested or production-ready; and for audits. Surfaces overlooked requirements (authorization, idempotency, transactions, failure handling, tests, observability, rollback) in proportion to risk, challenges unsafe shortcuts, keeps changes consistent with the project baseline, and runs evidence-gated production-readiness/security audits (PASS/ISSUE/UNVERIFIED/N/A/BLOCKED). Commands: init, context, plan, review, architecture, security, tests, explain, audit, hard-audit, security-audit, seo-audit, production-check.
 license: MIT
 compatibility: Agent Skills hosts (Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI/Antigravity, OpenCode). Deterministic tools need Python 3.9+ (standard library only); no network required.
 metadata:
@@ -52,7 +52,7 @@ except where noted. Prefer it over guessing whenever a fact can be established m
 | `audit` → `record` → `verify` → `report` | Evidence-gated audit pipeline: generates `report.md`, `report.html`, and `.igotchu/report.html` (see workflows/audit.md) |
 | `dashboard <repo> [--open \| --serve]` | Refresh and open the interactive HTML audit dashboard from the latest verified ledger |
 | `scan <repo> --fail-on major` | Detector-only scan for CI/pre-commit (no PASS claims) |
-| `probe headers\|auth --base-url http://localhost:PORT` | Safe Part B runtime checks (GET only, loopback by default) |
+| `probe headers\|auth\|seo\|browser --base-url http://localhost:PORT` | Safe Part B runtime checks (GET only, loopback by default; hop-checked redirects for SEO; Playwright DOM parity for `browser` when available) |
 
 ## Operating loop
 
@@ -82,7 +82,7 @@ except where noted. Prefer it over guessing whenever a fact can be established m
 | Security review of a change or area | [workflows/security.md](references/workflows/security.md) |
 | What tests are missing / write tests | [workflows/tests.md](references/workflows/tests.md) |
 | Explain a concern or recommendation | [workflows/explain.md](references/workflows/explain.md) |
-| Audit, hard-audit, security-audit, production-check | [workflows/audit.md](references/workflows/audit.md) |
+| Audit, hard-audit, security-audit, seo-audit, production-check | [workflows/audit.md](references/workflows/audit.md) |
 | Open or refresh the interactive audit dashboard | [workflows/dashboard.md](references/workflows/dashboard.md) |
 
 ### Guardian mode (default while the developer is building)
@@ -127,6 +127,9 @@ or check that proves it. Minor issues: one line. Preferences: don't interrupt.
 | Mobile apps | [domains/mobile.md](references/domains/mobile.md) |
 | DevOps, cloud, containers, IaC, CI/CD | [domains/devops-cloud.md](references/domains/devops-cloud.md) |
 | Content platforms and SEO | [domains/content-seo.md](references/domains/content-seo.md) |
+| SEO crawlability, indexing & URL architecture | [topics/seo-technical-crawl.md](references/topics/seo-technical-crawl.md) |
+| SEO structured data, E-E-A-T & AI search (GEO) | [topics/seo-structured-data-geo.md](references/topics/seo-structured-data-geo.md) |
+| SEO i18n, local, media, mobile & CWV | [topics/seo-i18n-media-cwv.md](references/topics/seo-i18n-media-cwv.md) |
 | Libraries, SDKs, CLIs | [domains/libraries-cli.md](references/domains/libraries-cli.md) |
 | Security (cross-cutting) | [topics/security.md](references/topics/security.md) |
 | Testing strategy and verification | [topics/testing.md](references/topics/testing.md) |

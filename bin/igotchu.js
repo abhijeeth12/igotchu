@@ -39,6 +39,7 @@ ${c.gray}   Repository-Aware Engineering Assurance & Evidence-Gated Auditing${c.
 // --- Agent Registry & Paths --------------------------------------------------
 
 const homeDir = os.homedir();
+const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 
 const AGENTS = {
   cursor: {
@@ -168,6 +169,7 @@ const COMMAND_WRAPPERS = [
   'review',
   'security',
   'security-audit',
+  'seo-audit',
   'tests',
 ];
 
@@ -291,8 +293,76 @@ function copyDirectory(src, dest) {
 
 // --- Installation Action -----------------------------------------------------
 
+function pathExistsOrLink(p) {
+  try {
+    fs.lstatSync(p);
+    return true;
+  } catch (err) {
+    void err; // intentional: ENOENT means path absent
+    return false;
+  }
+}
+
+function removePathSafe(p) {
+  try {
+    const st = fs.lstatSync(p);
+    if (st.isSymbolicLink()) {
+      fs.unlinkSync(p);
+    } else {
+      fs.rmSync(p, { recursive: true, force: true });
+    }
+  } catch (err) {
+    void err; // intentional: ENOENT or already cleaned up
+  }
+}
+
+function createTransaction() {
+  return { ops: [], committed: false, rolledBack: false, lastDest: null };
+}
+
+function rollbackTransaction(tx) {
+  if (!tx || tx.rolledBack || tx.committed) return { ok: true, failures: [] };
+  tx.rolledBack = true;
+  const failures = [];
+  for (let i = tx.ops.length - 1; i >= 0; i--) {
+    const item = tx.ops[i];
+    if (item.destModified) {
+      try {
+        removePathSafe(item.dest);
+      } catch (e) {
+        failures.push({ dest: item.dest, bak: item.bak || null, reason: `remove failed: ${e.message}` });
+        continue;
+      }
+      if (pathExistsOrLink(item.dest)) {
+        failures.push({ dest: item.dest, bak: item.bak || null, reason: 'failed to remove modified destination' });
+        continue;
+      }
+    }
+    if (item.bak && pathExistsOrLink(item.bak)) {
+      try {
+        fs.mkdirSync(path.dirname(item.dest), { recursive: true });
+        fs.renameSync(item.bak, item.dest);
+      } catch (e) {
+        failures.push({ dest: item.dest, bak: item.bak, reason: e.message });
+      }
+    }
+  }
+  return { ok: failures.length === 0, failures };
+}
+
+function reportRollbackFailure(actionLabel, errMessage, rbResult) {
+  if (!rbResult || rbResult.ok) {
+    console.error(`${c.red}Error:${c.reset} ${actionLabel} failed (${errMessage}); previous files restored.`);
+    return;
+  }
+  console.error(`${c.red}Error:${c.reset} ${actionLabel} failed (${errMessage}); rollback INCOMPLETE:`);
+  for (const f of rbResult.failures) {
+    console.error(`  - Could not restore ${f.dest} from backup ${f.bak || '(none)'}: ${f.reason}`);
+  }
+}
+
 function installToAgent(agentKey, scope = 'user', options = {}) {
-  const agent = AGENTS[agentKey];
+  const agent = hasOwn(AGENTS, agentKey) ? AGENTS[agentKey] : null;
   if (!agent) {
     console.error(`${c.red}Error:${c.reset} Unknown agent: "${agentKey}". Run "${c.bold}igc list${c.reset}" to see supported agents.`);
     return false;
@@ -300,6 +370,14 @@ function installToAgent(agentKey, scope = 'user', options = {}) {
 
   const projectDir = options.project || process.cwd();
   const baseDir = scope === 'project' ? agent.projectDir(projectDir) : agent.userDir;
+  const resolvedBase = path.resolve(baseDir);
+  if (options._seenBases) {
+    if (options._seenBases.has(resolvedBase)) {
+      console.log(`${c.gray}--> Skipping ${agent.name} (${scope} scope): ${baseDir} already updated in this run.${c.reset}\n`);
+      return true;
+    }
+    options._seenBases.add(resolvedBase);
+  }
   const dest = path.join(baseDir, 'igotchu');
 
   const sourceSkillsDir = resolveSourceSkillsDir();
@@ -317,69 +395,118 @@ function installToAgent(agentKey, scope = 'user', options = {}) {
     return true;
   }
 
-  // Backup existing if exists
-  if (fs.existsSync(dest)) {
+  const ownsTx = !options._tx;
+  const tx = options._tx || createTransaction();
+
+  const backupTarget = (targetDest, prefix) => {
+    if (!pathExistsOrLink(targetDest)) {
+      return null;
+    }
     const parent = path.dirname(baseDir);
     const backupDir = path.join(parent, 'backups');
     fs.mkdirSync(backupDir, { recursive: true });
     const timestamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
-    const backupPath = path.join(backupDir, `igotchu-bak-${timestamp}`);
-    console.log(`${c.yellow}Existing installation found.${c.reset} Backing up to: ${c.gray}${backupPath}${c.reset}`);
-    fs.rmSync(backupPath, { recursive: true, force: true });
-    fs.renameSync(dest, backupPath);
-  }
+    let seq = 0;
+    let bakPath = path.join(backupDir, `${prefix}-${timestamp}-${process.pid}-${seq}`);
+    while (pathExistsOrLink(bakPath)) {
+      seq++;
+      bakPath = path.join(backupDir, `${prefix}-${timestamp}-${process.pid}-${seq}`);
+    }
+    fs.renameSync(targetDest, bakPath);
+    const op = { dest: targetDest, bak: bakPath, destModified: false };
+    tx.ops.push(op);
+    return op;
+  };
 
-  fs.mkdirSync(baseDir, { recursive: true });
+  try {
+    // 1. Backup existing core skill ONLY after moving it safely (so backup failure never removes original)
+    const coreOp = backupTarget(dest, 'igotchu-bak');
+    if (coreOp) {
+      console.log(`${c.yellow}Existing installation found.${c.reset} Backing up to: ${c.gray}${coreOp.bak}${c.reset}`);
+    }
 
-  if (options.link) {
-    console.log(`${c.cyan}Creating symlink -> ${coreSrc}${c.reset}`);
-    fs.symlinkSync(coreSrc, dest, 'junction');
-  } else {
-    console.log(`${c.cyan}Copying core skill files...${c.reset}`);
-    copyDirectory(coreSrc, dest);
-    removePycache(dest);
-  }
+    fs.mkdirSync(baseDir, { recursive: true });
 
-  // Install command wrappers unless --core-only
-  if (!options.coreOnly) {
-    let installedWrappers = 0;
-    for (const cmd of COMMAND_WRAPPERS) {
-      const cmdSrc = path.join(sourceSkillsDir, cmd);
-      const cmdDest = path.join(baseDir, cmd);
-      if (fs.existsSync(path.join(cmdSrc, 'SKILL.md'))) {
-        fs.rmSync(cmdDest, { recursive: true, force: true });
-        if (options.link) {
-          fs.symlinkSync(cmdSrc, cmdDest, 'junction');
-        } else {
-          copyDirectory(cmdSrc, cmdDest);
+    if (coreOp) {
+      coreOp.destModified = true;
+    } else {
+      tx.ops.push({ dest, bak: null, destModified: true });
+    }
+
+    if (options.link) {
+      console.log(`${c.cyan}Creating symlink -> ${coreSrc}${c.reset}`);
+      fs.symlinkSync(coreSrc, dest, 'junction');
+    } else {
+      console.log(`${c.cyan}Copying core skill files...${c.reset}`);
+      copyDirectory(coreSrc, dest);
+      removePycache(dest);
+    }
+    if (!fs.existsSync(path.join(dest, 'SKILL.md'))) {
+      throw new Error(`Verification failed: ${dest}/SKILL.md missing after install`);
+    }
+    tx.lastDest = dest;
+
+    // 2. Install command wrappers unless --core-only
+    if (!options.coreOnly) {
+      let installedWrappers = 0;
+      for (const cmd of COMMAND_WRAPPERS) {
+        const cmdSrc = path.join(sourceSkillsDir, cmd);
+        const cmdDest = path.join(baseDir, cmd);
+        if (fs.existsSync(path.join(cmdSrc, 'SKILL.md'))) {
+          const wOp = backupTarget(cmdDest, `cmd-bak-${cmd}`);
+          if (wOp) {
+            wOp.destModified = true;
+          } else {
+            tx.ops.push({ dest: cmdDest, bak: null, destModified: true });
+          }
+          if (options.link) {
+            fs.symlinkSync(cmdSrc, cmdDest, 'junction');
+          } else {
+            copyDirectory(cmdSrc, cmdDest);
+          }
+          if (!fs.existsSync(path.join(cmdDest, 'SKILL.md'))) {
+            throw new Error(`Verification failed: wrapper ${cmdDest}/SKILL.md missing after install`);
+          }
+          installedWrappers++;
         }
-        installedWrappers++;
       }
+      console.log(`${c.green}✔${c.reset} Installed ${installedWrappers} slash command wrappers in ${c.bold}${baseDir}${c.reset}`);
     }
-    console.log(`${c.green}✔${c.reset} Installed ${installedWrappers} slash command wrappers in ${c.bold}${baseDir}${c.reset}`);
-  }
 
-  // Run catalog validation self-check
-  const py = getPythonCommand();
-  const egScript = path.join(dest, 'scripts', 'igc.py');
-  if (py && fs.existsSync(egScript)) {
-    try {
-      const check = spawnSync(py.command, [egScript, 'validate', '--catalog'], {
-        encoding: 'utf-8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-      if (check.status === 0) {
-        console.log(`${c.green}✔${c.reset} Self-check passed: Catalog verified (Python ${py.version}).`);
-      } else {
-        console.log(`${c.yellow}⚠${c.reset} Self-check warning: Catalog check exited with code ${check.status}.`);
-      }
-    } catch {
-      console.log(`${c.gray}Self-check skipped.${c.reset}`);
+    // Standalone call runs catalog self-check before committing its own transaction
+    if (ownsTx) {
+      validateInstalledCatalog(tx);
+      tx.committed = true;
     }
+  } catch (err) {
+    if (ownsTx) {
+      const rb = rollbackTransaction(tx);
+      reportRollbackFailure('Installation', err.message, rb);
+    } else {
+      console.error(`${c.red}Error:${c.reset} Installation failed (${err.message}).`);
+    }
+    return false;
   }
 
   console.log(`${c.green}${c.bold}Successfully installed Igotchu for ${agent.name}!${c.reset}\n`);
   return true;
+}
+
+function validateInstalledCatalog(tx) {
+  if (!tx || !tx.lastDest) return;
+  const py = getPythonCommand();
+  const egScript = path.join(tx.lastDest, 'scripts', 'igc.py');
+  if (py && fs.existsSync(egScript)) {
+    const check = spawnSync(py.command, [egScript, 'validate', '--catalog'], {
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    if (check.status === 0) {
+      console.log(`${c.green}✔${c.reset} Self-check passed: Catalog verified (Python ${py.version}).`);
+    } else {
+      throw new Error(`Catalog validation failed with exit code ${check.status}: ${(check.stderr || check.stdout || '').trim()}`);
+    }
+  }
 }
 
 // --- Interactive Selection ---------------------------------------------------
@@ -436,29 +563,108 @@ async function promptSelectAgent(detected) {
 
 // --- CLI Commands ------------------------------------------------------------
 
+const SCOPE_ALIASES = new Map([
+  ['user', 'user'],
+  ['proj', 'project'],
+  ['project', 'project'],
+]);
+
+function resolveScope(flags) {
+  if (Object.prototype.hasOwnProperty.call(flags, 'scope')) {
+    const raw = flags.scope;
+    if (typeof raw !== 'string' || !raw.trim()) {
+      return { ok: false, error: 'Missing value for --scope. Expected "user", "proj", or "project".' };
+    }
+    const normalized = SCOPE_ALIASES.get(raw.trim().toLowerCase());
+    if (!normalized) {
+      return { ok: false, error: `Invalid --scope value "${raw}". Expected "user", "proj", or "project".` };
+    }
+    return { ok: true, scope: normalized };
+  }
+  return { ok: true, scope: flags.project || flags.local ? 'project' : 'user' };
+}
+
+function resolveProject(flags) {
+  if (hasOwn(flags, 'project')) {
+    const raw = flags.project;
+    if (typeof raw !== 'string' || !raw.trim()) {
+      return { ok: false, error: 'Missing value for --project. Expected a directory path.' };
+    }
+    return { ok: true, project: raw };
+  }
+  return { ok: true, project: null };
+}
+
 async function cmdInstall(args, flags) {
+  const scopeResult = resolveScope(flags);
+  if (!scopeResult.ok) {
+    console.error(`${c.red}Error:${c.reset} ${scopeResult.error}`);
+    process.exit(1);
+  }
+  const projectResult = resolveProject(flags);
+  if (!projectResult.ok) {
+    console.error(`${c.red}Error:${c.reset} ${projectResult.error}`);
+    process.exit(1);
+  }
   banner();
   const agentArg = args[0] || flags.agent;
-  const scope = flags.scope === 'project' || flags.project || flags.local ? 'project' : 'user';
-  const detected = detectAgents(flags.project || process.cwd());
+  const scope = scopeResult.scope;
+  const detected = detectAgents(projectResult.project || process.cwd());
+
+  const runBatch = (agentKeys) => {
+    const tx = createTransaction();
+    const installOpts = { ...flags, _seenBases: new Set(), _tx: tx };
+    const onSigInt = () => {
+      const rb = rollbackTransaction(tx);
+      if (!rb.ok) reportRollbackFailure('Installation', 'interrupted (SIGINT)', rb);
+      process.exit(130);
+    };
+    const onSigTerm = () => {
+      const rb = rollbackTransaction(tx);
+      if (!rb.ok) reportRollbackFailure('Installation', 'interrupted (SIGTERM)', rb);
+      process.exit(143);
+    };
+    process.once('SIGINT', onSigInt);
+    process.once('SIGTERM', onSigTerm);
+    try {
+      for (const key of agentKeys) {
+        if (!installToAgent(key, scope, installOpts)) {
+          if (!flags.dryRun) {
+            const rb = rollbackTransaction(tx);
+            if (!rb.ok) reportRollbackFailure('Installation', 'agent installation failed', rb);
+          }
+          process.exit(1);
+        }
+      }
+      if (!flags.dryRun) {
+        validateInstalledCatalog(tx);
+        tx.committed = true;
+      }
+    } catch (err) {
+      const rb = !flags.dryRun ? rollbackTransaction(tx) : { ok: true, failures: [] };
+      reportRollbackFailure('Installation', err.message, rb);
+      process.exit(1);
+    } finally {
+      process.removeListener('SIGINT', onSigInt);
+      process.removeListener('SIGTERM', onSigTerm);
+    }
+  };
 
   if (agentArg === 'all' || flags.all) {
     console.log(`${c.cyan}Installing Igotchu across all supported AI coding assistants...${c.reset}\n`);
-    for (const key of Object.keys(AGENTS)) {
-      installToAgent(key, scope, flags);
-    }
+    runBatch(Object.keys(AGENTS));
     printNextSteps();
     return;
   }
 
   if (agentArg) {
     const key = agentArg.toLowerCase();
-    if (!AGENTS[key]) {
+    if (!hasOwn(AGENTS, key)) {
       console.error(`${c.red}Unknown agent:${c.reset} ${agentArg}`);
       console.log(`Supported: ${Object.keys(AGENTS).join(', ')}`);
       process.exit(1);
     }
-    installToAgent(key, scope, flags);
+    runBatch([key]);
     printNextSteps();
     return;
   }
@@ -471,27 +677,21 @@ async function cmdInstall(args, flags) {
       return;
     }
     if (selection.type === 'all_detected') {
-      for (const d of detected) {
-        installToAgent(d.key, scope, flags);
-      }
+      runBatch(detected.map((d) => d.key));
     } else if (selection.type === 'single') {
-      installToAgent(selection.key, scope, flags);
+      runBatch([selection.key]);
     } else if (selection.type === 'all_supported') {
-      for (const key of Object.keys(AGENTS)) {
-        installToAgent(key, scope, flags);
-      }
+      runBatch(Object.keys(AGENTS));
     }
     printNextSteps();
   } else {
     // Non-interactive: install to all detected or universal
     if (detected.length > 0) {
       console.log(`Auto-installing for detected agents: ${detected.map((d) => d.agent.name).join(', ')}`);
-      for (const d of detected) {
-        installToAgent(d.key, scope, flags);
-      }
+      runBatch(detected.map((d) => d.key));
     } else {
       console.log(`No specific agent detected. Installing to Universal Agent Standard (.agents/skills)...`);
-      installToAgent('agents', scope, flags);
+      runBatch(['agents']);
     }
     printNextSteps();
   }
@@ -575,14 +775,45 @@ function cmdInit(args, flags) {
 function cmdUpdate() {
   banner();
   console.log(`${c.cyan}Updating Igotchu skills across installed agent directories...${c.reset}\n`);
+  const tx = createTransaction();
+  const updateOpts = { force: true, _seenBases: new Set(), _tx: tx };
+  const onSigInt = () => {
+    const rb = rollbackTransaction(tx);
+    if (!rb.ok) reportRollbackFailure('Update', 'interrupted (SIGINT)', rb);
+    process.exit(130);
+  };
+  const onSigTerm = () => {
+    const rb = rollbackTransaction(tx);
+    if (!rb.ok) reportRollbackFailure('Update', 'interrupted (SIGTERM)', rb);
+    process.exit(143);
+  };
+  process.once('SIGINT', onSigInt);
+  process.once('SIGTERM', onSigTerm);
   let updatedCount = 0;
-  for (const [key, agent] of Object.entries(AGENTS)) {
-    const userPath = path.join(agent.userDir, 'igotchu');
-    if (fs.existsSync(userPath)) {
-      console.log(`Updating ${agent.name} (User)...`);
-      installToAgent(key, 'user', { force: true });
-      updatedCount++;
+  try {
+    for (const [key, agent] of Object.entries(AGENTS)) {
+      const userPath = path.join(agent.userDir, 'igotchu');
+      if (pathExistsOrLink(userPath) && !updateOpts._seenBases.has(path.resolve(agent.userDir))) {
+        console.log(`Updating ${agent.name} (User)...`);
+        if (!installToAgent(key, 'user', updateOpts)) {
+          const rb = rollbackTransaction(tx);
+          if (!rb.ok) reportRollbackFailure('Update', 'agent update failed', rb);
+          process.exit(1);
+        }
+        updatedCount++;
+      }
     }
+    if (updatedCount > 0) {
+      validateInstalledCatalog(tx);
+      tx.committed = true;
+    }
+  } catch (err) {
+    const rb = rollbackTransaction(tx);
+    reportRollbackFailure('Update', err.message, rb);
+    process.exit(1);
+  } finally {
+    process.removeListener('SIGINT', onSigInt);
+    process.removeListener('SIGTERM', onSigTerm);
   }
   if (updatedCount === 0) {
     console.log(`No existing user installations found to update.`);
@@ -612,7 +843,7 @@ function printHelp() {
   console.log(`
 ${c.bold}Usage:${c.reset}
   npx igotchu <command> [options]
-  eg <command> [options]
+  igc <command> [options]
 
 ${c.bold}Commands:${c.reset}
   ${c.cyan}install [agent]${c.reset}   Install skills for target AI assistant (or all detected)
@@ -621,17 +852,22 @@ ${c.bold}Commands:${c.reset}
   ${c.cyan}doctor${c.reset}            Check runtime dependencies, agents, and catalog health
   ${c.cyan}update${c.reset}            Refresh installed skill files from the current package
   ${c.cyan}list${c.reset}              List supported AI assistants and their skill directories
+  ${c.cyan}version${c.reset}           Show installed CLI version
   ${c.cyan}help${c.reset}              Show this help message
 
 ${c.bold}Options:${c.reset}
   ${c.yellow}--agent <name>${c.reset}    Target specific agent: cursor, claude, antigravity,
-                        agents, codex, copilot, gemini, opencode, windsurf, all
-  ${c.yellow}--scope <user|proj>${c.reset}Install globally (user) or locally (project)
+                        agents, codex, copilot, gemini, opencode, windsurf,
+                        devin, all
+  ${c.yellow}--scope <user|proj>${c.reset} Install globally (user) or locally (proj/project)
+  ${c.yellow}--project <dir>${c.reset}   Target project directory for project scope
   ${c.yellow}--force, -f${c.reset}         Overwrite existing installation (auto-backed up)
   ${c.yellow}--dry-run, -d${c.reset}       Preview changes without writing files
   ${c.yellow}--link, -l${c.reset}          Create symbolic link instead of copying
   ${c.yellow}--core-only${c.reset}        Install only core skill (skip command wrappers)
   ${c.yellow}--all${c.reset}              Install to all supported agents
+  ${c.yellow}--version, -v${c.reset}      Show CLI version
+  ${c.yellow}--help, -h${c.reset}         Show this help message
 
 ${c.bold}Examples:${c.reset}
   ${c.gray}# 1. Interactive one-command install (auto-detects your assistants):${c.reset}
@@ -641,10 +877,13 @@ ${c.bold}Examples:${c.reset}
   npx igotchu install cursor
   npx igotchu install claude
 
-  ${c.gray}# 3. Install across ALL supported assistants at once:${c.reset}
+  ${c.gray}# 3. Run an SEO audit via the forwarded CLI engine:${c.reset}
+  igc audit . --focus seo
+
+  ${c.gray}# 4. Install across ALL supported assistants at once:${c.reset}
   npx igotchu install --all
 
-  ${c.gray}# 4. Check installation status and system health:${c.reset}
+  ${c.gray}# 5. Check installation status and system health:${c.reset}
   npx igotchu doctor
 `);
 }
@@ -660,9 +899,27 @@ const BOOLEAN_FLAGS = new Set([
   'coreOnly',
   'all',
   'help',
+  'version',
   'global',
   'local',
 ]);
+
+const VALUE_FLAGS = new Set([
+  'agent',
+  'scope',
+  'project',
+]);
+
+const KNOWN_FLAGS = new Set([...BOOLEAN_FLAGS, ...VALUE_FLAGS]);
+
+function getCliVersion() {
+  try {
+    const pkgPath = path.join(__dirname, '..', 'package.json');
+    return JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 function toCamelCase(str) {
   return str.replace(/-([a-z])/g, (_, g) => g.toUpperCase());
@@ -671,6 +928,7 @@ function toCamelCase(str) {
 function parseArgs(rawArgs) {
   const args = [];
   const flags = {};
+  const unknownFlags = [];
 
   for (let i = 0; i < rawArgs.length; i++) {
     const arg = rawArgs[i];
@@ -682,19 +940,24 @@ function parseArgs(rawArgs) {
         const parts = rawKey.split('=');
         k = parts[0];
         v = parts.slice(1).join('=');
-      } else if (!BOOLEAN_FLAGS.has(rawKey) && i + 1 < rawArgs.length && !rawArgs[i + 1].startsWith('-')) {
+      } else if (VALUE_FLAGS.has(rawKey) && i + 1 < rawArgs.length && !rawArgs[i + 1].startsWith('-')) {
         v = rawArgs[++i];
+      }
+      if (!KNOWN_FLAGS.has(k)) {
+        unknownFlags.push(`--${k}`);
       }
       flags[k] = v;
       flags[toCamelCase(k)] = v;
-    } else if (arg.startsWith('-')) {
+    } else if (arg.startsWith('-') && arg.length > 1) {
       const key = arg.slice(1);
       if (key === 'f') { flags.force = true; }
       else if (key === 'd') { flags.dryRun = true; flags['dry-run'] = true; }
       else if (key === 'l') { flags.link = true; }
       else if (key === 'h') { flags.help = true; }
+      else if (key === 'v') { flags.version = true; }
       else if (key === 'a') { flags.all = true; }
       else {
+        unknownFlags.push(arg);
         flags[key] = true;
         flags[toCamelCase(key)] = true;
       }
@@ -702,7 +965,7 @@ function parseArgs(rawArgs) {
       args.push(arg);
     }
   }
-  return { args, flags };
+  return { args, flags, unknownFlags };
 }
 
 const PYTHON_COMMANDS = new Set([
@@ -732,20 +995,15 @@ const PYTHON_COMMANDS = new Set([
 
 async function main() {
   const rawArgs = process.argv.slice(2);
-  const { args, flags } = parseArgs(rawArgs);
+  const { args, flags, unknownFlags } = parseArgs(rawArgs);
 
-  const command = args[0] || (flags.help ? 'help' : 'install');
-
-  if (flags.help || command === 'help' || command === '--help' || command === '-h') {
-    printHelp();
-    return;
-  }
+  const firstPositional = args[0];
 
   // Forward core audit/scan/validate subcommands directly to Python igc.py engine
-  if (PYTHON_COMMANDS.has(command)) {
+  if (firstPositional && PYTHON_COMMANDS.has(firstPositional)) {
     const py = getPythonCommand();
     if (!py) {
-      console.error(`${c.red}Error:${c.reset} Python 3.9+ is required to execute "${command}".`);
+      console.error(`${c.red}Error:${c.reset} Python 3.9+ is required to execute "${firstPositional}".`);
       process.exit(1);
     }
     const sourceDir = resolveSourceSkillsDir();
@@ -760,6 +1018,44 @@ async function main() {
     });
     process.exit(res.status ?? 0);
   }
+
+  // Never allow unknown flags to fall through to installation or any mutating command.
+  if (unknownFlags.length > 0) {
+    console.error(`${c.red}Unknown option:${c.reset} ${unknownFlags.join(', ')}`);
+    printHelp();
+    process.exit(1);
+  }
+
+  if (flags.help || firstPositional === 'help' || firstPositional === '--help' || firstPositional === '-h') {
+    printHelp();
+    return;
+  }
+
+  if (flags.version || firstPositional === 'version' || firstPositional === '--version' || firstPositional === '-v') {
+    console.log(getCliVersion());
+    return;
+  }
+
+  if (!firstPositional) {
+    console.error(`${c.red}Error:${c.reset} Missing command. Pass an explicit command such as "install", "doctor", "list", or "help".`);
+    printHelp();
+    process.exit(1);
+  }
+
+  if (hasOwn(flags, 'scope')) {
+    const scopeCheck = resolveScope(flags);
+    if (!scopeCheck.ok) {
+      console.error(`${c.red}Error:${c.reset} ${scopeCheck.error}`);
+      process.exit(1);
+    }
+  }
+  const projectCheck = resolveProject(flags);
+  if (!projectCheck.ok) {
+    console.error(`${c.red}Error:${c.reset} ${projectCheck.error}`);
+    process.exit(1);
+  }
+
+  const command = firstPositional;
 
   switch (command) {
     case 'install':
@@ -783,7 +1079,7 @@ async function main() {
       break;
     default:
       // If user typed: `igc cursor` or `npx igotchu cursor`
-      if (AGENTS[command.toLowerCase()] || command === 'all') {
+      if (hasOwn(AGENTS, command.toLowerCase()) || command === 'all') {
         await cmdInstall([command], flags);
       } else {
         console.error(`${c.red}Unknown command:${c.reset} "${command}"`);

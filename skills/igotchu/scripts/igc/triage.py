@@ -37,6 +37,9 @@ CATEGORIES = {
     "dependencies": (r"(^|/)(package\.json|requirements[^/]*\.txt|pyproject\.toml|go\.mod|Cargo\.toml|Gemfile|composer\.json|pubspec\.yaml)$", None, "medium",
                      ["topics/security.md"], ["SC-DEP-001", "SC-DEP-002", "SC-DEP-003"]),
     "frontend-ui": (r"\.(tsx|jsx|vue|svelte|astro|html)$|(^|/)components/", None, "low", ["domains/frontend.md"], ["FE-XSS-001", "FE-A11Y-001", "FE-A11Y-003", "FE-STATE-001"]),
+    "seo": (r"(?:^|/)(?:public/|static/)?(?:robots\.txt|sitemap[^/]*\.xml)$|(?:^|/)(?:src/)?app/(?:robots|sitemap)\.(?:t|j)s$|robots\.txt\.(?:t|j)s$|next-sitemap\.config|(?:^|/)(?:vercel\.json|netlify\.toml|_headers|_redirects)$",
+            r"(?i)\b(?:metadataBase|generateMetadata|NextSeo|useSeoMeta|useHead|rel=['\"]canonical|application/ld\+json|X-Robots-Tag|noindex|hreflang|trailingSlash|notFound)\b",
+            "medium", ["domains/content-seo.md"], ["SEO-META-001", "SEO-CRAWL-001", "SEO-CRAWL-002", "SEO-CANON-001", "SEO-RENDER-001", "SEO-REDIR-001", "SEO-OG-001", "SEO-INDEX-001", "CONTENT-001"]),
     "mobile": (r"(?i)AndroidManifest\.xml|Info\.plist|(^|/)(ios|android)/|\.dart$|\.swift$|\.kt$", None, "medium", ["domains/mobile.md"], ["MOB-SEC-001", "MOB-NET-001"]),
     "tests": (None, None, "none", ["topics/testing.md"], []),
     "docs": (r"\.(md|mdx|txt|rst)$|(^|/)docs/|LICENSE", None, "none", [], []),
@@ -109,6 +112,12 @@ def triage(root: str, files: Optional[List[str]] = None, base: Optional[str] = N
             for x in r.findings:
                 if x["file"] in keep and x["confidence"] in ("high", "medium"):
                     findings.append(dict(x, detector=name))
+        if "seo" in cats or (disc["signals"].get("content_site", {}).get("strength") == "strong" and "frontend-ui" in cats):
+            full_ctx = Ctx(repo, disc, {"changed_files": files})
+            seo_res = full_ctx.result("seo")
+            for x in seo_res.findings:
+                if (x["file"] in keep or x["file"] == "(repository root)") and x["confidence"] in ("high", "medium"):
+                    findings.append(dict(x, detector="seo"))
         if any(x["check"].startswith("SEC-SECRETS") and x["confidence"] == "high" for x in findings):
             risk = "critical"
             reasons.append("high-confidence secret in changed files")

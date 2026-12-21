@@ -7,7 +7,7 @@ Static checklists age and miss novel failure modes. Igotchu treats research as i
 ## 1. When to Research (Audit vs Development Modes)
 
 Comprehensive multi-agent research is integrated into the four **Production Auditor** slash commands:
-- `audit` / `full-scan`: Standard-depth research across architecture, stack standards, and known failure modes.
+- `audit` / `full-scan`: Standard-depth research across architecture, stack standards, and known failure modes (pass `--focus seo` for SEO-specialized plans respecting public vs `noindex_app` boundaries).
 - `hard-audit` / `full-hard-scan`: Deepest research with multi-agent specialist dispatch, horizon scanning, real-world postmortems, and independent completeness verification.
 - `security-audit`: Targeted security research (threat models, attack surfaces, zero-days, supply-chain, Agentic AI).
 - `production-check`: Reliability, database concurrency, operational runbooks, and release engineering.
@@ -51,11 +51,17 @@ When performing a `hard-audit`, research is partitioned among specialized agents
 ## 4. Source Credibility & Anti-Hallucination Standards
 
 ### Authoritative Source Hierarchy
-1. **Tier 1 (Authoritative Standards & Vendor Docs)**: Official framework documentation, OWASP ASVS/LLM/API Top 10, NIST SSDF (SP 800-218), CISA KEV, OSV, W3C specifications, RFCs. Query via `python3 SKILL_DIR/scripts/igc.py sources`.
+1. **Tier 1 (Authoritative Standards & Vendor Docs)**: Official framework documentation, OWASP ASVS/LLM/API Top 10, NIST SSDF (SP 800-218), CISA KEV, OSV, W3C specifications, RFCs (including RFC 9309), Google Search Central / JavaScript SEO / Search Gallery / Spam Policies, Bing Webmaster Guidelines, Schema.org, Open Graph, and official AI crawler policies (`OAI-SearchBot`, `GPTBot`, `ClaudeBot`). Query via `python3 SKILL_DIR/scripts/igc.py sources [--category seo]`.
 2. **Tier 2 (Empirical & Incident Intelligence)**: Major cloud-provider architecture centers (AWS/GCP/Azure), peer-reviewed research, engineering postmortems from reputable engineering teams (Cloudflare, GitHub, Stripe, Netflix).
 3. **Tier 3 (Community Write-ups with Reproducible Evidence)**: Maintainer blogs, CVE proof-of-concepts with reproducible steps.
 4. **Banned Sources**: Content farms, generic AI-generated articles, undated listicles, and SEO spam.
 5. **Corroboration & Scoping**: Back security/reliability advisories with >= 2 authoritative sources when available, consolidate topics per component to avoid duplicates, ignore assistant config files (`.claude/`, `.agents/`, `AGENTS.md`), and skip public SEO research when `noindex_app` applies without public content.
+
+### SEO Evidence Discipline & Anti-Hype Filtering
+Distinguish strictly between: (1) confirmed crawl/index blockers verified by search specs (`Disallow: /`, `metadataBase` omitted with relative canonicals, streaming HTTP 200 soft-404s), (2) documented crawler behaviors (two-wave Googlebot JS rendering vs non-JS AI/social fetchers), (3) recommended optimizations (`--finding-status external-recommendation`), and (4) unverified SEO myths. Never report `llms.txt` absence, missing E-E-A-T tags, or retired schemas (`HowTo`, `Sitelinks Searchbox`) as confirmed SEO defects.
+
+### Out-of-Catalog Project Discovery Preservation
+When repository research identifies a concrete project-specific risk outside predefined check IDs (e.g. a custom CMS publishing preview URLs, edge middleware cache conflicts, or tenant route indexing leaks), record it with `--out-of-catalog`, attach `--project-evidence` and `--risk-summary`, and map it to the closest umbrella check via `--umbrella-check` (for example `SEO-CRAWL-001` or `SEO-RENDER-001`). `audit.py` surfaces these directly in `review-queue.md`, and `report.md` preserves them under Project-Specific Research.
 
 ### External Recommendations vs Verified Findings
 External standards or best practices never become confirmed codebase findings automatically. When research surfaces a useful improvement whose direct codebase impact has not yet been confirmed, record it with `--finding-status external-recommendation`, then verify applicability in source code before using `igc.py record` on any ledger check.
@@ -90,7 +96,7 @@ Before concluding Phase 2 and proceeding to deterministic audit execution:
    - Every datastore/migration has received concurrency, indexing, connection pooling, and migration safety analysis.
    - Every external client or webhook has received signature, timeout, and graceful fallback analysis.
    - Frontend UI codebases (when present) have received SSR/hydration, bundle performance, accessibility, and responsive UX research.
-   - Public content sites (only when `content_site` is confirmed strong, never internal dashboards) have received SEO metadata, canonical, and crawlability research.
+   - Public content sites (only when `content_site` is confirmed strong, never internal `noindex_app` dashboards) must cover all applicable SEO pillars in `igc.py research-verify`: `crawl_indexability`, `rendering_metadata`, `canonical_urls`, and (when signals apply) `structured_data`, `i18n_hreflang`, and `ecommerce_catalog`. One catch-all SEO entry is not sufficient when multiple pillars apply.
 3. If any gaps are identified, spawn targeted follow-up research questions before finalizing the audit plan.
 
 ---

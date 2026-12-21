@@ -1,69 +1,48 @@
 # Content platforms and SEO engineering
 
-Covers public, indexable sites and content platforms: content modeling, publishing workflows, metadata, crawlability, redirects, localization, performance and content lifecycle. Search visibility is a product requirement only when the business says so; dashboards and internal tools are not indexable.
+Covers public, indexable sites and content platforms: content modeling, publishing workflows, metadata, crawlability, redirects, localization, structured data, media, Core Web Vitals, and AI search readiness. Search visibility is a product requirement only when the business says so; dashboards and internal apps (`noindex_app`) are not indexable. Load deep-dive guides when investigating specifics: [seo-technical-crawl.md](../topics/seo-technical-crawl.md), [seo-structured-data-geo.md](../topics/seo-structured-data-geo.md), and [seo-i18n-media-cwv.md](../topics/seo-i18n-media-cwv.md).
 
 ## When this applies
 
 - Signal `content_site` is strong: robots/sitemap files, meta descriptions, SSG/CMS dependencies, content directories.
-- `content_site` weak (an SSR framework or plain HTML only) → ask: "Must these pages rank or be shared publicly?" Record the answer in the profile. Do not apply SEO checks to authenticated apps.
+- Conditional sub-signals gate domain checks via `all_signals` and `exclude_signals`: `i18n_site` (`SEO-I18N-001`), `structured_data` (`SEO-SD-002`), `local_business` (`SEO-LOCAL-001`), `video_content` (`SEO-MEDIA-002`).
+- `content_site` weak (bare Next.js/SSR framework or plain HTML without explicit SEO artifacts): confirm public search intent or keep private `noindex_app` checks limited to `SEO-INDEX-001` / `CONTENT-001`.
 - Any change that renames, removes or moves public URLs applies regardless of size (`SEO-REDIR-001`).
 
 ## Commonly overlooked — by task
 
 ### Adding or changing a page template
-- Unique `<title>` and meta description derived from content, plus Open Graph/Twitter cards for shareable pages. [SEO-META-001]
-- Canonical URL is absolute, self-referencing, and ignores tracking params and sort/filter variants. [SEO-CANON-001]
-- Primary content is in the initial HTML (SSR/SSG), not fetched client-side after hydration. [SEO-RENDER-001]
-- Semantic headings (one `h1`), `lang` attribute, alt text, and accessibility checks that overlap with SEO. [FE-A11Y-001, FE-A11Y-002]
-- Correct status codes: 404 for missing content (not soft-404 200 pages), and 410 for intentionally removed content where useful.
+- Unique `<title>` and meta description (inheriting layout `title.template` or `generateMetadata`, avoiding placeholder titles) plus Open Graph metadata with resolved absolute URLs (`SEO-META-001`, `SEO-OG-001`). Never enforce arbitrary title/description character-count cutoffs.
+- Canonical tag (`rel="canonical"` as a strong consolidation hint) resolves to an absolute per-route URL (`metadataBase` configured in Next.js, never defaulting to `localhost` outside dev checks) (`SEO-CANON-001`, `SEO-INDEX-002`, `SEO-SEC-001`).
+- Primary copy, navigation links (`<a href>`), metadata, and JSON-LD render in initial HTML (`SEO-RENDER-001`, `SEO-NAV-001`), avoiding pre-hydration `noindex` toggles.
+- Semantic primary `<h1>` (outside global navbars) within landmarks (`SEO-ONPAGE-001`), alongside `lang` and `alt` checks (`FE-A11Y-001`, `FE-A11Y-002`). Note multiple `<h1>` elements are not penalized and `<h1>` may live in composed child components.
+- Missing routes return real HTTP 404/410 before streaming body flush (beware Next.js Suspense streaming flushing HTTP 200 before `notFound()`, even with injected `noindex`) (`SEO-INDEX-001`).
+- Mobile views preserve DOM content, links, and schema without blocking initial-load interstitials (`SEO-MOB-001`, `FE-UX-002`).
 
 ### Changing URLs, slugs or site structure
-- Every removed or renamed public URL gets a permanent redirect (301/308) to its closest equivalent, with no redirect chains. [SEO-REDIR-001]
-- Update internal links, canonical tags and the sitemap in the same change. [SEO-CRAWL-002, SEO-CANON-001]
-- Slug changes on published content keep the old slug as a redirect, stored in the content model, not just config. [SEO-REDIR-001]
+- Every removed or renamed public URL gets a single-hop permanent redirect (301/308), avoiding chains (`SEO-REDIR-001`).
+- Router `trailingSlash`, canonical URLs, `www`/apex host policy, and sitemap `<loc>` URLs stay synchronized (`SEO-URL-001`, `SEO-CRAWL-002`).
+- Public route hierarchies avoid orphan pages and preserve crawlable breadcrumbs/hubs (`SEO-ARCH-001`, `SEO-LINK-001`).
 
-### Configuring crawling and indexing
-- Make robots.txt environment-aware: staging blocks crawlers (and is behind auth), production does not. A staging `Disallow: /` shipped to prod is a classic outage. [SEO-CRAWL-001]
-- `noindex` belongs to non-production hosts, thin or duplicate pages, and search-result pages. It is not a substitute for auth on private content. [CONTENT-001]
-- Generate the sitemap from published content only, with accurate `lastmod`, referenced from robots.txt. [SEO-CRAWL-002]
+### Configuring crawling, indexing and AI search
+- Validate static `robots.txt` AND dynamic `robots.ts`/`robots.js` (<500 KiB, `Disallow: /` only in dev/staging, `Sitemap:` declared, CSS/JS/`/_next/static/` crawlable, never blocking URLs that rely on `noindex`) (`SEO-CRAWL-001`, `SEO-CRAWL-003`, `SEO-INDEX-002`).
+- Private routes (`/dashboard`, `/admin`, `/auth`), preview routes, and `/search` enforce `noindex`/auth isolation (`SEO-INDEX-001`), while faceted parameter combinations avoid crawl traps (`SEO-CRAWL-004`).
+- Generate sitemaps from published content only with accurate `lastmod` (never request-time `new Date()`) and explicit `dynamic`/`revalidate` config (`SEO-CRAWL-002`).
+- Distinguish AI training opt-outs (`GPTBot`, `ClaudeBot`, `Google-Extended`) from live search retrieval (`OAI-SearchBot`, `PerplexityBot`) as explicit business policy; missing `llms.txt` is never an SEO defect (`SEO-AI-001`).
 
-### Building a publishing workflow (CMS)
-- Drafts, previews and scheduled content require authorization, both in preview routes and in CMS API tokens (the public token must be read-only and published-only). [CONTENT-001]
-- Content roles (author, editor, publisher) are enforced server-side, with audit of publish/unpublish. [BE-AUTHZ-002, SEC-AUDIT-001]
-- Rich text from the CMS rendered as HTML is sanitized, or rendered from structured blocks. [FE-XSS-001]
-- Publishing triggers cache invalidation/revalidation (ISR/CDN purge) with a verified path. [BE-CACHE-001]
+### Building a publishing workflow, programmatic routes & trust signals
+- Drafts, `draftMode()`, preview endpoints, and CMS API tokens require server auth/secrets and remain excluded from sitemaps (`CONTENT-001`, `BE-AUTHZ-002`).
+- Programmatic/UGC dynamic routes handle empty states (`notFound()`/`noindex`) and expired records cleanly rather than serving doorway shells (`SEO-CONTENT-001`), and qualify UGC/sponsored outbound links with `rel="ugc nofollow"` / `rel="sponsored"` (`SEO-LINK-001`).
+- Editorial/commerce templates include author/date disclosures and policy links for trust/quality alignment (`SEO-EEAT-001`, not an isolated ranking factor). Sanitize rich text (`FE-XSS-001`) and revalidate CDN/ISR caches (`BE-CACHE-001`).
 
-### Modeling content
-- Use structured fields (title, summary, body blocks, author, dates, locale, slug, SEO overrides) rather than one HTML blob.
-- Keep revision history and rollback for published content. Know who changed what and when. [SEC-AUDIT-001]
-- References between entries have integrity rules: what happens to links when an entry is deleted.
+### Localization and local storefronts
+- Public multilingual sites require distinct crawlable locale URLs (never cookie-only), reciprocal `hreflang` alternates + `x-default`, valid BCP 47 codes (`en-GB`), and per-locale self-canonicals (`SEO-I18N-001`).
+- Storefront/location routes expose consistent NAP, unique local info, and `LocalBusiness` JSON-LD for rich results (`SEO-LOCAL-001`; schema does not control Google Map Pack rankings).
 
-### Localization
-- Use `hreflang` alternates for each locale plus `x-default`, with self-canonical per locale (not all pointing at English). [SEO-CANON-001]
-- Locale lives in the URL (path or subdomain), not cookie-only, so crawlers can reach every locale.
-- Fallback rules for missing translations are explicit; do not index machine-fallback pages unintentionally.
-
-### Images and performance
-- Responsive images with explicit width/height (CLS), modern formats, lazy-loading below the fold, and priority for the LCP image. [FE-PERF-002]
-- Keep third-party scripts (analytics, chat, ads) off the critical path; they dominate INP/LCP on content sites. [FE-PERF-001]
-
-### Structured data
-- JSON-LD for eligible types (Article, Product, BreadcrumbList, Organization, FAQ where allowed) that matches visible content. [SEO-SD-001]
-
-### Launching or migrating a site
-- Pre-launch crawl of the staging site (behind auth) to find broken links, missing titles and wrong canonicals before production. [SEO-B-001]
-- Old-to-new URL map with redirects tested in bulk. Keep redirects for at least a year; they carry inbound links. [SEO-REDIR-001]
-- Production has no leftover `noindex` headers or meta tags from staging. Check both HTML and the `X-Robots-Tag` response header. [SEO-CRAWL-001]
-- Analytics and consent banners are configured per jurisdiction (a business/legal decision: ask). [SEC-PRIV-001]
-
-### Content lifecycle (expiry, deletion, archiving)
-- Expired content (events, job posts, products) gets a decision: keep with an "ended" state, redirect to a parent, or return 404/410. Never leave a page saying "available" when it is not.
-- Deleting content removes it from the sitemap, search index, CDN cache and internal links in the same operation. [SEO-CRAWL-002, BE-CACHE-001]
-- Personal data in user-generated content (comments, profiles) follows retention and deletion rules. [DATA-RET-001]
-
-### User-generated content
-- Sanitize UGC HTML/markdown, add `rel="ugc nofollow"` to user links, and rate-limit and moderate submissions. [FE-XSS-001, SEC-RATE-001]
-- Do not index thin or spammy UGC pages (profiles with no content, empty tag pages). Use `noindex` until a quality threshold is met.
+### Images, video, structured data & Core Web Vitals
+- Hero/LCP images load eagerly (`priority` / `fetchpriority="high"`, never `loading="lazy"`) and primary content images use semantic `<img>` (`SEO-MEDIA-001`, `FE-A11Y-001`, `FE-PERF-001`). Substantive videos use HTML `<video>`/`<iframe>` + `VideoObject` (`SEO-MEDIA-002`).
+- Keep third-party scripts off blocking `<head>` paths, swap web fonts cleanly, and size embeds (`SEO-CWV-001`, `FE-PERF-002`). Treat CWV as UX-critical and a search tiebreaker.
+- JSON-LD schemas validate against active Google Search Gallery types (deprecated `HowTo`/`SearchAction` carry no penalty) and escape `<` as `\u003c` inside `dangerouslySetInnerHTML` (`SEO-SD-001`, `SEO-SD-002`).
 
 ## Standards
 
@@ -100,12 +79,10 @@ Covers public, indexable sites and content platforms: content modeling, publishi
 
 ## How to verify
 
-- `igc.py audit` detector `seo` (robots, sitemap, metadata, canonical) and `frontend` (alt, lang).
-- `curl -sI` old URLs and expect a single 301/308 to the right target. `curl -s <url>` and confirm primary content and the canonical are present in raw HTML.
-- Fetch robots.txt from *production* and staging separately and compare.
-- Lighthouse SEO + performance on key templates (Part B), plus Google's Rich Results Test for structured data.
+- `igc.py audit <repo> --focus seo` runs the 31 SEO checks plus SEO-critical frontend checks, using static detector `seo` and `frontend`.
+- `igc.py probe seo --base-url http://localhost:PORT --ledger LEDGER` runs the stdlib live HTTP check (`SEO-B-001`): `/robots.txt`, `/sitemap.xml` (and sampled URLs), hop-validated redirects, headers (`X-Robots-Tag`, `Link`), initial raw HTML tags, and 404 canary.
+- Optional Playwright/Chromium verifies raw-vs-rendered DOM parity and horizontal overflow via `igc.py probe browser` (`SEO-B-002`); mark `BLOCKED` when unavailable. External Lighthouse/Unlighthouse lab runs are imported manually via `igc.py record --evidence-kind runtime`. Never conflate lab runs with Google Search Console or CrUX field telemetry (Part C).
 - Preview/draft URL without a session should return 401/404 (`igc.py probe auth` for GET routes on a local/staging instance).
-- Failure modes: soft 404s, canonical pointing to staging host, sitemap listing drafts, client-only rendered article bodies, redirect chains after successive renames.
 
 ## References
 

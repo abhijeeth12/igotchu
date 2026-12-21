@@ -13,6 +13,7 @@ from typing import Dict, List, Optional
 from .catalog import DIMENSION_ORDER, SEVERITY_ORDER, dimension, evaluate_applicability, in_focus, load_catalog, requires_na_confirmation
 from .detectors import Ctx
 from .discover import discover
+from .research import horizon_scan, read_existing_research
 from .util import TOOL_VERSION, Repo, evidence, load_config, now_iso, write_json
 
 CONF_RANK = {"high": 0, "medium": 1, "low": 2}
@@ -30,12 +31,14 @@ def _best_confidence(findings: List[Dict]) -> str:
 def _finding_evidence(repo: Repo, f: Dict, det: str) -> Dict:
     ref = f"{f['file']}:{f['line']}" if not f["file"].startswith("(") else None
     return evidence("detector", ref, note=f"[{f['confidence']}] {f['message']}", excerpt=f.get("excerpt"), source=f"detector:{det}",
-                    file_hash=repo.file_hash(f["file"]) if ref else None)
+                    file_hash=repo.file_hash(f["file"]) if ref else None,
+                    finding_id=f.get("id"), fingerprint=f.get("fingerprint"))
 
 
 def run_audit(root: str, focus: str = "all", depth: str = "standard", options: Optional[Dict] = None,
               out_dir: Optional[str] = None, discovery: Optional[Dict] = None) -> Dict:
-    options = options or {}
+    options = dict(options or {})
+    options.setdefault("focus", focus)
     started = now_iso()
     repo = Repo(root)
     disc = discovery or discover(root, repo=repo)
@@ -80,7 +83,7 @@ def run_audit(root: str, focus: str = "all", depth: str = "standard", options: O
                 ref = f"{o['file']}:{o.get('line', 1)}" if o.get("file") and not o["file"].startswith("(") else None
                 entry["evidence"].append(evidence("detector", ref, note=o["note"], excerpt=o.get("excerpt"), source=f"detector:{det_name}",
                                                   file_hash=repo.file_hash(o["file"]) if ref else None, satisfies=o.get("satisfies") or None))
-            for f in mine[:30]:
+            for f in entry["findings"][:30]:
                 entry["evidence"].append(_finding_evidence(repo, f, det_name))
             if c["id"] in res.na:
                 entry["applicability"] = {"status": "not_applicable", "reasoning": res.na[c["id"]], "by": f"detector:{det_name}",
@@ -118,6 +121,26 @@ def run_audit(root: str, focus: str = "all", depth: str = "standard", options: O
                                 "confidence": conf, "reasoning": reasoning, "by": "script"}
         checks_out.append(entry)
 
+    # Keep umbrella checks open for review when project research flagged an out-of-catalog risk or open question
+    existing_research = read_existing_research(root)
+    research_by_check: Dict[str, List[Dict]] = {}
+    for re_entry in existing_research.get("entries", []):
+        if re_entry.get("out_of_catalog") or re_entry.get("unresolved_questions"):
+            mapped = list(re_entry.get("candidate_checks") or [])
+            if re_entry.get("umbrella_check"):
+                mapped.append(re_entry["umbrella_check"])
+            for cid in mapped:
+                research_by_check.setdefault(cid, []).append(re_entry)
+    for entry in checks_out:
+        linked = research_by_check.get(entry["id"])
+        if linked and entry["provisional"]["state"] == "PASS":
+            entry["needs_review"] = True
+            ids = ", ".join(r["id"] for r in linked[:3])
+            entry["review_hint"] = (
+                f"Verify project-specific research discovery ({ids}) before retaining detector PASS. "
+                + (entry["review_hint"] or _review_hint(next(c for c in catalog if c["id"] == entry["id"]), entry))
+            )
+
     accepted = _load_accepted(root)
     ledger = {
         "schema_version": "1",
@@ -127,8 +150,10 @@ def run_audit(root: str, focus: str = "all", depth: str = "standard", options: O
                   "mode": "audit-only (no target files modified)"},
         "discovery": {"units": [{k: u[k] for k in ("path", "name", "kind", "languages", "package_managers", "commands", "source_files", "test_files")}
                                 | {"technologies": {cat: [t["label"] + ("" if t["strength"] == "strong" else " (declared only)") for t in ts]
-                                                    for cat, ts in u["technologies"].items()}} for u in disc["units"]],
+                                                    for cat, ts in u["technologies"].items()}}
+                                | ({"seo_profile": u["seo_profile"]} if "seo_profile" in u else {}) for u in disc["units"]],
                       "signals": {k: v["strength"] for k, v in disc["signals"].items()}, "monorepo": disc["monorepo"],
+                      "public_shared_files": disc.get("public_shared_files", []),
                       "conventions": disc["conventions"], "ci": disc["ci"]},
         "detectors": {n: {"status": r.status, "coverage": r.coverage, "reason": r.reason} for n, r in ctx._results.items()},
         "artifacts": {k: v for r in ctx._results.values() for k, v in r.artifacts.items()},
@@ -222,8 +247,106 @@ def _interleave_tier(tier_items: List[Dict], sort_key) -> List[Dict]:
     return out
 
 
+def _short(text: str, limit: int = 220) -> str:
+    txt = " ".join((text or "").split())
+    return txt if len(txt) <= limit else txt[: limit - 3].rstrip() + "..."
+
+
+_THREAT_CHECK_MAP = {
+    "THREAT_SEO_001": ("SEO-CRAWL-", "SEO-INDEX-", "SEO-CANON-", "SEO-OG-"),
+    "THREAT_SEO_002": ("SEO-CRAWL-", "SEO-INDEX-", "SEO-RENDER-"),
+    "THREAT_SEO_003": ("SEO-RENDER-", "SEO-META-", "SEO-SD-", "CONTENT-"),
+    "THREAT_SEO_004": ("SEO-INDEX-", "SEO-META-", "SEO-RENDER-", "FE-HYDR-"),
+    "THREAT_SEO_005": ("SEO-MEDIA-", "SEO-CWV-", "FE-PERF-", "SEO-RENDER-"),
+    "THREAT_SEO_006": ("SEO-CANON-", "SEO-CRAWL-", "SEO-REDIR-"),
+    "THREAT_SEO_007": ("SEO-SD-", "FE-XSS-", "CONTENT-"),
+    "THREAT_FE_001": ("FS-AUTH-", "FE-XSS-", "BE-AUTH-", "SEC-"),
+    "THREAT_FE_002": ("BE-CACHE-", "FS-AUTH-", "BE-AUTHZ-"),
+    "THREAT_FE_PERF_001": ("FE-HYDR-", "FE-PERF-", "SEO-RENDER-"),
+    "THREAT_PERF_001": ("BE-PERF-", "OPS-", "REL-"),
+    "THREAT_DATA_PERF_001": ("DATA-", "BE-PAGE-", "BE-TXN-", "BE-CONC-"),
+    "THREAT_PAY_001": ("PAY-", "BE-WEBHOOK-"),
+    "THREAT_SEC_001": ("BE-AUTH-", "SEC-AUTH-"),
+    "THREAT_AI_001": ("AI-",),
+}
+
+
+def _match_research_for_check(c: Dict, research_entries: List[Dict]) -> List[Dict]:
+    """Select up to 2 research entries relevant to a specific check without dumping the entire ledger."""
+    cid = c["id"]
+    exact: List[Dict] = []
+    related: List[Dict] = []
+    c_tokens = {
+        w for w in (f"{c.get('domain', '')} {c.get('category', '')} {c.get('title', '')}".lower().replace("-", " ").split())
+        if len(w) >= 4
+    }
+    seo_hint_map = {
+        "SEO-CRAWL-": ("robots", "sitemap", "crawl"),
+        "SEO-INDEX-": ("noindex", "index", "soft-404", "404", "meta robots"),
+        "SEO-META-": ("metadata", "title", "description"),
+        "SEO-CANON-": ("canonical", "metadatabase", "trailing", "duplicate"),
+        "SEO-URL-": ("trailing", "slash", "apex", "www", "url", "canonical"),
+        "SEO-NAV-": ("navigation", "onclick", "anchor", "link", "href"),
+        "SEO-ONPAGE-": ("h1", "heading", "main", "semantic", "landmark"),
+        "SEO-LINK-": ("anchor", "internal link", "nofollow", "ugc", "sponsored"),
+        "SEO-ARCH-": ("orphan", "sitemap", "pagination", "architecture", "breadcrumb"),
+        "SEO-RENDER-": ("render", "ssr", "csr", "hydration", "javascript"),
+        "SEO-SD-": ("schema", "json-ld", "structured data", "rich result"),
+        "SEO-OG-": ("open graph", "opengraph", "og:"),
+        "SEO-REDIR-": ("redirect", "301", "308", "trailing"),
+        "SEO-MEDIA-": ("lazy", "hero", "lcp", "image", "alt", "video", "poster"),
+        "SEO-I18N-": ("hreflang", "locale", "i18n", "x-default", "language"),
+        "SEO-LOCAL-": ("localbusiness", "nap", "postaladdress", "store", "location"),
+        "SEO-CONTENT-": ("thin content", "thin", "empty", "doorway", "programmatic", "intent", "search", "pagination", "duplicate"),
+        "SEO-EEAT-": ("author", "editorial", "e-e-a-t", "trust", "byline"),
+        "SEO-MOB-": ("viewport", "mobile", "hidden", "ismobile", "responsive"),
+        "SEO-CWV-": ("cwv", "core web vitals", "lcp", "cls", "inp", "font", "display=swap", "blocking"),
+        "SEO-AI-": ("ai", "gptbot", "claudebot", "oai-searchbot", "perplexitybot", "nosnippet", "llms"),
+        "SEO-SEC-": ("http://", "https", "mixed content", "ssl", "tls"),
+        "SEO-B-": ("probe seo", "probe browser", "runtime", "lighthouse", "playwright"),
+        "CONTENT-": ("draft", "preview", "unpublished", "cms"),
+        "FE-PERF-": ("lcp", "cls", "cwv", "core web vitals", "image", "bundle"),
+    }
+    for e in research_entries:
+        explicit_ids = set(e.get("candidate_checks") or [])
+        if e.get("umbrella_check"):
+            explicit_ids.add(e["umbrella_check"])
+        if cid in explicit_ids:
+            exact.append(e)
+            continue
+        if explicit_ids:
+            continue  # Entry explicitly targets different check IDs
+        blob = f"{e.get('component', '')} {e.get('topic', '')} {e.get('findings', '')}".lower()
+        if c.get("domain") == "content-seo" or cid.startswith("FE-PERF-"):
+            kws = next((v for pfx, v in seo_hint_map.items() if cid.startswith(pfx)), ())
+            if kws and any(k in blob for k in kws):
+                related.append(e)
+        else:
+            comp_words = set(e.get("component", "").lower().replace("-", " ").replace("_", " ").split())
+            if (comp_words & c_tokens) or (c.get("domain") == "payments" and "payment" in blob) or (c.get("domain") == "ai-ml" and "agent" in blob):
+                related.append(e)
+    return (exact + related)[:2]
+
+
+def _match_threats_for_check(c: Dict, threats: List[Dict]) -> List[Dict]:
+    """Select up to 2 applicable horizon-scan threats matching this check's domain and risk class."""
+    cid = c["id"]
+    matched: List[Dict] = []
+    for t in threats:
+        tid = t.get("id", "")
+        pfx_tuple = _THREAT_CHECK_MAP.get(tid)
+        if pfx_tuple:
+            if any(cid.startswith(p) for p in pfx_tuple):
+                matched.append(t)
+        elif c.get("domain") in t.get("domains", []) or c.get("category") in t.get("domains", []):
+            matched.append(t)
+        if len(matched) >= 2:
+            break
+    return matched
+
+
 def review_queue(ledger: Dict, depth: str = "standard") -> str:
-    """Markdown worklist of checks needing agent judgement, balanced across production dimensions."""
+    """Markdown worklist of checks needing agent judgement, enriched with matched project research."""
     items = [c for c in ledger["checks"] if c["needs_review"]]
     if depth != "hard":
         items = [c for c in items if c["requirement"] != "optional"]
@@ -246,13 +369,28 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
         by_tier[_tier(c)].append(c)
     items = [c for t in (0, 1, 2) for c in _interleave_tier(by_tier[t], _within_tier_key)]
 
+    target = (ledger.get("audit") or {}).get("target")
+    research_entries: List[Dict] = []
+    threats: List[Dict] = []
+    research_warning = ""
+    if target and os.path.isdir(target):
+        try:
+            research_entries = read_existing_research(target).get("entries", [])
+            threats = horizon_scan(target, discovery=ledger.get("discovery"))
+        except OSError:  # intentional: research ledger is optional during audit review queue generation
+            pass
+        except ValueError as exc:
+            research_warning = f"Warning: could not parse existing research ledger ({exc})."
+
     dim_counts: Dict[str, int] = {}
     for c in items:
         d = _dimension(c)
         dim_counts[d] = dim_counts.get(d, 0) + 1
 
-    out = [f"# Review queue — {len(items)} checks need judgement", "",
-           "Cover all applicable dimensions below, not only security blockers. Read the cited code (do not trust detector text alone), then record each result:",
+    out = [f"# Review queue — {len(items)} checks need judgement", ""]
+    if research_warning:
+        out += [f"> {research_warning}", ""]
+    out += ["Cover all applicable dimensions below, not only security blockers. Read the cited code (do not trust detector text alone), then record each result:",
            "", "| Dimension | Checks in queue |", "|---|---|"]
     for d, cnt in sorted(dim_counts.items()):
         out.append(f"| {d} | {cnt} |")
@@ -261,6 +399,37 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
             "  --evidence 'path/to/file.ts:42::what this line shows' [--evidence ...] [--severity major --confidence high --kind issue|improvement]", "```", "",
             "Rules: PASS needs evidence that meets the acceptance criterion; NA needs evidence that the condition is absent; "
             "exclude low-value style nitpicks and intentional configurable defaults; if you cannot tell, leave it UNVERIFIED.", ""]
+
+    matched_entry_ids: set = set()
+    per_check_research: Dict[str, List[Dict]] = {}
+    for c in items:
+        m = _match_research_for_check(c, research_entries)
+        per_check_research[c["id"]] = m
+        matched_entry_ids.update(e["id"] for e in m)
+
+    custom_or_unmatched = [
+        e for e in research_entries
+        if e.get("out_of_catalog") or e["id"] not in matched_entry_ids
+    ]
+    if custom_or_unmatched:
+        out.append("## Project-Specific Research & Out-of-Catalog Discoveries")
+        out.append("")
+        out.append("Investigate these project-specific findings alongside the review queue; record confirmed code impacts under the mapped umbrella check or retain them in the research ledger.")
+        out.append("")
+        for e in custom_or_unmatched:
+            umb = e.get("umbrella_check") or (", ".join(e.get("candidate_checks") or []) or "standalone project risk")
+            tag = "Out-of-catalog risk" if e.get("out_of_catalog") else "Unmatched research entry"
+            st = "External recommendation (verify locally)" if e.get("finding_status") == "external-recommendation" else "Verified applicability"
+            out.append(f"- **{e['id']} ({e.get('component')}): {e.get('topic')}** [{tag}, {st}, mapped: `{umb}`]")
+            out.append(f"  - Risk/Findings: {_short(e.get('risk_summary') or e.get('findings') or '')}")
+            if e.get("applicability"):
+                out.append(f"  - Applicability: {_short(e['applicability'], 180)}")
+            if e.get("project_evidence"):
+                out.append(f"  - Code evidence: {'; '.join(e['project_evidence'][:4])}")
+            src_urls = [s.get("url") or s.get("title") for s in (e.get("sources") or []) if s.get("url") or s.get("title")]
+            if src_urls:
+                out.append(f"  - Sources: {', '.join(src_urls[:3])}")
+        out.append("")
 
     tier_titles = {
         0: "## Tier 1: Critical Risks (Blockers & Mandatory High-Stakes Checks)",
@@ -282,6 +451,20 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
         out.append(f"- {c['review_hint']}")
         for f in c["findings"][:8]:
             out.append(f"  - finding #{f['id']} {f['file']}:{f['line']} [{f['confidence']}] {f['message']}")
+        for e in per_check_research.get(c["id"], []):
+            st = "External best practice (verify in code)" if e.get("finding_status") == "external-recommendation" else "Verified project research"
+            umb_note = " (out-of-catalog risk mapped to this umbrella check)" if e.get("out_of_catalog") else ""
+            topic_lbl = f" {e.get('topic')}" if e.get("topic") else ""
+            out.append(f"  - Research context [{e['id']}] ({st}{umb_note}){topic_lbl}: {_short(e.get('risk_summary') or e.get('findings') or '')} | Applicability: {_short(e.get('applicability', ''), 140)}")
+            if e.get("project_evidence"):
+                out.append(f"    - Project evidence: {'; '.join(e['project_evidence'][:3])}")
+            src_urls = [s.get("url") or s.get("title") for s in (e.get("sources") or []) if s.get("url") or s.get("title")]
+            if src_urls:
+                out.append(f"    - Sources: {', '.join(src_urls[:2])}")
+            if e.get("unresolved_questions"):
+                out.append(f"    - Unresolved to investigate: {'; '.join(e['unresolved_questions'][:2])}")
+        for th in _match_threats_for_check(c, threats):
+            out.append(f"  - Emerging hazard [{th['id']}]: {th['title']}. Verify: {_short(th['mitigation'], 180)}")
         if c["id"] == "BE-AUTHZ-001":
             idr = [r for r in ledger["artifacts"].get("routes", []) if r.get("has_id_param")]
             for r in idr[:20]:

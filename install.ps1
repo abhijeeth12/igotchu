@@ -116,16 +116,70 @@ try {
         }
     }
 
-    $Commands = @("architecture", "audit", "context", "dashboard", "explain", "hard-audit", "init", "plan", "production-check", "review", "security", "security-audit", "tests")
+    $Commands = @("architecture", "audit", "context", "dashboard", "explain", "hard-audit", "init", "plan", "production-check", "review", "security", "security-audit", "seo-audit", "tests")
+
+    function Test-PathOrLink([string]$P) {
+        if (-not $P) { return $false }
+        return ($null -ne (Get-Item -LiteralPath $P -Force -ErrorAction SilentlyContinue))
+    }
+
+    function Remove-PathSafe([string]$P) {
+        $entry = Get-Item -LiteralPath $P -Force -ErrorAction SilentlyContinue
+        if ($null -eq $entry) { return }
+        if ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            if ($entry.PSIsContainer) {
+                [System.IO.Directory]::Delete($P, $false)
+            } else {
+                [System.IO.File]::Delete($P)
+            }
+        } else {
+            Remove-Item -LiteralPath $P -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    function New-SafeDirectoryLink([string]$LinkPath, [string]$TargetPath) {
+        $ResolvedTarget = [System.IO.Path]::GetFullPath($TargetPath)
+        try {
+            New-Item -ItemType SymbolicLink -Path $LinkPath -Target $ResolvedTarget -ErrorAction Stop | Out-Null
+        } catch {
+            if ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
+                Write-Host "SymbolicLink requires elevated privilege; falling back to directory junction at $LinkPath" -ForegroundColor DarkCyan
+                New-Item -ItemType Junction -Path $LinkPath -Target $ResolvedTarget -ErrorAction Stop | Out-Null
+            } else {
+                throw
+            }
+        }
+    }
+
+    $ProcessedBases = @{}
+    $BackupSeq = 0
+    $TxBackups = @()
+    $TxCommitted = $false
+    $LastDest = $null
 
     foreach ($CurrentAgent in $TargetAgents) {
         $Base = Get-AgentBaseDir $CurrentAgent $Scope $Project
         if (-not $Base) { continue }
+        $NormBase = [System.IO.Path]::GetFullPath($Base).ToLowerInvariant()
+        if ($ProcessedBases.ContainsKey($NormBase)) {
+            Write-Host "`n--> Skipping $CurrentAgent ($Scope scope): $Base already updated in this run." -ForegroundColor Gray
+            continue
+        }
+        $ProcessedBases[$NormBase] = $true
         $Dest = Join-Path $Base "igotchu"
 
         Write-Host "`n--> Installing for $CurrentAgent ($Scope scope) to $Dest..." -ForegroundColor Cyan
 
-        if (Test-Path $Dest) {
+        if ($DryRun) {
+            if (Test-PathOrLink $Dest) {
+                Write-Host "$Dest exists (would back up safely)." -ForegroundColor Yellow
+            }
+            Write-Host "(Dry run: nothing written)" -ForegroundColor Yellow
+            continue
+        }
+
+        $CoreOp = $null
+        if (Test-PathOrLink $Dest) {
             if (-not $Force) {
                 Write-Host "$Dest already exists. Backing up..." -ForegroundColor Yellow
             }
@@ -135,27 +189,36 @@ try {
             if (-not (Test-Path $BackupDir)) {
                 New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
             }
-            $Backup = Join-Path $BackupDir "igotchu-bak-$Timestamp"
-            if (-not $DryRun) {
-                Move-Item -Path $Dest -Destination $Backup -Force
-            }
-        }
-
-        if ($DryRun) {
-            Write-Host "(Dry run: nothing written)" -ForegroundColor Yellow
-            continue
+            do {
+                $BackupSeq++
+                $Backup = Join-Path $BackupDir "igotchu-bak-$Timestamp-$PID-$BackupSeq"
+            } while (Test-PathOrLink $Backup)
+            Move-Item -LiteralPath $Dest -Destination $Backup -Force
+            $CoreOp = [PSCustomObject]@{ Dest = $Dest; Bak = $Backup; Written = $false }
+            $TxBackups += $CoreOp
         }
 
         if (-not (Test-Path $Base)) {
             New-Item -ItemType Directory -Path $Base -Force | Out-Null
         }
 
+        if ($null -eq $CoreOp) {
+            $CoreOp = [PSCustomObject]@{ Dest = $Dest; Bak = $null; Written = $true }
+            $TxBackups += $CoreOp
+        } else {
+            $CoreOp.Written = $true
+        }
+
         if ($Link) {
-            New-Item -ItemType SymbolicLink -Path $Dest -Target $Src | Out-Null
+            New-SafeDirectoryLink $Dest $Src
         } else {
             Copy-Item -Path $Src -Destination $Dest -Recurse -Force
             Get-ChildItem -Path $Dest -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         }
+        if (-not (Test-Path (Join-Path $Dest "SKILL.md"))) {
+            throw "Verification failed: $Dest\SKILL.md missing after install."
+        }
+        $LastDest = $Dest
 
         if (-not $CoreOnly) {
             Write-Host "Installing command wrappers ($($Commands -join ', '))..." -ForegroundColor Gray
@@ -163,13 +226,35 @@ try {
                 $CmdSrc = Join-Path $ScriptDir "skills\$Cmd"
                 $CmdDest = Join-Path $Base $Cmd
                 if (Test-Path (Join-Path $CmdSrc "SKILL.md")) {
-                    if (Test-Path $CmdDest) {
-                        Remove-Item -Path $CmdDest -Recurse -Force -ErrorAction SilentlyContinue
+                    $CmdOp = $null
+                    if (Test-PathOrLink $CmdDest) {
+                        $Timestamp = Get-Date -Format "yyyyMMddHHmmss"
+                        $ParentBase = Split-Path $Base -Parent
+                        $BackupDir = Join-Path $ParentBase "backups"
+                        if (-not (Test-Path $BackupDir)) {
+                            New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
+                        }
+                        do {
+                            $BackupSeq++
+                            $CmdBak = Join-Path $BackupDir "cmd-bak-$Timestamp-$PID-$BackupSeq-$Cmd"
+                        } while (Test-PathOrLink $CmdBak)
+                        Move-Item -LiteralPath $CmdDest -Destination $CmdBak -Force
+                        $CmdOp = [PSCustomObject]@{ Dest = $CmdDest; Bak = $CmdBak; Written = $false }
+                        $TxBackups += $CmdOp
+                    }
+                    if ($null -eq $CmdOp) {
+                        $CmdOp = [PSCustomObject]@{ Dest = $CmdDest; Bak = $null; Written = $true }
+                        $TxBackups += $CmdOp
+                    } else {
+                        $CmdOp.Written = $true
                     }
                     if ($Link) {
-                        New-Item -ItemType SymbolicLink -Path $CmdDest -Target $CmdSrc | Out-Null
+                        New-SafeDirectoryLink $CmdDest $CmdSrc
                     } else {
                         Copy-Item -Path $CmdSrc -Destination $CmdDest -Recurse -Force
+                    }
+                    if (-not (Test-Path (Join-Path $CmdDest "SKILL.md"))) {
+                        throw "Verification failed: $CmdDest\SKILL.md missing after install."
                     }
                 }
             }
@@ -179,23 +264,68 @@ try {
     }
 
     # Run self-check
-    $ValidateScript = Join-Path $Src "scripts\igc.py"
-    if (Test-Path $ValidateScript) {
+    if (-not $DryRun) {
+        $ValidateScript = if ($LastDest -and (Test-Path (Join-Path $LastDest "scripts\igc.py"))) { Join-Path $LastDest "scripts\igc.py" } else { Join-Path $Src "scripts\igc.py" }
+        if (-not (Test-Path $ValidateScript)) {
+            throw "Self-check failed: catalog script missing at $ValidateScript"
+        }
         $PyCmd = if (Get-Command python -ErrorAction SilentlyContinue) { "python" } elseif (Get-Command python3 -ErrorAction SilentlyContinue) { "python3" } else { $null }
         if ($PyCmd) {
             & $PyCmd $ValidateScript validate --catalog | Out-Null
-            if ($LASTEXITCODE -eq 0) {
-                Write-Host "`nSelf-check passed: Catalog verified." -ForegroundColor Green
+            if ($LASTEXITCODE -ne 0) {
+                throw "Self-check failed: Catalog validation exited with code $LASTEXITCODE"
             }
+            Write-Host "`nSelf-check passed: Catalog verified." -ForegroundColor Green
         }
     }
+    $TxCommitted = $true
 
     Write-Host "`nNext steps in your AI coding assistant:" -ForegroundColor White
     Write-Host "  1. Type /init to establish the repository baseline." -ForegroundColor Cyan
     Write-Host "  2. Type /hard-audit to perform an evidence-gated audit." -ForegroundColor Cyan
 }
 finally {
+    $RollbackFailed = $false
+    if (-not $TxCommitted -and $TxBackups.Count -gt 0) {
+        Write-Warning "Installation failed; rolling back previous installations..."
+        $RollbackFailures = @()
+        for ($idx = $TxBackups.Count - 1; $idx -ge 0; $idx--) {
+            $item = $TxBackups[$idx]
+            if ($item.Written) {
+                try {
+                    Remove-PathSafe $item.Dest
+                    if (Test-PathOrLink $item.Dest) {
+                        $RollbackFailures += "Could not remove partial destination $($item.Dest) (backup preserved at $($item.Bak))"
+                        continue
+                    }
+                } catch {
+                    $RollbackFailures += "Could not remove partial destination $($item.Dest): $($_.Exception.Message) (backup preserved at $($item.Bak))"
+                    continue
+                }
+            }
+            if ($item.Bak -and (Test-PathOrLink $item.Bak)) {
+                try {
+                    $parentDir = Split-Path $item.Dest -Parent
+                    if (-not (Test-Path $parentDir)) {
+                        New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
+                    }
+                    Move-Item -LiteralPath $item.Bak -Destination $item.Dest -Force -ErrorAction Stop
+                } catch {
+                    $RollbackFailures += "Could not restore $($item.Dest) from backup $($item.Bak): $($_.Exception.Message)"
+                }
+            }
+        }
+        if ($RollbackFailures.Count -gt 0) {
+            $RollbackFailed = $true
+            foreach ($msg in $RollbackFailures) {
+                Write-Error $msg -ErrorAction Continue
+            }
+        }
+    }
     if ($CleanUpTemp -and $TempExtractDir -and (Test-Path $TempExtractDir)) {
         Remove-Item -Path $TempExtractDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if ($RollbackFailed) {
+        exit 1
     }
 }

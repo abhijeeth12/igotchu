@@ -301,8 +301,8 @@
       "acceptance": "Internal or company-private package dependencies are scoped (e.g. @org/package) and configured to fetch strictly from authorized private registries (.npmrc, pip.conf) without falling back to public registry indices.",
       "severity": "blocker",
       "references": [
-        "https://owasp.org/www-project-top-ten/2025/A06_Vulnerable_and_Outdated_Components/",
-        "https://slsa.dev/spec/v1.0/"
+        "https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/",
+        "https://docs.npmjs.com/cli/v10/using-npm/scope"
       ],
       "limitations": "Verifying private registry reachability requires registry credentials.",
       "status": "agent-guided"

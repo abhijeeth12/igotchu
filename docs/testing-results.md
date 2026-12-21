@@ -1,24 +1,35 @@
 # Testing results
 
-Environment: macOS (Darwin 25.5), Python 3.9.6, Claude Code 2.1.316, 2026-11-01.
-Everything below was actually executed; numbers are copied from command output.
+Environment: Windows 11, Python 3.13.6, Node v22.18.0, PowerShell 7.6.11, WSL Ubuntu-22.04, Chrome 149.0.0.0 (2026-12-20). Historical baseline (2026-11-01): macOS Darwin 25.5, Python 3.9.6, Claude Code 2.1.316.
+Everything below was actually executed; numbers reflect actual command outputs.
 
-## 1. Deterministic suite — `python3 -m unittest discover -s tests`
+## 1. Deterministic suite (`python -m unittest discover -s tests`)
 
-**78 tests, 78 passed** (≈27 s; also with `PYTHONWARNINGS=error::DeprecationWarning`). Coverage by file:
+**183 tests across 17 test modules** (run with `PYTHONWARNINGS=error::DeprecationWarning`, zero errors, zero skipped in this environment). Coverage by file:
 
 | File | What it proves |
 |---|---|
-| test_discovery_and_detection.py (22) | Discovery identifies the real stack on 11 fixtures (backend Express+payments, clean FastAPI, React SPA, Next.js+Prisma full-stack, RAG/LLM app, Airflow+dbt pipeline, Terraform+K8s+CI, React Native app, pnpm monorepo, static site, misleading indicators); Python extras parsed; monorepo units + convention conflicts; React Native not treated as web; detectors fire on seeded risks; irrelevant domains are N/A **with evidence**; clean project has no medium/high issues; declared-only dependencies never produce PASS |
-| test_evidence_model.py (21) | PASS/ISSUE/NA without evidence rejected; evidence must point to existing lines; excerpt captured from the file, not the agent; agent PASS contradicted by detector findings → ISSUE; dismissed findings allow PASS; Part C cannot pass on repository evidence; low-confidence issues become suspected; BLOCKED/UNVERIFIED never count as pass; signal-based N/A on mandatory high-impact checks needs confirmation; stale evidence rejected after file change; hard-mode independent verification; challenge list omits original reasoning; accepted trade-offs stay visible and blockers need release override; **audit/verify/report leave the target tree byte-identical (also with git)**; tracked .env detected; report sections; ledger schema |
-| test_workflows.py (11) | Triage proportionality (docs → skip, small UI → light, payment code → high with quick findings, destructive migration → critical); init writes only `.igotchu/`, never overwrites edits, reports but does not modify CLAUDE.md; drift detection after adding Stripe → newly applicable PAY checks; Part B probes against a local server (EXPOSED vs protected vs redirect), header probe, refusal of non-loopback hosts, runtime evidence recorded |
-| test_false_positives.py (10) | Regressions from dogfooding (sink names in strings/regex definitions, framework names in docs, webhook mentions, commented intentional ignores, doc code examples, unittest in CI, redaction forms) **and** guards that real sinks/webhooks/swallowed errors are still found |
-| test_skill_package.py (12) | No inline regex flags mid-pattern (Python 3.11+ compatibility); Agent Skills spec frontmatter (only spec keys, name = folder, description ≤1024, <500 lines/<3.5k words), all links resolve and every reference file is reachable, domain-file section structure, every check ID cited in the knowledge base exists, catalog valid (≥150 checks, A/B/C present), scripts stdlib-only, plugin manifests, 12 thin command wrappers whose `@` includes resolve, hook silent unless opted in, `claude plugin validate --strict` passes, repository contains no high-confidence secrets |
-| test_docs.py (2) | generated master checklist in sync with catalog; doc links resolve |
+| test_coverage.py (5) | Bidirectional route, migration, schema, CI, and SEO surface coverage across live discovery and persisted ledgers |
+| test_dashboard.py (7) | HTML + Markdown generation, script breakout redaction, apostrophe safety, delegated DOM handlers, and `node --check` JS syntax validation |
+| test_discovery_and_detection.py (27) | Stack discovery across all fixtures, monorepo unit isolation, React Native separation, detectors, and clean N/A evidence |
+| test_docs.py (2) | Generated master checklist (`docs/checklist.md`) in sync with catalog; doc links resolve |
+| test_evidence_model.py (27) | Evidence validation, redaction, hard-mode independent verification, accepted risks, and read-only target guarantee |
+| test_export_sarif.py (6) | SARIF 2.1.0 schema/structure, effective state precedence, accepted/absorbed/downgraded/dismissed semantics, fingerprints, and metadata parity |
+| test_false_positives.py (13) | Regressions preventing string/doc/comment/agent-meta/sidecar false positives while keeping real sinks active |
+| test_hard_audit_evidence.py (3) | Adversarial challenge questions, 14-point attribute capture, and vague reasoning rejection |
+| test_research.py (4) | Research ledger initialization, source registry, freshness evaluation, and markdown summarization |
+| test_research_intelligence.py (9) | Research planning, component reconstruction, token filtering, horizon scan, contradictions, and completeness |
+| test_seo_catalog_and_detectors.py (9) | 31 SEO checks, route-group isolation, shared-package resolution, JS/JSX/TS detector precision, error templates, and robots/sitemap checks |
+| test_seo_foundation.py (14) | Authoritative public/private monorepo isolation, applicability rules, archetypes, static HTML, and triage routing |
+| test_seo_probe.py (9) | Part B HTTP/headers/SEO probes, NAT64/IPv6 SSRF guards, proxy env isolation, BOM/500/loop/disconnect handling, and real Chromium SSRF isolation |
+| test_seo_research.py (9) | Multi-pillar SEO completeness, anti-gaming validation (URL/freshness/pinning/boilerplate), and research-only ISSUE rejection |
+| test_seo_verification_and_reporting.py (7) | Cross-domain root-cause grouping, root dismissal across Markdown/HTML/SARIF, and verification reasoning precedence |
+| test_skill_package.py (21) | Regex compatibility, Agent Skills frontmatter, catalog validation (218 checks), stdlib-only scripts, Node/PowerShell/POSIX transactional installer rollback, and secret scan |
+| test_workflows.py (11) | Triage proportionality, init isolation, drift detection, and local probe execution |
 
-## 2. Plugin validation — `claude plugin validate . --strict`
+## 2. Plugin validation (`claude plugin validate . --strict`)
 
-Passes. Directory-listing advisories: no icon (optional).
+Historical baseline check passed when Claude Code CLI was present (optional icon directory-listing advisory only; Claude CLI not installed on the current Windows validation host).
 
 ## 3. Reference integrity — `python3 tools/check_links.py`
 
@@ -104,11 +115,10 @@ are placed in the review queue up front instead of surfacing only after the firs
 
 ## 7. Not tested here
 
-- Codex, Cursor, Copilot, Gemini CLI, Antigravity, OpenCode were not executed (paths follow official
-  docs; see compatibility.md).
-- gitleaks / osv-scanner integrations (binaries not installed) — their detectors report BLOCKED;
-  output parsing follows the tools' documented JSON formats but was not exercised.
-- Python 3.12 runs only in GitHub Actions (not available locally).
+- Native macOS and standalone non-WSL BSD/Linux hosts were not executed on this machine (POSIX installer was tested under WSL Ubuntu-22.04; macOS/BSD runtime behavior relies on POSIX `install.sh` conformance and remains unverified natively here).
+- Claude Code, Codex, Cursor, Copilot, Gemini CLI, Antigravity, OpenCode host runtimes were not invoked end to end on this run (`claude` CLI is not installed on this Windows host).
+- External optional scanners (`gitleaks`, `osv-scanner`, `lighthouse`) were not installed on this host; related detectors/checks report `BLOCKED` cleanly rather than claiming `PASS`.
+- Python 3.9 and 3.12 compatibility matrices run in GitHub Actions (Python 3.13.6 ran locally).
 
 ## 8. Defect found by CI (Python 3.12)
 

@@ -35,28 +35,105 @@ def catalog_index(checks: List[Dict]) -> Dict[str, Dict]:
 
 
 def evaluate_applicability(check: Dict, discovery: Dict) -> Dict:
-    """Decide applies / uncertain / not_applicable from discovery signals, with evidence."""
-    sigs = check["applies"]["signals"]
+    """Decide applies / uncertain / not_applicable from discovery signals, with evidence.
+
+    Supports:
+      - exclude_signals: any strong exclusion signal => not_applicable
+      - all_signals: AND-combined signals (any missing => not_applicable, all present & any weak => uncertain)
+      - signals: OR-combined signals ('any' => matches, any strong => applies, else weak => uncertain, none => not_applicable)
+    """
+    applies = check["applies"]
+    sigs = applies["signals"]
+    all_sigs = applies.get("all_signals") or []
+    excl_sigs = applies.get("exclude_signals") or []
+    disc_signals = discovery.get("signals", {})
+
+    # 1. Exclusion signals take precedence when observed strongly.
+    strong_excl = {s: disc_signals.get(s) for s in excl_sigs if (disc_signals.get(s) or {}).get("strength") == "strong"}
+    if strong_excl:
+        evs = [e for v in strong_excl.values() for e in v["evidence"][:2]]
+        return {
+            "status": "not_applicable",
+            "reasoning": f"Excluded by observed signal(s): {', '.join(sorted(strong_excl))}. Condition: {applies['when']}",
+            "evidence": evs[:4],
+            "by": "script",
+        }
+
+    # 2. AND-combined required signals (all_signals).
+    all_strong_evs: List[Dict] = []
+    all_weak_evs: List[Dict] = []
+    all_weak_names: List[str] = []
+    if all_sigs:
+        missing_all = [s for s in all_sigs if s not in disc_signals]
+        if missing_all:
+            searched = [
+                evidence("absence", note=f"Required signal '{s}' not found. Searched: {SIGNAL_INDICATORS.get(s, 'discovery indicators')}", source="discover")
+                for s in missing_all
+            ]
+            return {
+                "status": "not_applicable",
+                "reasoning": f"Missing required signal(s) {' & '.join(missing_all)} (requires all of {', '.join(all_sigs)}). Condition for applicability: {applies['when']}",
+                "evidence": searched,
+                "by": "script",
+            }
+        for s in all_sigs:
+            v = disc_signals[s]
+            if v.get("strength") == "strong":
+                all_strong_evs.extend(v.get("evidence", [])[:2])
+            else:
+                all_weak_names.append(s)
+                all_weak_evs.extend(v.get("evidence", [])[:2])
+
+    # 3. OR-combined signals (signals).
     if "any" in sigs:
+        if all_weak_names:
+            return {
+                "status": "uncertain",
+                "reasoning": f"Only weak indicators for {', '.join(sorted(all_weak_names))} (declared dependency / env name without observed usage). Confirm whether this applies: {applies['when']}",
+                "evidence": (all_weak_evs + all_strong_evs)[:4],
+                "by": "script",
+            }
+        if all_sigs:
+            return {
+                "status": "applies",
+                "reasoning": f"Observed required signal(s): {', '.join(sorted(all_sigs))}. Condition: {applies['when']}",
+                "evidence": all_strong_evs[:4],
+                "by": "script",
+            }
         return {"status": "applies", "reasoning": "Applies to every project.", "evidence": [], "by": "script"}
-    found = {s: discovery["signals"].get(s) for s in sigs}
+
+    found = {s: disc_signals.get(s) for s in sigs}
     strong = {s: v for s, v in found.items() if v and v["strength"] == "strong"}
     weak = {s: v for s, v in found.items() if v and v["strength"] == "weak"}
-    if strong:
-        evs = [e for v in strong.values() for e in v["evidence"][:2]]
-        return {"status": "applies", "reasoning": f"Observed signal(s): {', '.join(sorted(strong))}. Condition: {check['applies']['when']}",
-                "evidence": evs[:4], "by": "script"}
-    if weak:
-        evs = [e for v in weak.values() for e in v["evidence"][:2]]
-        return {"status": "uncertain",
-                "reasoning": f"Only weak indicators for {', '.join(sorted(weak))} (declared dependency / env name without observed usage). "
-                             f"Confirm whether this applies: {check['applies']['when']}",
-                "evidence": evs[:4], "by": "script"}
-    searched = [evidence("absence", note=f"Signal '{s}' not found. Searched: {SIGNAL_INDICATORS.get(s, 'discovery indicators')}", source="discover")
-                for s in sigs]
-    return {"status": "not_applicable",
-            "reasoning": f"No indicator of {' / '.join(sigs)} in the repository. Condition for applicability: {check['applies']['when']}",
-            "evidence": searched, "by": "script"}
+    if not strong and not weak:
+        searched = [
+            evidence("absence", note=f"Signal '{s}' not found. Searched: {SIGNAL_INDICATORS.get(s, 'discovery indicators')}", source="discover")
+            for s in sigs
+        ]
+        return {
+            "status": "not_applicable",
+            "reasoning": f"No indicator of {' / '.join(sigs)} in the repository. Condition for applicability: {applies['when']}",
+            "evidence": searched,
+            "by": "script",
+        }
+    if all_weak_names or not strong:
+        weak_names = sorted(set(all_weak_names) | (set(weak) if not strong else set()))
+        evs = (all_weak_evs if all_weak_names else []) + [e for v in weak.values() for e in v["evidence"][:2]] + all_strong_evs
+        return {
+            "status": "uncertain",
+            "reasoning": f"Only weak indicators for {', '.join(weak_names)} (declared dependency / env name without observed usage). Confirm whether this applies: {applies['when']}",
+            "evidence": evs[:4],
+            "by": "script",
+        }
+
+    evs = all_strong_evs + [e for v in strong.values() for e in v["evidence"][:2]]
+    obs_names = sorted(set(all_sigs) | set(strong))
+    return {
+        "status": "applies",
+        "reasoning": f"Observed signal(s): {', '.join(obs_names)}. Condition: {applies['when']}",
+        "evidence": evs[:4],
+        "by": "script",
+    }
 
 
 def requires_na_confirmation(check: Dict) -> bool:
@@ -93,11 +170,23 @@ def dimension(check: Dict) -> str:
     return "Testing, Maintainability & Operations"
 
 
+SEO_FOCUS_FRONTEND_CHECKS = {
+    "FE-A11Y-001", "FE-A11Y-002", "FE-PERF-001", "FE-PERF-002",
+    "FE-ROUTE-001", "FE-HYDR-001", "FE-UX-002",
+}
+
+
 def in_focus(check: Dict, focus: str) -> bool:
     if focus == "all":
         return True
     if focus == "security":
         return check["category"] in ("security", "supply-chain", "compliance", "ai-safety") or check["domain"] in ("security", "supply-chain")
+    if focus == "seo":
+        return (
+            check["domain"] == "content-seo"
+            or check["category"] == "seo"
+            or check["id"] in SEO_FOCUS_FRONTEND_CHECKS
+        )
     if focus == "release":
         if check["requirement"] == "mandatory" or check["domain"] in ("operations", "infrastructure", "data"):
             return True
@@ -140,7 +229,12 @@ def validate_catalog(checks: List[Dict]) -> List[str]:
             errors.append(f"{c.get('id')}: bad status")
         if not c.get("references"):
             errors.append(f"{c.get('id')}: needs at least one reference")
-        unknown = [s for s in c.get("applies", {}).get("signals", []) if s not in SIGNAL_INDICATORS and s not in ("any", "code", "postgres")]
+        applies = c.get("applies", {})
+        allowed_sigs = set(SIGNAL_INDICATORS) | {"any", "code", "postgres"}
+        unknown = [s for s in (applies.get("signals", []) + applies.get("all_signals", [])) if s not in allowed_sigs]
         if unknown:
             errors.append(f"{c.get('id')}: unknown signals {unknown}")
+        unknown_excl = [s for s in applies.get("exclude_signals", []) if s not in SIGNAL_INDICATORS and s not in ("code", "postgres")]
+        if unknown_excl:
+            errors.append(f"{c.get('id')}: unknown exclude_signals {unknown_excl}")
     return errors

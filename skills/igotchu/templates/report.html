@@ -511,6 +511,7 @@
     .seg-high { background: var(--honey-solid); }
     .seg-imp { background: var(--sky-solid); }
     .seg-unv { background: var(--lav-solid); }
+    .seg-acc { background: var(--lav-text); opacity: 0.65; }
     .seg-pass { background: var(--mint-solid); }
 
     .badge {
@@ -1116,14 +1117,14 @@
   <script>
     const AUDIT_DATA = JSON.parse(document.getElementById("igotchu-audit-data").textContent);
 
-    const DIMENSION_ORDER = [
+    const DIMENSION_ORDER = AUDIT_DATA.dimension_order || [
       "Security & Safety",
       "Reliability & Data",
       "Architecture, Scalability & Performance",
       "Frontend & UX",
+      "SEO & Discoverability",
       "AI & ML",
-      "Testing, Maintainability & Operations",
-      "SEO & Discoverability"
+      "Testing, Maintainability & Operations"
     ];
 
     const STORAGE_KEY = `igotchu_triage_${(AUDIT_DATA.audit && AUDIT_DATA.audit.id) || "latest"}`;
@@ -1145,7 +1146,11 @@
       try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch { return {}; }
     }
     function saveResolvedMap() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.resolvedMap)); } catch {}
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.resolvedMap));
+      } catch (err) {
+        void err; // intentional: localStorage unavailable in restricted views
+      }
     }
 
     function escapeHtml(str) {
@@ -1154,7 +1159,8 @@
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     }
 
     function formatInlineCode(str) {
@@ -1173,10 +1179,16 @@
       if (c.state === "UNVERIFIED") return "unverified";
       if (c.state === "BLOCKED") return "blocked";
       if (c.accepted_risk && c.accepted_risk.effective) return "accepted";
-      if (c.finding_kind === "improvement") return "improvement";
-      if (c.severity === "blocker") return "critical";
-      if (c.severity === "major" || c.finding_kind === "issue") return "high_impact";
-      return "improvement";
+      const sev = c.severity || "info";
+      if (sev === "blocker") return "critical";
+      if (sev === "major") return c.finding_kind === "improvement" ? "improvement" : "high_impact";
+      if (c.finding_kind === "issue") return "high_impact";
+      if (sev === "minor") return "improvement";
+      return "optional";
+    }
+
+    function getAbsorbedSet() {
+      return new Set((AUDIT_DATA.disposition && AUDIT_DATA.disposition.absorbed_ids) || []);
     }
 
     function sevBadgeHtml(c) {
@@ -1188,19 +1200,20 @@
       if (cls === "accepted") return `<span class="badge badge-accepted">Accepted Risk</span>`;
       if (cls === "critical") return `<span class="badge badge-blocker">Blocker</span>`;
       if (cls === "high_impact") return `<span class="badge badge-major">High-Impact</span>`;
+      if (cls === "optional") return `<span class="badge badge-neutral">Optional</span>`;
       return `<span class="badge badge-improve">Improvement</span>`;
     }
 
     function computeDisposition(simulateLocal) {
       const checks = AUDIT_DATA.checks || [];
+      const absorbedSet = getAbsorbedSet();
       const isDone = (c) => simulateLocal && Boolean(state.resolvedMap[c.id]);
 
-      const blockers = checks.filter(c => classifyCheck(c) === "critical" && !isDone(c));
-      const highImpact = checks.filter(c => classifyCheck(c) === "high_impact" && !isDone(c));
+      const blockers = checks.filter(c => !absorbedSet.has(c.id) && classifyCheck(c) === "critical" && !isDone(c));
+      const highImpact = checks.filter(c => !absorbedSet.has(c.id) && classifyCheck(c) === "high_impact" && !isDone(c));
       const unvMandatoryBlocker = checks.filter(c =>
-        (c.state === "UNVERIFIED" || c.state === "BLOCKED") &&
-        (c.suspected_severity === "blocker" || c.catalog_severity === "blocker") &&
-        (c.suspected_severity === "blocker" || c.requirement === "mandatory") &&
+        ((c.state === "UNVERIFIED" && c.suspected_severity === "blocker") ||
+         ((c.state === "UNVERIFIED" || c.state === "BLOCKED") && c.catalog_severity === "blocker" && c.requirement === "mandatory")) &&
         !isDone(c)
       );
       const unvMandatoryMajor = checks.filter(c =>
@@ -1209,7 +1222,7 @@
         c.requirement === "mandatory" &&
         !isDone(c)
       );
-      const improvements = checks.filter(c => classifyCheck(c) === "improvement" && !isDone(c));
+      const improvements = checks.filter(c => !absorbedSet.has(c.id) && ["improvement", "optional"].includes(classifyCheck(c)) && !isDone(c));
 
       if (blockers.length > 0) {
         return {
@@ -1255,11 +1268,20 @@
       document.documentElement.setAttribute("data-theme", theme);
       const icon = document.getElementById("themeIcon");
       if (icon) icon.textContent = theme === "dark" ? "Light Mode" : "Dark Mode";
-      try { localStorage.setItem(THEME_KEY, theme); } catch {}
+      try {
+        localStorage.setItem(THEME_KEY, theme);
+      } catch (err) {
+        void err; // intentional: localStorage unavailable in restricted views
+      }
     }
 
     function initTheme() {
-      const saved = localStorage.getItem(THEME_KEY);
+      let saved = null;
+      try {
+        saved = localStorage.getItem(THEME_KEY);
+      } catch (err) {
+        void err; // intentional: localStorage unavailable in restricted views
+      }
       const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
       applyTheme(saved || (prefersDark ? "dark" : "light"));
     }
@@ -1324,12 +1346,14 @@
         disp.why = serverDisp.why;
       }
 
-      const cntBlocker = checks.filter(c => classifyCheck(c) === "critical").length;
-      const cntHigh = checks.filter(c => classifyCheck(c) === "high_impact").length;
-      const cntImp = checks.filter(c => classifyCheck(c) === "improvement").length;
+      const absorbedSet = getAbsorbedSet();
+      const isPrimaryFinding = (c) => !absorbedSet.has(c.id);
+      const cntBlocker = checks.filter(c => classifyCheck(c) === "critical" && isPrimaryFinding(c)).length;
+      const cntHigh = checks.filter(c => classifyCheck(c) === "high_impact" && isPrimaryFinding(c)).length;
+      const cntImp = checks.filter(c => ["improvement", "optional"].includes(classifyCheck(c)) && isPrimaryFinding(c)).length;
       const cntUnvBlk = checks.filter(c => c.state === "UNVERIFIED" || c.state === "BLOCKED").length;
       const cntPass = checks.filter(c => c.state === "PASS").length;
-      const cntAcc = checks.filter(c => classifyCheck(c) === "accepted").length;
+      const cntAcc = checks.filter(c => classifyCheck(c) === "accepted" && isPrimaryFinding(c)).length;
       const cntNa = checks.filter(c => c.state === "NOT APPLICABLE").length;
 
       const delta = AUDIT_DATA.previous_delta;
@@ -1426,28 +1450,44 @@
         </button>
       `;
 
+      const dimServerMap = Object.fromEntries((AUDIT_DATA.dimensions || []).map(x => [x.dimension, x]));
       const dimRows = DIMENSION_ORDER.map(dim => {
-        const sub = checks.filter(c => c.dimension === dim && c.state !== "NOT APPLICABLE");
+        const sub = checks.filter(c => c.dimension === dim && c.state !== "NOT APPLICABLE" && !absorbedSet.has(c.id));
         if (!sub.length) return "";
         const crit = sub.filter(c => classifyCheck(c) === "critical").length;
         const high = sub.filter(c => classifyCheck(c) === "high_impact").length;
-        const imp = sub.filter(c => classifyCheck(c) === "improvement").length;
+        const imp = sub.filter(c => ["improvement", "optional"].includes(classifyCheck(c))).length;
+        const acc = sub.filter(c => classifyCheck(c) === "accepted").length;
         const unv = sub.filter(c => c.state === "UNVERIFIED" || c.state === "BLOCKED").length;
         const pass = sub.filter(c => c.state === "PASS").length;
         const total = sub.length;
 
-        let statusBadge = `<span class="badge badge-pass">Strong</span>`;
-        if (crit > 0) statusBadge = `<span class="badge badge-blocker">Critical Issues</span>`;
-        else if (high > 0) statusBadge = `<span class="badge badge-major">High-Impact</span>`;
-        else if (unv > 0) statusBadge = `<span class="badge badge-unv">Needs Evidence</span>`;
-        else if (imp > 0) statusBadge = `<span class="badge badge-improve">Upgrades Available</span>`;
+        const srv = dimServerMap[dim];
+        const statusLabel = srv && srv.status ? srv.status : (
+          crit > 0 ? "Critical Issues" : (high > 0 ? "High-Impact" : (unv > 0 ? "Needs Evidence" : (imp > 0 ? "Improvements Available" : (pass === 0 && acc > 0 ? "Accepted Risk" : "Strong"))))
+        );
+        const badgeClsMap = {
+          "Critical Issues": "badge-blocker",
+          "High-Impact Issues": "badge-major",
+          "High-Impact": "badge-major",
+          "Unverified / Blocked": "badge-blocked",
+          "Partially Verified": "badge-unv",
+          "Needs Evidence": "badge-unv",
+          "Improvements Available": "badge-improve",
+          "Accepted Risk": "badge-accepted",
+          "Strong (Part A)": "badge-pass",
+          "Strong": "badge-pass",
+        };
+        const badgeCls = badgeClsMap[statusLabel] || "badge-neutral";
+        const statusBadge = `<span class="badge ${badgeCls}">${escapeHtml(statusLabel)}</span>`;
 
         const pct = (n) => ((n / total) * 100).toFixed(1);
         const openCount = crit + high + unv;
-        const summaryText = openCount > 0 ? `${openCount} open · ${pass}/${total} pass` : `${pass}/${total} pass`;
+        const accNote = acc > 0 ? ` · ${acc} accepted` : "";
+        const summaryText = openCount > 0 ? `${openCount} open · ${pass}/${total} pass${accNote}` : `${pass}/${total} pass${accNote}`;
 
         return `
-          <div class="dim-row" onclick="jumpToFindings({ triageTab: 'all', dimension: '${escapeHtml(dim)}', severity: 'all', fileFilter: 'all' })">
+          <div class="dim-row" data-jump-dimension="${escapeHtml(dim)}">
             <div class="dim-row-top">
               <span class="dim-name">${escapeHtml(dim)}</span>
               <div class="dim-meta">
@@ -1459,6 +1499,7 @@
               ${crit ? `<div class="seg-crit" style="width:${pct(crit)}%"></div>` : ""}
               ${high ? `<div class="seg-high" style="width:${pct(high)}%"></div>` : ""}
               ${imp ? `<div class="seg-imp" style="width:${pct(imp)}%"></div>` : ""}
+              ${acc ? `<div class="seg-acc" style="width:${pct(acc)}%"></div>` : ""}
               ${unv ? `<div class="seg-unv" style="width:${pct(unv)}%"></div>` : ""}
               ${pass ? `<div class="seg-pass" style="width:${pct(pass)}%"></div>` : ""}
             </div>
@@ -1482,7 +1523,7 @@
       `).join("");
 
       const fileMap = {};
-      checks.filter(c => c.state === "ISSUE FOUND" && c.file && !c.file.startsWith("(")).forEach(c => {
+      checks.filter(c => c.state === "ISSUE FOUND" && !absorbedSet.has(c.id) && classifyCheck(c) !== "accepted" && c.file && !c.file.startsWith("(")).forEach(c => {
         fileMap[c.file] = fileMap[c.file] || [];
         fileMap[c.file].push(c);
       });
@@ -1493,13 +1534,48 @@
         ? hotspots.map(([file, items]) => {
             const hasBlocker = items.some(x => x.severity === "blocker");
             return `
-              <div class="hotspot-row" onclick="jumpToFindings({ triageTab: 'all', dimension: 'all', severity: 'all', fileFilter: '${escapeHtml(file)}' })">
+              <div class="hotspot-row" data-jump-file="${escapeHtml(file)}">
                 <code style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(file)}</code>
                 <span class="badge ${hasBlocker ? 'badge-blocker' : 'badge-major'} tnum">${items.length}</span>
               </div>
             `;
           }).join("")
         : `<div style="padding:14px;color:var(--text-muted);font-size:13px;background:var(--bg-subtle);border-radius:var(--radius-md);">No file-level issues recorded in this audit.</div>`;
+
+      const seoSnap = AUDIT_DATA.seo_snapshot;
+      let snapHost = document.getElementById("seoSnapshotCard");
+      if (!snapHost && seoSnap) {
+        snapHost = document.createElement("div");
+        snapHost.id = "seoSnapshotCard";
+        snapHost.className = "card";
+        snapHost.style.marginTop = "20px";
+        document.getElementById("view-overview").appendChild(snapHost);
+      }
+      if (snapHost) {
+        if (!seoSnap) {
+          snapHost.style.display = "none";
+        } else {
+          snapHost.style.display = "block";
+          snapHost.innerHTML = `
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">SEO &amp; Indexability Snapshot</h2>
+                <p class="card-sub">Archetype: <code class="inline-code">${escapeHtml(seoSnap.archetype)}</code> · Rendering: <code class="inline-code">${escapeHtml(seoSnap.rendering_mode)}</code> (${seoSnap.public_templates} public / ${seoSnap.private_templates} private template(s))</p>
+              </div>
+            </div>
+            <table class="data-table">
+              <tbody>
+                <tr><td><strong>Robots &amp; Critical Assets</strong></td><td>${escapeHtml(seoSnap.robots_status)} / Assets: ${escapeHtml(seoSnap.assets_crawlable_status)}</td></tr>
+                <tr><td><strong>Sitemap Generation</strong></td><td>${escapeHtml(seoSnap.sitemap_status)}</td></tr>
+                <tr><td><strong>Metadata, Canonicals &amp; URLs</strong></td><td>Meta: ${escapeHtml(seoSnap.metadata_status)} · Canonicals: ${escapeHtml(seoSnap.canonical_status)} · URLs: ${escapeHtml(seoSnap.url_consistency_status)}</td></tr>
+                <tr><td><strong>Indexation Hygiene</strong></td><td>${escapeHtml(seoSnap.index_hygiene_status)}</td></tr>
+                <tr><td><strong>Runtime Verification (Part B)</strong></td><td>HTTP probe: ${escapeHtml(seoSnap.runtime_http_probe)} · Browser DOM/CWV: ${escapeHtml(seoSnap.runtime_browser_probe)}</td></tr>
+              </tbody>
+            </table>
+            <div style="margin-top:10px;font-size:12.5px;color:var(--text-muted);">${formatInlineCode(seoSnap.limitations || "")}</div>
+          `;
+        }
+      }
     }
 
     function populateDimensionSelect() {
@@ -1515,12 +1591,14 @@
 
     function getFilteredChecks() {
       const checks = AUDIT_DATA.checks || [];
+      const absorbedSet = getAbsorbedSet();
       const q = state.search.trim().toLowerCase();
 
       const tabMatch = (c) => {
         const cls = classifyCheck(c);
-        if (state.triageTab === "action") return cls === "critical" || cls === "high_impact";
-        if (state.triageTab === "improvements") return cls === "improvement";
+        const isAbsorbed = absorbedSet.has(c.id);
+        if (state.triageTab === "action") return !isAbsorbed && (cls === "critical" || cls === "high_impact");
+        if (state.triageTab === "improvements") return !isAbsorbed && (cls === "improvement" || cls === "optional");
         if (state.triageTab === "unverified") return cls === "unverified" || cls === "blocked";
         if (state.triageTab === "passed") return cls === "pass" || cls === "na" || cls === "accepted";
         return true;
@@ -1539,7 +1617,7 @@
       });
 
       const sevOrder = { blocker: 0, major: 1, minor: 2, info: 3 };
-      const clsOrder = { critical: 0, high_impact: 1, unverified: 2, blocked: 3, improvement: 4, accepted: 5, pass: 6, na: 7 };
+      const clsOrder = { critical: 0, high_impact: 1, unverified: 2, blocked: 3, improvement: 4, optional: 5, accepted: 6, pass: 7, na: 8 };
 
       filtered.sort((a, b) =>
         (clsOrder[classifyCheck(a)] - clsOrder[classifyCheck(b)]) ||
@@ -1551,8 +1629,9 @@
 
     function updateTriageTabCounts() {
       const checks = AUDIT_DATA.checks || [];
-      const cntAction = checks.filter(c => ["critical", "high_impact"].includes(classifyCheck(c))).length;
-      const cntImprove = checks.filter(c => classifyCheck(c) === "improvement").length;
+      const absorbedSet = getAbsorbedSet();
+      const cntAction = checks.filter(c => !absorbedSet.has(c.id) && ["critical", "high_impact"].includes(classifyCheck(c))).length;
+      const cntImprove = checks.filter(c => !absorbedSet.has(c.id) && ["improvement", "optional"].includes(classifyCheck(c))).length;
       const cntUnv = checks.filter(c => ["unverified", "blocked"].includes(classifyCheck(c))).length;
       const cntPass = checks.filter(c => ["pass", "na", "accepted"].includes(classifyCheck(c))).length;
 
@@ -1592,9 +1671,9 @@
       container.innerHTML = chips.map(ch => `
         <span class="filter-chip">
           ${escapeHtml(ch.label)}
-          <button type="button" aria-label="Remove filter" onclick="clearSingleFilter('${ch.key}')">&times;</button>
+          <button type="button" aria-label="Remove filter" data-clear-filter="${escapeHtml(ch.key)}">&times;</button>
         </span>
-      `).join("") + `<button class="btn btn-ghost" style="font-size:12px;" onclick="clearAllFilters()">Clear all</button>`;
+      `).join("") + `<button class="btn btn-ghost" style="font-size:12px;" data-action="clear-all-filters">Clear all</button>`;
     }
 
     window.clearSingleFilter = function(key) {
@@ -1626,7 +1705,7 @@
 
       const queueList = document.getElementById("queueList");
       if (!items.length) {
-        queueList.innerHTML = `<div class="empty-state">No checks in this view.<br/><br/><button class="btn" onclick="jumpToFindings({ triageTab: 'all', dimension: 'all', severity: 'all', fileFilter: 'all' })">Show All Checks</button></div>`;
+        queueList.innerHTML = `<div class="empty-state">No checks in this view.<br/><br/><button class="btn" data-action="show-all-checks">Show All Checks</button></div>`;
         document.getElementById("detailPane").innerHTML = `<div class="empty-state">Select a finding on the left or switch tabs to inspect checks.</div>`;
         return;
       }
@@ -1636,7 +1715,7 @@
         const resolved = Boolean(state.resolvedMap[c.id]);
         const loc = c.file && !c.file.startsWith("(") ? `${c.file}${c.line ? ':' + c.line : ''}` : c.dimension;
         return `
-          <div class="queue-item ${selected ? 'selected' : ''} ${resolved ? 'resolved-local' : ''}" data-id="${escapeHtml(c.id)}" onclick="selectFinding('${escapeHtml(c.id)}')">
+          <div class="queue-item ${selected ? 'selected' : ''} ${resolved ? 'resolved-local' : ''}" data-id="${escapeHtml(c.id)}" data-select-finding="${escapeHtml(c.id)}">
             <div class="queue-item-top">
               ${sevBadgeHtml(c)}
               <span class="queue-item-id">${escapeHtml(c.id)}</span>
@@ -1707,7 +1786,7 @@
               ${sevBadgeHtml(c)}
               <code class="inline-code">${escapeHtml(c.id)}</code>
             </div>
-            <button class="btn ${isResolved ? 'btn-primary' : ''}" onclick="toggleLocalResolved('${escapeHtml(c.id)}')">
+            <button class="btn ${isResolved ? 'btn-primary' : ''}" data-toggle-resolved="${escapeHtml(c.id)}">
               ${isResolved ? '&#10003; Addressed' : 'Mark Addressed'}
             </button>
           </div>
@@ -1731,6 +1810,8 @@
           <div class="impact-box">
             ${c.why_matters ? `<div style="margin-bottom:10px;">${formatInlineCode(c.why_matters)}</div>` : ""}
             ${c.practical_impact ? `<div><strong>${cls === 'improvement' ? 'Expected upgrade:' : (cls === 'na' ? 'Applicability:' : 'Impact / Status:')}</strong> ${formatInlineCode(c.practical_impact)}</div>` : ""}
+            ${(c.child_checks && c.child_checks.length) ? `<div style="margin-top:8px;font-size:13px;color:var(--accent-text);"><strong>Related checks (shared root cause):</strong> ${c.child_checks.map(ch => `<a href="#" data-jump-select="${escapeHtml(ch.id)}" style="color:inherit;text-decoration:underline;">${escapeHtml(ch.id)}</a> (${escapeHtml(ch.title)})`).join(", ")}</div>` : ""}
+            ${c.grouped_under ? `<div style="margin-top:8px;font-size:13px;color:var(--text-muted);"><strong>Grouped under primary root cause:</strong> <a href="#" data-select-finding="${escapeHtml(c.grouped_under)}"><code class="inline-code">${escapeHtml(c.grouped_under)}</code></a></div>` : ""}
             ${c.escalation ? `<div style="margin-top:8px;font-size:13px;color:var(--text-secondary);"><strong>Severity notes:</strong> ${formatInlineCode(c.escalation)}</div>` : ""}
           </div>
         </div>
@@ -1739,7 +1820,7 @@
           <div class="fix-box">
             <div class="fix-box-head">
               <span>${c.state === "PASS" ? "Acceptance Criterion &amp; Verification" : "Recommended Fix &amp; Verification"}</span>
-              <button class="btn" style="padding:3px 10px;font-size:11.5px;" type="button" onclick="copyFixSteps('${escapeHtml(c.id)}', this)">Copy</button>
+              <button class="btn" style="padding:3px 10px;font-size:11.5px;" type="button" data-copy-fix="${escapeHtml(c.id)}">Copy</button>
             </div>
             <div class="fix-box-body">
               ${c.recommendation ? `<div style="margin-bottom:10px;">${formatInlineCode(c.recommendation)}</div>` : ""}
@@ -1833,10 +1914,12 @@
           </div>`
         : `<div class="empty-state">No service units discovered.</div>`;
 
-      const cov = AUDIT_DATA.coverage || { components: [], blind_spots: [] };
+      const cov = AUDIT_DATA.coverage || { components: [], blind_spots: [], error: null };
       const comps = cov.components || [];
       const spots = cov.blind_spots || [];
-      document.getElementById("fullCoverageContainer").innerHTML = comps.length
+      document.getElementById("fullCoverageContainer").innerHTML = cov.error
+        ? `<div class="impact-box" style="background:var(--rose-body,#fff1f2);color:var(--rose-text,#9f1239);"><strong>Coverage analysis warning:</strong> ${escapeHtml(cov.error)}</div>`
+        : comps.length
         ? `<div>
             ${comps.map(c => {
               const pct = Math.round(c.coverage_pct ?? (c.total ? (c.inspected / c.total) * 100 : 100));
@@ -1905,14 +1988,25 @@
           <table class="data-table" style="margin-bottom:24px;">
             <thead><tr><th>Component &amp; Topic</th><th>Type</th><th>Freshness</th><th>Findings</th></tr></thead>
             <tbody>
-              ${entries.map(r => `
+              ${entries.map(r => {
+                const isLead = r.finding_status === "external-recommendation" || (r.unresolved_questions && r.unresolved_questions.length > 0);
+                const statusBadge = isLead
+                  ? `<span class="badge badge-unv">Unverified Lead</span>`
+                  : (r.out_of_catalog
+                    ? `<span class="badge badge-improve">Applicable Lead (Unconfirmed in Ledger)</span>`
+                    : `<span class="badge badge-neutral">Applicable Guidance</span>`);
+                const oocBadge = r.out_of_catalog ? `<span class="badge badge-improve">Out-of-Catalog</span>` : "";
+                const umb = r.umbrella_check ? `<div style="font-size:12px;color:var(--accent-text);margin-top:4px;">Umbrella check: <code class="inline-code">${escapeHtml(r.umbrella_check)}</code></div>` : "";
+                const evs = (r.project_evidence && r.project_evidence.length) ? `<div style="font-size:12px;color:var(--text-muted);margin-top:4px;">Evidence: ${escapeHtml(r.project_evidence.slice(0, 2).join("; "))}</div>` : "";
+                return `
                 <tr>
-                  <td><strong>${escapeHtml(r.topic)}</strong><br/><span style="font-size:12px;color:var(--text-muted);">${escapeHtml(r.component)} · ${escapeHtml(r.id)}</span></td>
-                  <td><span class="badge badge-neutral">${escapeHtml(r.type)}</span></td>
+                  <td><strong>${escapeHtml(r.topic)}</strong><br/><span style="font-size:12px;color:var(--text-muted);">${escapeHtml(r.component)} · ${escapeHtml(r.id)}</span>${umb}</td>
+                  <td><span class="badge badge-neutral">${escapeHtml(r.type)}</span> ${oocBadge} ${statusBadge}</td>
                   <td>${r.stale ? `<span class="badge badge-major">Stale (${r.age_days}d / ${r.max_days}d)</span>` : `<span class="badge badge-pass">Fresh (${r.age_days}d)</span>`}</td>
-                  <td>${formatInlineCode(r.findings || "")}</td>
+                  <td>${formatInlineCode(r.risk_summary || r.findings || "")}${evs}</td>
                 </tr>
-              `).join("")}
+              `;
+              }).join("")}
             </tbody>
           </table>
         `;
@@ -1962,11 +2056,13 @@
 
     function renderRoadmap() {
       const checks = AUDIT_DATA.checks || [];
+      const absorbedSet = getAbsorbedSet();
       const simulated = computeDisposition(true);
       const actionChecks = checks.filter(c =>
-        (c.state === "ISSUE FOUND" && !(c.accepted_risk && c.accepted_risk.effective)) ||
-        c.state === "UNVERIFIED" ||
-        c.state === "BLOCKED"
+        !absorbedSet.has(c.id) &&
+        ((c.state === "ISSUE FOUND" && !(c.accepted_risk && c.accepted_risk.effective)) ||
+         c.state === "UNVERIFIED" ||
+         c.state === "BLOCKED")
       );
       const doneCount = actionChecks.filter(c => state.resolvedMap[c.id]).length;
 
@@ -1985,10 +2081,10 @@
       `;
 
       const phases = [
-        { title: "Phase 1: Release Blockers", desc: "Critical defects that must be fixed or formally accepted before deploy.", items: checks.filter(c => classifyCheck(c) === "critical") },
-        { title: "Phase 2: Missing Verification Evidence", desc: "Unverified and blocked checks across code, runtime, and operations.", items: checks.filter(c => c.state === "UNVERIFIED" || c.state === "BLOCKED") },
-        { title: "Phase 3: High-Impact Issues", desc: "Major defects, reliability gaps, and mandatory operational issues.", items: checks.filter(c => classifyCheck(c) === "high_impact") },
-        { title: "Phase 4: Production Improvements", desc: "Recommended performance, accessibility, SEO, and hardening upgrades.", items: checks.filter(c => classifyCheck(c) === "improvement") }
+        { title: "Phase 1: Release Blockers", desc: "Critical defects that must be fixed or formally accepted before deploy.", items: checks.filter(c => !absorbedSet.has(c.id) && classifyCheck(c) === "critical") },
+        { title: "Phase 2: Missing Verification Evidence", desc: "Unverified and blocked checks across code, runtime, and operations.", items: checks.filter(c => !absorbedSet.has(c.id) && (c.state === "UNVERIFIED" || c.state === "BLOCKED")) },
+        { title: "Phase 3: High-Impact Issues", desc: "Major defects, reliability gaps, and mandatory operational issues.", items: checks.filter(c => !absorbedSet.has(c.id) && classifyCheck(c) === "high_impact") },
+        { title: "Phase 4: Production Improvements", desc: "Recommended performance, accessibility, SEO, and hardening upgrades.", items: checks.filter(c => !absorbedSet.has(c.id) && ["improvement", "optional"].includes(classifyCheck(c))) }
       ].filter(p => p.items.length > 0);
 
       document.getElementById("roadmapContainer").innerHTML = phases.length
@@ -2008,7 +2104,7 @@
                   return `
                     <div class="check-row ${checked ? 'checked' : ''}">
                       <div class="check-left">
-                        <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleLocalResolved('${escapeHtml(item.id)}')" aria-label="Mark ${escapeHtml(item.id)} addressed" />
+                        <input type="checkbox" ${checked ? 'checked' : ''} data-toggle-resolved-check="${escapeHtml(item.id)}" aria-label="Mark ${escapeHtml(item.id)} addressed" />
                         <div>
                           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                             ${sevBadgeHtml(item)}
@@ -2018,7 +2114,7 @@
                           <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;">${formatInlineCode(item.recommendation || "")}</div>
                         </div>
                       </div>
-                      <button class="btn" style="flex-shrink:0;" onclick="jumpToFindings({ triageTab: 'all', selectedId: '${escapeHtml(item.id)}', dimension: 'all', severity: 'all', fileFilter: 'all' })">Inspect</button>
+                      <button class="btn" style="flex-shrink:0;" data-jump-inspect="${escapeHtml(item.id)}">Inspect</button>
                     </div>
                   `;
                 }).join("")}
@@ -2036,7 +2132,9 @@
 
     window.copyActionPlan = function() {
       const a = AUDIT_DATA.audit || {};
+      const absorbedSet = getAbsorbedSet();
       const open = (AUDIT_DATA.checks || []).filter(c =>
+        !absorbedSet.has(c.id) &&
         (c.state === "ISSUE FOUND" || c.state === "UNVERIFIED" || c.state === "BLOCKED") &&
         !(c.accepted_risk && c.accepted_risk.effective) &&
         !state.resolvedMap[c.id]
@@ -2070,6 +2168,64 @@
     document.getElementById("filterSeverity").addEventListener("change", e => {
       state.severity = e.target.value;
       renderFindingsExplorer();
+    });
+
+    document.addEventListener("click", e => {
+      const dimEl = e.target.closest("[data-jump-dimension]");
+      if (dimEl) {
+        jumpToFindings({ triageTab: "all", dimension: dimEl.getAttribute("data-jump-dimension"), severity: "all", fileFilter: "all" });
+        return;
+      }
+      const fileEl = e.target.closest("[data-jump-file]");
+      if (fileEl) {
+        jumpToFindings({ triageTab: "all", dimension: "all", severity: "all", fileFilter: fileEl.getAttribute("data-jump-file") });
+        return;
+      }
+      const clearEl = e.target.closest("[data-clear-filter]");
+      if (clearEl) {
+        window.clearSingleFilter(clearEl.getAttribute("data-clear-filter"));
+        return;
+      }
+      const actEl = e.target.closest("[data-action]");
+      if (actEl) {
+        const act = actEl.getAttribute("data-action");
+        if (act === "clear-all-filters") window.clearAllFilters();
+        else if (act === "show-all-checks") jumpToFindings({ triageTab: "all", dimension: "all", severity: "all", fileFilter: "all" });
+        return;
+      }
+      const jumpSelEl = e.target.closest("[data-jump-select]");
+      if (jumpSelEl) {
+        e.preventDefault();
+        jumpToFindings({ triageTab: "all", dimension: "all", severity: "all", fileFilter: "all", selectedId: jumpSelEl.getAttribute("data-jump-select") });
+        return;
+      }
+      const jumpInspectEl = e.target.closest("[data-jump-inspect]");
+      if (jumpInspectEl) {
+        jumpToFindings({ triageTab: "all", selectedId: jumpInspectEl.getAttribute("data-jump-inspect"), dimension: "all", severity: "all", fileFilter: "all" });
+        return;
+      }
+      const selEl = e.target.closest("[data-select-finding]");
+      if (selEl) {
+        if (selEl.tagName === "A") e.preventDefault();
+        window.selectFinding(selEl.getAttribute("data-select-finding"));
+        return;
+      }
+      const toggleEl = e.target.closest("[data-toggle-resolved]");
+      if (toggleEl) {
+        window.toggleLocalResolved(toggleEl.getAttribute("data-toggle-resolved"));
+        return;
+      }
+      const copyEl = e.target.closest("[data-copy-fix]");
+      if (copyEl) {
+        window.copyFixSteps(copyEl.getAttribute("data-copy-fix"), copyEl);
+      }
+    });
+
+    document.addEventListener("change", e => {
+      const chkEl = e.target.closest("[data-toggle-resolved-check]");
+      if (chkEl) {
+        window.toggleLocalResolved(chkEl.getAttribute("data-toggle-resolved-check"));
+      }
     });
 
     document.addEventListener("keydown", e => {

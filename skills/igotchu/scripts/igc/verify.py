@@ -8,24 +8,47 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import date
 from typing import Dict, List, Tuple
 
 from .catalog import catalog_index, load_catalog, requires_na_confirmation
-from .util import Repo, contains_secret, git_info, is_unimported_example, now_iso, redact, write_json
+from .report import is_evidence_dismissed
+from .util import Repo, contains_secret, git_info, is_unimported_example, now_iso, redact, split_evidence_ref, write_json
 
 PASS_KINDS = {"A": {"file", "detector", "command"}, "B": {"runtime", "command"}, "C": {"user"}}
+CORROBORATING_ISSUE_KINDS = {"file", "detector", "command", "runtime", "user"}
+
+
+def _parse_evidence_ref(ref: str) -> Tuple[str, str]:
+    """Split an evidence reference into (path, optional_line_str) safely.
+
+    Preserves colons in paths and Windows drive letters, and handles
+    references that omit a trailing ':line'.
+    """
+    return split_evidence_ref(ref)
 
 
 def _check_evidence(repo: Repo, ev: Dict) -> Tuple[bool, str]:
+    kind = ev.get("kind")
     ref = ev.get("ref")
-    if ev["kind"] in ("file", "detector") and ref and ":" in ref:
-        path, _, line = ref.rpartition(":")
-        if not line.isdigit():
-            path, line = ref, ""
-        if not repo.exists(path):
-            return False, f"referenced file no longer exists: {path}"
-        text = repo.read(path)
+    if kind == "file" and (ref is None or not str(ref).strip()):
+        return False, "empty file evidence path"
+    if kind in ("file", "detector") and ref:
+        path, line = _parse_evidence_ref(str(ref))
+        is_virtual = path in (".", "./", "(repository root)") or (path.startswith("(") and path.endswith(")"))
+        if kind == "detector" and is_virtual:
+            return True, ""
+        if not path or is_virtual:
+            return False, f"invalid file evidence path: {ref}"
+        rel, err = repo.resolve_evidence_path(path)
+        if err:
+            return False, err
+        if not repo.exists(rel):
+            return False, f"referenced file no longer exists: {rel}"
+        if line and int(line) < 1:
+            return False, f"{ref}: line number must be >= 1"
+        text = repo.read(rel)
         if text is None:
             if line and int(line) > 1:
                 return False, f"{ref}: cannot verify line {line} on binary or oversized file"
@@ -33,7 +56,7 @@ def _check_evidence(repo: Repo, ev: Dict) -> Tuple[bool, str]:
         lines = text.splitlines()
         if line and int(line) > len(lines):
             return False, f"{ref}: line beyond end of file ({len(lines)} lines)"
-        if ev.get("file_hash") and repo.file_hash(path) != ev["file_hash"]:
+        if ev.get("file_hash") and repo.file_hash(rel) != ev["file_hash"]:
             if ev.get("excerpt") and line:
                 n = int(line)
                 window = "\n".join(lines[max(0, n - 4):n + 3])
@@ -63,6 +86,8 @@ def verify(ledger_path: str, out_dir: str = None) -> Dict:
         notes = []
         valid_evs = []
         for ev in c["evidence"]:
+            if is_evidence_dismissed(ev, c):
+                continue
             ok, why = _check_evidence(repo, ev)
             if ok:
                 valid_evs.append(ev)
@@ -74,15 +99,20 @@ def verify(ledger_path: str, out_dir: str = None) -> Dict:
             kept_evs = []
             for ev in valid_evs:
                 ref = ev.get("ref") or ""
-                path = ref.rpartition(":")[0] if ":" in ref and ref.rpartition(":")[2].isdigit() else ref
+                path, _ = split_evidence_ref(str(ref))
                 if ev["kind"] in ("file", "detector") and path and not path.startswith("(") and is_unimported_example(repo, path):
                     ev["invalid"] = "unimported example/demo/template file not wired into production"
                     notes.append(f"example file excluded from issue evidence: {path}")
                 else:
                     kept_evs.append(ev)
             valid_evs = kept_evs
+            for f in open_findings:
+                if is_unimported_example(repo, f["file"]):
+                    f["suppressed"] = "unimported_example"
             open_findings = [f for f in open_findings if not is_unimported_example(repo, f["file"])]
-        strong_open = [f for f in open_findings if f["confidence"] in ("high", "medium")]
+        # Legacy or manually edited findings lacking confidence default conservatively to "low"
+        # so unverified findings still block PASS without crashing.
+        strong_open = [f for f in open_findings if str(f.get("confidence") or "low").lower() in ("high", "medium")]
         by_agent = src.get("by") not in ("script",)
 
         if state == "PASS":
@@ -102,6 +132,10 @@ def verify(ledger_path: str, out_dir: str = None) -> Dict:
                     notes.append("hard audit: agent PASS on a mandatory blocker/major check awaits independent verification")
                 else:
                     notes.append("PASS not independently verified (listed in challenge.md)")
+            elif not by_agent and c.get("domain") == "content-seo" and c.get("evidence_category") == "A":
+                env_caveat = any("confirm" in (e.get("note") or "").lower() for e in valid_evs)
+                if env_caveat:
+                    notes.append("Part A static config check passed conditionally; runtime HTTP behavior still requires igc.py probe seo verification")
         elif state == "NOT APPLICABLE":
             appl = c["applicability"]
             if not appl.get("reasoning") or not (valid_evs or appl.get("evidence")):
@@ -112,9 +146,24 @@ def verify(ledger_path: str, out_dir: str = None) -> Dict:
                     state = "UNVERIFIED"
                     notes.append("N/A from signal search needs confirmation for this mandatory high-impact check (record NA with evidence after investigating alternatives)")
         elif state == "ISSUE FOUND":
-            if not (valid_evs or open_findings):
+            corroborating_evs = [
+                e for e in valid_evs
+                if e.get("kind") in CORROBORATING_ISSUE_KINDS
+                and not e.get("dismissed")
+                and not (e.get("kind") == "detector" and str(e.get("source", "")).startswith("detector:"))
+            ]
+            if not (corroborating_evs or open_findings):
                 state = "UNVERIFIED"
-                notes.append("ISSUE rejected: no surviving evidence")
+                c["suspected_severity"] = sev or c["catalog_severity"]
+                non_det_evs = [
+                    e for e in valid_evs
+                    if not e.get("dismissed")
+                    and not (e.get("kind") == "detector" and str(e.get("source", "")).startswith("detector:"))
+                ]
+                if non_det_evs and all(e.get("kind") in ("research", "absence", "discovery") for e in non_det_evs):
+                    notes.append("ISSUE rejected: research-only evidence cannot establish a confirmed defect without corroborating code, runtime, or operational evidence")
+                else:
+                    notes.append("ISSUE rejected: no surviving evidence")
             elif not sev or not conf:
                 sev = sev or c["catalog_severity"]
                 conf = conf or "low"
@@ -207,9 +256,12 @@ ADVERSARIAL_QUESTIONS = {
         "Do large client bundles or unoptimized raw images degrade LCP and initial page load?",
     ],
     "content-seo": [
-        "Is this genuinely a public indexable site, or an internal authenticated app where SEO checks should be N/A?",
-        "Do public indexable routes server-render unique titles, meta descriptions, Open Graph metadata, and canonical URLs?",
-        "Do private, auth, preview, and 404 routes prevent indexing via noindex or proper 4xx status codes?",
+        "Is this route genuinely public and intended for organic search, or an internal/authenticated route shielded by auth or X-Robots-Tag: noindex in middleware, next.config, or _headers?",
+        "Check parent layout files, wrapper components (<SEO>, <Head>), and child components (e.g. <Hero> rendering <h1>): is metadata or heading logic inherited or duplicated cleanly rather than absent site-wide?",
+        "Is the flagged behavior intentional or environment-specific (e.g. VERCEL_ENV preview guard in robots.ts, Vercel/Netlify default preview noindex, deliberate GPTBot opt-out, or XML namespace http://schema.org / sitemaps.org URI)?",
+        "Are runtime claims (redirect chains, HTTP 404 vs soft-200 status, post-JS rendered DOM, Core Web Vitals) backed by recorded Part B probe evidence (probe seo / probe browser), keeping missing browser tools BLOCKED rather than PASS?",
+        "Trace dynamic [slug] routes with loading.tsx/Suspense (generateMetadata vs page body notFound()) and cross-check robots, sitemap, canonical hints, and trailingSlash/redirect rules for conflicts.",
+        "Is the claimed SEO impact technically accurate rather than hype (canonicals are hints not strict directives, E-E-A-T is not an isolated ranking score, LocalBusiness schema does not govern Map Pack ranking, and missing llms.txt or retired HowTo/SearchAction schema is not a penalty or defect)?",
     ],
     "universal": [
         "Are non-trivial business rules decoupled from HTTP/UI handlers cleanly enough to test without a server?",
@@ -261,9 +313,17 @@ def challenge_list(ledger: Dict) -> str:
             reason = "agent N/A on a mandatory check"
         elif c.get("suspected_severity") in ("blocker", "major"):
             reason = f"suspected {c['suspected_severity']} issue awaiting confirmation"
+        elif f["state"] == "PASS" and not f["independently_verified"] and c.get("domain") == "content-seo" and any(
+            "confirm" in (e.get("note") or "").lower() for e in c.get("evidence", [])
+        ):
+            reason = "conditional static SEO PASS - confirm production branch and runtime behavior"
         if reason:
             open_f = [x for x in c["findings"] if not x.get("dismissed")]
-            refs = [e.get("ref") for e in c["evidence"] if e.get("ref") and not e.get("invalid") and not e.get("dismissed")][:6] + [f"{x['file']}:{x['line']}" for x in open_f[:4]]
+            refs = [
+                e.get("ref")
+                for e in c["evidence"]
+                if e.get("ref") and not e.get("invalid") and not is_evidence_dismissed(e, c)
+            ][:6] + [f"{x.get('file', '')}:{x.get('line', 1)}" for x in open_f[:4]]
             items.append((c, reason, refs))
     out = [f"# Independent verification — {len(items)} claims to challenge", "",
            "You are verifying, not confirming. For each claim: read the acceptance criterion, then read the code yourself starting from the refs",

@@ -15,11 +15,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
-TOOL_VERSION = "0.1.0"
+TOOL_VERSION = "1.0.0"
 
 SKIP_DIRS = {
     ".git", "node_modules", "bower_components", "dist", "build", "out", ".next", ".nuxt",
-    ".svelte-kit", ".output", "coverage", ".nyc_output", "vendor", "venv", ".venv", "env",
+    ".svelte-kit", ".output", "coverage", ".nyc_output", "htmlcov", "lcov-report",
+    "vendor", "venv", ".venv", "env",
     "__pycache__", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".tox", "target", ".terraform",
     "Pods", ".gradle", ".dart_tool", ".idea", ".vscode", ".turbo", ".cache", ".parcel-cache",
     ".igotchu", ".expo", "DerivedData", ".serverless", "site-packages",
@@ -61,6 +62,7 @@ TEST_PATH_RE = re.compile(
     re.I,
 )
 FIXTURE_PATH_RE = re.compile(r"(^|/)(fixtures?|__fixtures__|mocks?|__mocks__|examples?|samples?|stories)(/|$)", re.I)
+DOCS_PATH_RE = re.compile(r"(^|/)(docs?|documentation|manuals?|apidocs?|typedoc|jsdoc|javadoc)(/|$)", re.I)
 AGENT_META_RE = re.compile(
     r"(^|/)(\.(claude|agents|cursor|codex|gemini|windsurf|opencode)(/|$)|"
     r"\.github/(agents|copilot)(/|$)|"
@@ -79,11 +81,31 @@ def now_iso() -> str:
 
 
 def is_test_path(rel: str) -> bool:
-    return bool(TEST_PATH_RE.search(rel))
+    return bool(TEST_PATH_RE.search(rel.replace("\\", "/")))
 
 
 def is_fixture_path(rel: str) -> bool:
-    return bool(FIXTURE_PATH_RE.search(rel))
+    return bool(FIXTURE_PATH_RE.search(rel.replace("\\", "/")))
+
+
+def is_doc_path(rel: str) -> bool:
+    return bool(DOCS_PATH_RE.search(rel.replace("\\", "/")))
+
+
+def is_non_app_path(rel: str) -> bool:
+    """True for test, fixture/example/mock/story, or documentation directories."""
+    norm = rel.replace("\\", "/")
+    return is_test_path(norm) or is_fixture_path(norm) or is_doc_path(norm)
+
+
+def split_evidence_ref(ref: Optional[str]) -> Tuple[str, str]:
+    """Split 'path[:line]' safely, preserving colons, Windows drive letters, and ASCII-only line numbers."""
+    raw = (ref or "").strip()
+    if ":" in raw:
+        p, _, ln = raw.rpartition(":")
+        if ln and ln.isascii() and ln.isdigit() and not (len(p) == 1 and p.isalpha()):
+            return p.strip(), ln
+    return raw, ""
 
 
 def is_agent_meta_path(rel: str) -> bool:
@@ -112,6 +134,195 @@ def is_containerfile_path(rel: str) -> bool:
     if name == ".dockerignore" or name.endswith((".dockerignore", ".md", ".txt")):
         return False
     return name.startswith(("Dockerfile", "Containerfile")) or name.endswith(".dockerfile")
+
+
+GENERATED_DOC_HTML_RE = re.compile(
+    r"(?:^|/)(?:\.[^/]+/|docs?|documentation|manuals?|apidocs?|typedoc|jsdoc|javadoc|htmlcov|coverage|lcov-report)(?:/|$)"
+    r"|(?:^|/)(?:[^/]*[-_.])?(?:manual|guide|readme|changelog|coverage|report)\.html?$",
+    re.I,
+)
+
+
+def is_generated_or_doc_html(rel: str) -> bool:
+    """True for standalone doc, manual, or coverage/API HTML files; never matches JS/TS/framework code."""
+    return rel.lower().endswith((".html", ".htm")) and bool(GENERATED_DOC_HTML_RE.search(rel))
+
+
+def is_error_html_page(rel: str) -> bool:
+    return bool(re.search(r"(?:^|/)(?:404|500)\.html?$", rel, re.I))
+
+
+def is_error_template(rel: str) -> bool:
+    """True for static or framework 404/500 error page templates."""
+    norm = rel.replace("\\", "/")
+    if is_error_html_page(norm):
+        return True
+    return bool(
+        re.search(
+            r"(?:^|/)(?:pages|routes|app)/(?:404|500)\.(?:tsx|jsx|ts|js|astro|svelte|vue)$",
+            norm,
+            re.I,
+        )
+    )
+
+
+def strip_html_comments(text: str) -> str:
+    """Strip HTML comments while preserving newlines for exact line numbers."""
+    return re.sub(r"<!--[\s\S]*?-->", lambda m: "\n" * m.group(0).count("\n"), text)
+
+
+_REGEX_PREFIX_CHARS = set("=(,:;[{}?!&|^~+-*%<>")
+_REGEX_PREFIX_KEYWORDS = {
+    "return", "case", "throw", "typeof", "void", "delete",
+    "in", "instanceof", "new", "of", "yield", "await", "else", "do",
+}
+
+
+def _can_start_regex(out: List[str]) -> bool:
+    """Best-effort JS lexer check for whether `/` can begin a regex literal."""
+    tail: List[str] = []
+    # Collect recent non-whitespace characters from the end of `out`.
+    for chunk in reversed(out):
+        for ch in reversed(chunk):
+            if ch in " \t\r\n":
+                if tail:
+                    break
+                continue
+            tail.append(ch)
+            if len(tail) >= 16:
+                break
+        if len(tail) >= 16 or (tail and chunk and chunk[0] in " \t\r\n" and not chunk.strip()):
+            # Keep collecting only contiguous non-ws chars once started.
+            if tail and (chunk.endswith((" ", "\t", "\r", "\n")) or any(c in " \t\r\n" for c in chunk)):
+                break
+    if not tail:
+        return True
+    last = tail[0]
+    if last in _REGEX_PREFIX_CHARS:
+        return True
+    # Extract identifier word ending at `last`.
+    word_chars: List[str] = []
+    for idx, ch in enumerate(tail):
+        if ch.isalnum() or ch in "_$":
+            word_chars.append(ch)
+        else:
+            if ch == "." and word_chars:
+                return False
+            break
+    if word_chars:
+        return "".join(reversed(word_chars)) in _REGEX_PREFIX_KEYWORDS
+    return False
+
+
+def _scan_regex_literal(text: str, start: int) -> int:
+    """If `text[start]` begins a single-line JS regex literal, return end index; else -1."""
+    n = len(text)
+    i = start + 1
+    in_class = False
+    while i < n:
+        ch = text[i]
+        if ch == "\n" or ch == "\r":
+            return -1
+        if ch == "\\":
+            if i + 1 < n and text[i + 1] not in ("\n", "\r"):
+                i += 2
+                continue
+            return -1
+        if ch == "[":
+            in_class = True
+        elif ch == "]":
+            in_class = False
+        elif ch == "/" and not in_class:
+            i += 1
+            while i < n and text[i].isalpha():
+                i += 1
+            return i
+        i += 1
+    return -1
+
+
+def strip_code_and_html_comments(text: str, is_html: bool = False) -> str:
+    """Strip JS/TS/JSX/HTML comments while keeping strings, regex literals, URLs, JSX text `//`, and line numbers."""
+    if is_html:
+        return strip_html_comments(text)
+
+    out: List[str] = []
+    n = len(text)
+    i = 0
+    while i < n:
+        ch = text[i]
+        if ch in ("'", '"', "`"):
+            quote = ch
+            out.append(ch)
+            i += 1
+            while i < n:
+                c2 = text[i]
+                out.append(c2)
+                if c2 == "\\" and i + 1 < n:
+                    out.append(text[i + 1])
+                    i += 2
+                    continue
+                if c2 == quote:
+                    i += 1
+                    break
+                i += 1
+            continue
+        if text.startswith("<!--", i):
+            end = text.find("-->", i + 4)
+            end = n if end == -1 else end + 3
+            out.append("\n" * text[i:end].count("\n"))
+            i = end
+            continue
+        if text.startswith("{/*", i):
+            end = text.find("*/}", i + 3)
+            if end != -1:
+                out.append("\n" * text[i:end + 3].count("\n"))
+                i = end + 3
+                continue
+        if text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = n if end == -1 else end + 2
+            out.append("\n" * text[i:end].count("\n"))
+            i = end
+            continue
+        if text.startswith("//", i):
+            if i > 0 and text[i - 1] == ":":
+                out.append("//")
+                i += 2
+                continue
+            line_start = text.rfind("\n", 0, i) + 1
+            before_on_line = text[line_start:i]
+            line_end = text.find("\n", i)
+            if line_end == -1:
+                line_end = n
+            after_on_line = text[i:line_end]
+            gt_pos = before_on_line.rfind(">")
+            in_jsx_text = (
+                gt_pos != -1
+                and not (gt_pos > 0 and before_on_line[gt_pos - 1] == "=")
+                and "{" not in before_on_line[gt_pos + 1:]
+                and "<" in after_on_line
+            )
+            if in_jsx_text or (
+                before_on_line.strip()
+                and gt_pos == -1
+                and re.search(r"<[A-Za-z][^>]*>\s*$", text[:line_start].rstrip())
+                and re.search(r"^\s*</", text[line_end:].lstrip())
+            ):
+                out.append("//")
+                i += 2
+                continue
+            i = line_end
+            continue
+        if ch == "/" and _can_start_regex(out):
+            end = _scan_regex_literal(text, i)
+            if end != -1:
+                out.append(text[i:end])
+                i = end
+                continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def is_text_candidate(rel: str) -> bool:
@@ -232,6 +443,30 @@ class Repo:
 
     def exists(self, rel: str) -> bool:
         return os.path.exists(os.path.join(self.root, rel))
+
+    def resolve_evidence_path(self, raw_path: str) -> Tuple[Optional[str], str]:
+        """Resolve an evidence file path and ensure it stays inside self.root.
+
+        Handles relative paths, in-repo absolute paths, '../' traversal,
+        symlinks/junctions escaping the repo, and cross-drive Windows paths.
+        Returns (normalized_rel_path, "") on success, or (None, reason) on error.
+        """
+        if raw_path is None or not str(raw_path).strip():
+            return None, "empty file evidence path"
+        cleaned = str(raw_path).strip()
+        root_real = os.path.realpath(self.root)
+        candidate = cleaned if os.path.isabs(cleaned) else os.path.join(self.root, cleaned)
+        try:
+            resolved = os.path.realpath(candidate)
+            common = os.path.commonpath([root_real, resolved])
+        except (OSError, ValueError):
+            return None, f"evidence path escapes target repository: {cleaned}"
+        if os.path.normcase(common) != os.path.normcase(root_real):
+            return None, f"evidence path escapes target repository: {cleaned}"
+        rel = os.path.relpath(resolved, root_real).replace(os.sep, "/")
+        if rel in ("", "."):
+            return None, f"invalid file evidence path: {cleaned}"
+        return rel, ""
 
     def text_files(self, under: str = "") -> List[str]:
         prefix = (under.rstrip("/") + "/") if under and under != "." else ""
@@ -377,6 +612,68 @@ def evidence(kind: str, ref: Optional[str] = None, note: str = "", excerpt: Opti
 
 def line_of(text: str, index: int) -> int:
     return text.count("\n", 0, index) + 1
+
+
+def extract_brace_block(text: str, open_idx: int) -> str:
+    """Return content inside `{ ... }` starting at `open_idx`, respecting string literals."""
+    if open_idx < 0 or open_idx >= len(text) or text[open_idx] != "{":
+        return ""
+    depth = 0
+    i = open_idx
+    in_q: Optional[str] = None
+    while i < len(text):
+        ch = text[i]
+        if in_q:
+            if ch == "\\" and i + 1 < len(text):
+                i += 2
+                continue
+            if ch == in_q:
+                in_q = None
+        else:
+            if ch in ("'", '"', "`"):
+                in_q = ch
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return text[open_idx + 1:i]
+        i += 1
+    return text[open_idx + 1:]
+
+
+def strip_nested_braces(block: str) -> str:
+    """Strip nested `{ ... }` sub-objects from a JS/TS object body while keeping string literals."""
+    out: List[str] = []
+    depth = 0
+    i = 0
+    in_q: Optional[str] = None
+    while i < len(block):
+        ch = block[i]
+        if in_q:
+            if depth == 0:
+                out.append(ch)
+            if ch == "\\" and i + 1 < len(block):
+                if depth == 0:
+                    out.append(block[i + 1])
+                i += 2
+                continue
+            if ch == in_q:
+                in_q = None
+        else:
+            if ch in ("'", '"', "`"):
+                in_q = ch
+                if depth == 0:
+                    out.append(ch)
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                if depth > 0:
+                    depth -= 1
+            elif depth == 0:
+                out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def find_all(repo: Repo, files: Iterable[str], pattern: re.Pattern, limit: int = 200) -> List[Dict]:

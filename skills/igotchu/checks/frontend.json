@@ -416,7 +416,7 @@
       "acceptance": "Dynamic server rendering or no-store / unstable_noStore is configured on routes rendering authenticated user data; response headers do not specify public caching for private responses.",
       "severity": "blocker",
       "references": [
-        "https://owasp.org/www-project-top-ten/2025/A01_Broken_Access_Control/"
+        "https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html"
       ],
       "limitations": "Framework caching defaults vary across major framework releases.",
       "status": "agent-guided"

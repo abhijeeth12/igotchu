@@ -1,0 +1,25 @@
+name: playwright-parity
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  node-playwright-webrtc-parity:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Playwright outside repo (no manifest or lockfile changes)
+        run: |
+          PW_DIR="${RUNNER_TEMP}/igotchu-playwright"
+          mkdir -p "$PW_DIR"
+          npm install --no-save --no-audit --no-fund --prefix "$PW_DIR" playwright
+          "${PW_DIR}/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=${PW_DIR}/node_modules" >> "$GITHUB_ENV"
+      - name: Run Node Playwright WebRTC parity test
+        run: |
+          python3 -c "import os, sys, unittest; sys.path.insert(0, 'tests'); suite = unittest.defaultTestLoader.loadTestsFromName('test_release_hardening.WebRtcEgressIsolationTests.test_node_playwright_webrtc_parity'); res = unittest.TextTestRunner(verbosity=2).run(suite); assert res.testsRun == 1 and not res.skipped and res.wasSuccessful(), f'Parity test failed or skipped: run={res.testsRun} skipped={len(res.skipped)}'"

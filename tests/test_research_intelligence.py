@@ -150,13 +150,15 @@ class TestResearchIntelligence(unittest.TestCase):
         self.assertGreater(len(res_before["gaps"]), 0)
 
         # Record research for components
+        from igc.util import now_iso
+        ts_now = now_iso()
         record_research(
             self.fixture_dir,
             component="entrypoints",
             topic="Route Authentication",
             questions=["Do all non-public routes enforce token auth?"],
-            sources=[{"url": "https://owasp.org/API-Security", "title": "OWASP API"}],
-            findings="Verified admin routes require role checks.",
+            sources=[{"url": "https://owasp.org/API-Security", "title": "OWASP API", "verified_at": ts_now}],
+            findings="Verified admin routes require role checks and reject unauthenticated callers.",
             applicability="Applies to Express routes.",
         )
         record_research(
@@ -164,8 +166,8 @@ class TestResearchIntelligence(unittest.TestCase):
             component="external_integrations",
             topic="Stripe Webhook Verification",
             questions=["Are webhook signatures validated with timestamp?"],
-            sources=[{"url": "https://docs.stripe.com/webhooks", "title": "Stripe Webhooks"}],
-            findings="Signature check implemented on raw request body.",
+            sources=[{"url": "https://docs.stripe.com/webhooks", "title": "Stripe Webhooks", "verified_at": ts_now}],
+            findings="Signature check implemented on raw request body with timestamp tolerance.",
             applicability="Applies to stripe webhooks handler.",
         )
         # Without persistence researched yet, non-security datastore gap must still be flagged
@@ -176,9 +178,19 @@ class TestResearchIntelligence(unittest.TestCase):
             component="persistence",
             topic="Postgres Concurrency & Migrations",
             questions=["Are balance updates atomic and migrations non-locking?"],
-            sources=[{"url": "https://www.postgresql.org/docs/", "title": "PostgreSQL Docs"}],
-            findings="Atomic update pattern verified; external recommendation recorded separately.",
-            applicability="General best practice for high-traffic tables.",
+            sources=[{"url": "https://www.postgresql.org/docs/", "title": "PostgreSQL Docs", "verified_at": ts_now}],
+            findings="Atomic update pattern verified on balance mutations using single UPDATE statement.",
+            applicability="Applies to high-traffic balance tables.",
+            finding_status="verified-applicable",
+        )
+        record_research(
+            self.fixture_dir,
+            component="persistence",
+            topic="Optional Connection Pool Tuning",
+            questions=["Should pool_size be tuned?"],
+            sources=[{"url": "https://www.postgresql.org/docs/", "title": "PostgreSQL Docs", "verified_at": ts_now}],
+            findings="External guide recommends tuning max_connections and PgBouncer pool size.",
+            applicability="Optional operational tuning.",
             finding_status="external-recommendation",
         )
 
@@ -249,14 +261,16 @@ class TestResearchIntelligence(unittest.TestCase):
         self.assertEqual(len(loaded["entries"][0]["sources"]), 2)
 
         # Stack-prefixed component names satisfy verify_research_completeness without duplicate generic rows
+        from igc.util import now_iso
+        ts_now = now_iso()
         audit_dir = os.path.join(self.temp_dir, ".igotchu", "audits", "res-stack-001")
         record_research(
             self.fixture_dir,
             component="api-express-routes",
             topic="Express Auth Guards",
             questions=["Are routes protected?"],
-            sources=[{"url": "https://expressjs.com/sec", "title": "Express Security"}],
-            findings="Auth middleware inspected.",
+            sources=[{"url": "https://expressjs.com/sec", "title": "Express Security", "verified_at": ts_now}],
+            findings="Express auth middleware inspected across all non-public API endpoints.",
             applicability="Applies to all routes.",
             candidate_checks=["BE-AUTH-001"],
         )
@@ -265,8 +279,8 @@ class TestResearchIntelligence(unittest.TestCase):
             component="payments-stripe-webhooks",
             topic="Stripe Signature Validation",
             questions=["Is raw body checked?"],
-            sources=[{"url": "https://docs.stripe.com/webhooks", "title": "Stripe Docs"}],
-            findings="Single source note for warning test.",
+            sources=[{"url": "https://docs.stripe.com/webhooks", "title": "Stripe Docs", "verified_at": ts_now}],
+            findings="Single source note for warning test covering Stripe raw-body webhook validation.",
             applicability="Stripe route",
         )
         record_research(
@@ -274,8 +288,8 @@ class TestResearchIntelligence(unittest.TestCase):
             component="database-prisma-postgres",
             topic="Prisma Transaction Concurrency",
             questions=["Are locks used?"],
-            sources=[{"url": "https://prisma.io/tx", "title": "Prisma Tx"}],
-            findings="Transaction isolation checked.",
+            sources=[{"url": "https://prisma.io/tx", "title": "Prisma Tx", "verified_at": ts_now}],
+            findings="Prisma interactive transaction isolation checked for order mutations.",
             applicability="Order mutations.",
         )
         res = verify_research_completeness(audit_dir, self.fixture_dir)

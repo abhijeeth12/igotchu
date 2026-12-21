@@ -23,8 +23,10 @@ import tempfile
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
+from .discover import is_path_in_public_seo_scope, is_unit_doc_artifact, unit_is_public_seo
+from .seo_detectors import route_subpath as _seo_route_subpath, run_seo_detectors
 from .util import (Repo, git_ignored, is_agent_meta_path, is_containerfile_path, is_fixture_path,
-                   is_test_path, is_unimported_example, redact, run, snippet)
+                   is_generated_or_doc_html, is_test_path, is_unimported_example, redact, run, snippet)
 
 REGISTRY: Dict[str, Callable] = {}
 
@@ -101,6 +103,7 @@ class Ctx:
             f for f in self.repo.files
             if f.endswith(exts)
             and not is_agent_meta_path(f)
+            and not is_unit_doc_artifact(f, self.d)
             and (include_tests or not (is_test_path(f) or is_fixture_path(f) or is_unimported_example(self.repo, f)))
         ]
 
@@ -108,6 +111,7 @@ class Ctx:
         return [
             f for f in self.repo.files
             if not is_agent_meta_path(f)
+            and not is_unit_doc_artifact(f, self.d)
             and (include_tests or not (is_test_path(f) or is_fixture_path(f) or is_unimported_example(self.repo, f)))
         ]
 
@@ -1105,7 +1109,7 @@ def d_schema(ctx: Ctx, res: Result) -> None:
                 if rx.search(line):
                     res.finding("DATA-SCHEMA-002", f, i, msg, "high", line)
                     res.finding("PAY-MONEY-001", f, i, msg, "high", line)
-    for f in [x for x in ctx.repo.files if x.endswith("schema.prisma")]:
+    for f in [x for x in files if x.endswith("schema.prisma")]:
         text = ctx.repo.read(f) or ""
         for model in re.finditer(r"model\s+(\w+)\s*\{(.*?)\n\}", text, re.S):
             body = model.group(2)
@@ -1623,22 +1627,42 @@ def _dotted_name(node: ast.AST) -> str:
 
 @detector("frontend")
 def d_frontend(ctx: Ctx, res: Result) -> None:
-    ui = [f for f in ctx.app_files() if f.endswith(UI_EXT) and "/stories/" not in f]
+    ui = [f for f in ctx.app_files() if f.endswith(UI_EXT) and "/stories/" not in f and not is_generated_or_doc_html(f)]
+    if ctx.options.get("focus") == "seo":
+        priv_route_re = re.compile(r"(?:^|/)(?:admin|dashboard|app|account|settings|billing|auth|login|signin|sign-in|signup|sign-up|portal|internal)(?:/|$)", re.I)
+        ui = [
+            f for f in ui
+            if is_path_in_public_seo_scope(f, ctx.d)
+            and not priv_route_re.search(_seo_route_subpath(f))
+        ]
     if not ui:
         for c in ("FE-A11Y-001", "FE-A11Y-002", "FE-A11Y-003", "FE-ERR-001", "FE-PERF-001", "FE-UX-002"):
             res.na[c] = "No UI source files (.jsx/.tsx/.vue/.svelte/.astro/.html) found."
         return
+    pub_units = [u for u in ctx.d["units"] if unit_is_public_seo(u)]
+    next_units = pub_units if (ctx.options.get("focus") == "seo" and pub_units) else ctx.d["units"]
+    if ctx.options.get("focus") == "seo" and not pub_units:
+        next_units = [
+            u for u in ctx.d["units"]
+            if (u.get("seo_profile") or {}).get("unit_role") not in ("private_noindex", "private_csr_app", "shared_package")
+        ]
     next_prefixes = [
         (u.get("path") or ".").strip("./")
-        for u in ctx.d["units"]
+        for u in next_units
         if any(t["name"] == "next" for ts in u["technologies"].values() for t in ts)
     ]
 
     def _in_next(path: str) -> bool:
         return any((not p) or path == p or path.startswith(p + "/") for p in next_prefixes)
 
+    code_list = ctx.code_files(JS_EXT)
+    asset_list = ctx.app_files()
+    if ctx.options.get("focus") == "seo":
+        code_list = [f for f in code_list if is_path_in_public_seo_scope(f, ctx.d)]
+        asset_list = [f for f in asset_list if is_path_in_public_seo_scope(f, ctx.d)]
+
     shells, boundary, viewport_ref = [], None, None
-    for f in ui + ctx.code_files(JS_EXT):
+    for f in ui + code_list:
         text = ctx.repo.read(f) or ""
         if f in ui:
             is_og_route = "/og/" in f or "ImageResponse" in text
@@ -1672,7 +1696,7 @@ def d_frontend(ctx: Ctx, res: Result) -> None:
             boundary = boundary or f
         for m in re.finditer(r"import\s+(?:_|\*\s+as\s+_)\s+from\s+['\"]lodash['\"]|from\s+['\"]moment['\"]|import\s+\*\s+as\s+\w*Icons?\s+from", text):
             res.finding("FE-PERF-001", f, text.count("\n", 0, m.start()) + 1, "Wholesale import of a heavy library", "low", m.group(0))
-    for asset in ctx.app_files():
+    for asset in asset_list:
         low_a = asset.lower()
         if any(seg in low_a for seg in ("app-tests/", "visual-regression/", "screenshots/", "__screenshots__/", "/e2e/", "cypress/", "playwright/", ".storybook/")):
             continue
@@ -1705,43 +1729,7 @@ def d_frontend(ctx: Ctx, res: Result) -> None:
 
 @detector("seo")
 def d_seo(ctx: Ctx, res: Result) -> None:
-    if ctx.strong("noindex_app") and not ctx.strong("content_site"):
-        msg = "Application blocks indexing globally (noindex_app); public SEO checks do not apply."
-        for c in ("SEO-META-001", "SEO-CRAWL-001", "SEO-CRAWL-002", "SEO-CANON-001"):
-            res.na[c] = msg
-        return
-    files = ctx.app_files()
-    robots = [f for f in files if re.search(r"(?:^|/)(?:public/|static/)?robots\.txt$|(?:^|/)app/robots\.(?:t|j)s$|robots\.txt\.(?:t|j)s$", f)]
-    if robots:
-        t = ctx.repo.read(robots[0]) or ""
-        if robots[0].endswith(".txt") and re.search(r"(?im)^user-agent:\s*\*\s*$", t) and re.search(r"(?im)^disallow:\s*/\s*$", t):
-            res.finding("SEO-CRAWL-001", robots[0], 1, "robots.txt disallows the whole site", "high")
-        else:
-            res.observe("SEO-CRAWL-001", "robots configuration present", robots[0], 1, satisfies=True)
-    else:
-        res.finding("SEO-CRAWL-001", "(repository root)", 1, "No robots.txt or robots generator found", "medium")
-    sitemap = [f for f in files if re.search(r"sitemap[^/]*\.(?:xml|t|j)s?x?$|next-sitemap\.config", f)]
-    deps = " ".join(t["name"] for u in ctx.d["units"] for c in u["technologies"].values() for t in c)
-    if sitemap or re.search(r"sitemap", deps) or any("@astrojs/sitemap" in (ctx.repo.read(f) or "") for f in files if "astro.config" in f):
-        res.observe("SEO-CRAWL-002", "Sitemap generation present", (sitemap or [None])[0], 1, satisfies=True)
-    else:
-        res.finding("SEO-CRAWL-002", "(repository root)", 1, "No sitemap or sitemap generator found", "medium")
-    meta = canon = None
-    for f in [x for x in files if x.endswith(UI_EXT + JS_EXT)]:
-        text = ctx.repo.read(f) or ""
-        if not meta and re.search(r"export const metadata|generateMetadata|<meta\s+name=['\"]description|useHead\(|useSeoMeta|<svelte:head>|NextSeo|<Head>", text):
-            meta = f
-        if not canon and re.search(r"rel=['\"]canonical|canonical\s*:", text):
-            canon = f
-    if meta:
-        res.observe("SEO-META-001", "Page metadata API/tags in use", meta, 1)
-    else:
-        res.finding("SEO-META-001", "(repository root)", 1, "No page title/description metadata found", "medium")
-    if canon:
-        res.observe("SEO-CANON-001", "Canonical URLs declared", canon, 1)
-    else:
-        res.finding("SEO-CANON-001", "(repository root)", 1, "No canonical URL declarations found", "low")
-    res.coverage = "robots, sitemap, metadata and canonical declarations"
+    run_seo_detectors(ctx, res)
 
 
 LLM_CALL = re.compile(r"chat\.completions\.create\(|\.responses\.create\(|messages\.create\(|generateContent\(|generate_content\(|generateText\(|streamText\(|generateObject\(|"

@@ -11,12 +11,14 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
-from .util import (LANG_BY_EXT, Repo, evidence, find_all, is_agent_meta_path, is_containerfile_path,
-                   is_fixture_path, is_test_path, now_iso, TOOL_VERSION)
+from .util import (LANG_BY_EXT, Repo, evidence, extract_brace_block, find_all, is_agent_meta_path,
+                   is_containerfile_path, is_doc_path, is_error_html_page, is_error_template, is_fixture_path,
+                   is_generated_or_doc_html, is_non_app_path, is_test_path, now_iso, strip_code_and_html_comments,
+                   strip_nested_braces, TOOL_VERSION)
 
 # name -> (category, label, python_module_or_None)
 TECH: Dict[str, Tuple[str, str, Optional[str]]] = {
@@ -215,14 +217,27 @@ TECH: Dict[str, Tuple[str, str, Optional[str]]] = {
     "typescript": ("types", "TypeScript", None), "ruff": ("lint", "Ruff", "ruff"), "flake8": ("lint", "flake8", "flake8"),
     "pylint": ("lint", "pylint", "pylint"), "black": ("format", "Black", "black"), "mypy": ("types", "mypy", "mypy"),
     "pyright": ("types", "Pyright", None), "oxlint": ("lint", "oxlint", None),
-    # i18n / SEO helpers
-    "next-sitemap": ("seo", "next-sitemap", None), "next-seo": ("seo", "next-seo", None), "next-intl": ("i18n", "next-intl", None),
-    "i18next": ("i18n", "i18next", None), "react-i18next": ("i18n", "react-i18next", None),
+    # i18n / SEO / Commerce helpers
+    "next-sitemap": ("seo", "next-sitemap", None), "next-seo": ("seo", "next-seo", None),
+    "@nuxtjs/seo": ("seo", "Nuxt SEO", None), "nuxt-seo-kit": ("seo", "Nuxt SEO Kit", None),
+    "@astrojs/sitemap": ("seo", "Astro Sitemap", None), "@astrojs/rss": ("seo", "Astro RSS", None),
+    "sitemap": ("seo", "sitemap.js", None), "schema-dts": ("seo", "schema-dts", None),
+    "gatsby-plugin-sitemap": ("seo", "Gatsby Sitemap", None), "gatsby-plugin-robots-txt": ("seo", "Gatsby Robots", None),
+    "@vercel/og": ("seo", "Vercel OG", None), "satori": ("seo", "Satori OG", None),
+    "@unhead/vue": ("seo", "Unhead", None), "@unhead/react": ("seo", "Unhead", None),
+    "react-helmet": ("frontend_head", "React Helmet", None), "react-helmet-async": ("frontend_head", "React Helmet Async", None),
+    "next-intl": ("i18n", "next-intl", None), "i18next": ("i18n", "i18next", None),
+    "react-i18next": ("i18n", "react-i18next", None), "vue-i18n": ("i18n", "vue-i18n", None),
+    "@inlang/paraglide-js": ("i18n", "Paraglide i18n", None), "@inlang/paraglide-sveltekit": ("i18n", "Paraglide SvelteKit", None),
+    "django-modeltranslation": ("i18n", "django-modeltranslation", "modeltranslation"),
+    "@shopify/hydrogen": ("ecommerce", "Shopify Hydrogen", None), "@medusajs/medusa": ("ecommerce", "Medusa", None),
+    "@medusajs/js-sdk": ("ecommerce", "Medusa SDK", None), "saleor": ("ecommerce", "Saleor", "saleor"),
 }
 
 CATEGORY_SIGNALS = {
     "backend_framework": ["http_server"], "fullstack_framework": ["frontend_web", "http_server"],
     "frontend_framework": ["frontend_web"], "ssg": ["frontend_web", "content_site"], "cms": ["content_site"],
+    "seo": ["content_site"], "i18n": ["i18n_site"], "ecommerce": ["ecommerce"],
     "database_driver": ["database"], "orm": ["database"], "query_builder": ["database"], "baas": ["database", "auth"],
     "migrations_tool": ["database", "migrations"], "cache": ["cache"], "queue": ["background_jobs"],
     "scheduler": ["background_jobs"], "auth": ["auth"], "auth_jwt": ["auth", "jwt"], "session": ["auth", "cookies_session"],
@@ -255,8 +270,16 @@ SIGNAL_INDICATORS = {
     "github_actions": ".github/workflows/*.yml",
     "ci": "GitHub Actions, GitLab CI, CircleCI, Jenkinsfile, Azure Pipelines, Bitbucket Pipelines, Buildkite configs",
     "data_pipeline": "Airflow/Dagster/Prefect/dbt/Spark dependencies, dags/ folders, dbt_project.yml",
-    "content_site": "static site generators, CMS SDKs, content directories (content/, posts/, *.mdx)",
+    "content_site": "static site generators, CMS SDKs, content directories (content/, posts/, *.mdx), public SEO metadata/sitemaps",
     "noindex_app": "global X-Robots-Tag: noindex headers, root robots noindex metadata, or Disallow: / without public sitemap/content",
+    "i18n_site": "i18n packages (next-intl, i18next, vue-i18n, paraglide), framework i18n/locales config, [locale] routes, hreflang alternates",
+    "ecommerce": "e-commerce SDKs (Shopify Hydrogen, Medusa, Saleor), public catalog/product/shop routes, Product schema markup",
+    "ssr_ssg": "SSR/SSG framework usage (Next.js, Nuxt, Astro, Remix, SvelteKit, Gatsby, Docusaurus, VitePress, Eleventy)",
+    "csr_spa": "client-side SPA HTML shell (index.html with React/Vue/Svelte/Angular/Solid) without SSR/SSG framework",
+    "structured_data": "JSON-LD application/ld+json blocks, schema-dts usage, Schema.org builders",
+    "local_business": "LocalBusiness schema markup, store/location/branch route directories, PostalAddress/GeoCoordinates markup",
+    "video_content": "non-decorative <video> elements, YouTube/Vimeo/Mux/Cloudflare Stream embeds, VideoObject schema",
+    "hybrid_saas": "public content/SEO routes coexisting with authenticated/noindex app routes (/dashboard, /app, /admin)",
     "multitenant": "tenant/org/workspace identifiers in schemas, models and queries (tenant_id, organization_id, workspace_id)",
     "pii": "personal-data fields in schemas/models (email, phone, address, date_of_birth, national id numbers)",
     "cookies_session": "session middleware, Set-Cookie calls (res.cookie, set_cookie, cookies().set)",
@@ -326,17 +349,21 @@ def _js_root(spec: str) -> str:
     return "/".join(parts[:2]) if spec.startswith("@") else parts[0]
 
 
-def parse_manifest(repo: Repo, rel: str) -> Dict[str, str]:
-    """Return {dependency_name: version_spec} for a manifest. Best effort, never raises."""
+def parse_manifest_provenance(repo: Repo, rel: str) -> Tuple[Dict[str, str], Dict[str, Set[str]]]:
+    """Return ({dependency_name: version_spec}, {dependency_name: set_of_manifest_sections}). Best effort, never raises."""
     text = repo.read(rel) or ""
     name = Path(rel).name
     deps: Dict[str, str] = {}
+    sections: Dict[str, Set[str]] = defaultdict(set)
     try:
         if name == "package.json":
             data = json.loads(text or "{}")
-            for key in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+            for key in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
                 for k, v in (data.get(key) or {}).items():
-                    deps[k] = str(v)
+                    if k not in deps:
+                        deps[k] = str(v)
+                    sections[k].add(key)
+            return deps, dict(sections)
         elif name == "requirements.txt" or (name.startswith("requirements") and name.endswith(".txt")):
             for line in text.splitlines():
                 line = line.split("#")[0].strip()
@@ -388,6 +415,22 @@ def parse_manifest(repo: Repo, rel: str) -> Dict[str, str]:
                     deps[m.group(1).lower()] = m.group(2).strip() or "*"
     except (ValueError, AttributeError):  # best effort: a malformed manifest yields no dependencies
         pass
+    return deps, dict(sections)
+
+
+def parse_manifest_detailed(repo: Repo, rel: str) -> Tuple[Dict[str, str], Set[str]]:
+    """Return ({dependency_name: version_spec}, peer_only_names) for a manifest. Best effort, never raises."""
+    deps, sections = parse_manifest_provenance(repo, rel)
+    peer_only = {
+        k for k, secs in sections.items()
+        if "peerDependencies" in secs and not (secs & {"dependencies", "devDependencies", "optionalDependencies"})
+    }
+    return deps, peer_only
+
+
+def parse_manifest(repo: Repo, rel: str) -> Dict[str, str]:
+    """Return {dependency_name: version_spec} for a manifest. Best effort, never raises."""
+    deps, _ = parse_manifest_detailed(repo, rel)
     return deps
 
 
@@ -493,6 +536,699 @@ class SignalSet:
                 self.data[k]["strength"] = "strong"
 
 
+def _enclosing_rule_block(text: str, key_pos: int) -> str:
+    """Walk backward from a `source:`/`src:` key to its enclosing `{ ... }` object and return its full balanced body."""
+    i = key_pos - 1
+    depth = 0
+    in_q: Optional[str] = None
+    while i >= 0:
+        ch = text[i]
+        if in_q:
+            if ch == in_q and (i == 0 or text[i - 1] != "\\"):
+                in_q = None
+        else:
+            if ch in ("'", '"', "`"):
+                in_q = ch
+            elif ch == "}":
+                depth += 1
+            elif ch == "{":
+                if depth == 0:
+                    return extract_brace_block(text, i)
+                depth -= 1
+        i -= 1
+    return ""
+
+
+PUBLIC_SEO_ROLES = {"public_web", "static_html", "docs_site"}
+UNIT_SCOPED_SEO_SIGNALS = {
+    "content_site", "noindex_app", "i18n_site", "csr_spa", "ssr_ssg",
+    "ecommerce", "structured_data", "local_business", "video_content", "hybrid_saas",
+}
+
+
+def unit_is_public_seo(unit_info: Dict) -> bool:
+    """Authoritative single source of truth for whether a unit is a public SEO surface."""
+    if not isinstance(unit_info, dict):
+        return False
+    prof = unit_info.get("seo_profile") or {}
+    if "public_seo_eligible" in prof:
+        return bool(prof["public_seo_eligible"])
+    if "unit_role" in prof:
+        return prof["unit_role"] in PUBLIC_SEO_ROLES
+    # Backward-compatible fallback for synthetic test ledgers omitting public_seo_eligible/unit_role
+    sigs = unit_info.get("signals") or {}
+    content_sig = sigs.get("content_site")
+    noindex_sig = sigs.get("noindex_app")
+    content_st = content_sig.get("strength") if isinstance(content_sig, dict) else content_sig
+    noindex_st = noindex_sig.get("strength") if isinstance(noindex_sig, dict) else noindex_sig
+    arch = prof.get("archetype")
+    if noindex_st == "strong" and content_st != "strong":
+        return False
+    if arch in ("private_app", "shared_package", "documentation"):
+        return False
+    if content_st == "strong":
+        return True
+    return prof.get("rendering_mode") == "static_html" and int(prof.get("public_route_templates") or 0) > 0
+
+
+def public_seo_profiles(discovery: Dict) -> List[Dict]:
+    """Return seo_profile objects belonging exclusively to eligible public SEO units."""
+    return [
+        u["seo_profile"]
+        for u in (discovery.get("units") or [])
+        if u.get("seo_profile") and unit_is_public_seo(u)
+    ]
+
+
+def owning_unit(rel_path: str, units: List[Dict]) -> Optional[Dict]:
+    """Return the narrowest unit owning rel_path."""
+    norm = rel_path.replace("\\", "/").lstrip("./")
+    best: Optional[Dict] = None
+    best_len = -1
+    for u in units:
+        up = (u.get("path") or ".").strip("./")
+        if not up or up == ".":
+            if best is None:
+                best = u
+                best_len = 0
+        elif (norm == up or norm.startswith(up + "/")) and len(up) > best_len:
+            best = u
+            best_len = len(up)
+    return best
+
+
+def _unit_has_tech(unit_info: Optional[Dict], tech_name: str) -> bool:
+    if not isinstance(unit_info, dict):
+        return False
+    target = tech_name.lower()
+    for ts in (unit_info.get("technologies") or {}).values():
+        for t in (ts if isinstance(ts, list) else []):
+            if isinstance(t, dict) and str(t.get("name") or "").lower() == target:
+                return True
+            if isinstance(t, str) and target in t.lower():
+                return True
+    return False
+
+
+def is_unit_doc_artifact(rel_path: str, discovery: Dict) -> bool:
+    """True when rel_path sits inside a documentation folder of its owning unit (not a route or docs-unit source).
+
+    Preserves legitimate web routes under app/pages/routes (e.g. src/app/docs/page.tsx),
+    independent docs units (e.g. docs/package.json), and VitePress docs/ content/public files
+    when the root unit is a standalone VitePress docs_site.
+    """
+    norm = rel_path.replace("\\", "/").lstrip("./")
+    units = discovery.get("units") or []
+    owner = owning_unit(norm, units)
+    up = (owner.get("path") or ".").strip("./") if owner else ""
+    if up and (norm == up or norm.startswith(up + "/")):
+        unit_rel = norm[len(up) + 1:] if norm.startswith(up + "/") else ""
+    else:
+        unit_rel = norm
+    if not unit_rel or not is_doc_path(unit_rel):
+        return False
+    # Preserve real web routes like src/app/docs/getting-started/page.tsx or pages/docs/index.tsx.
+    if re.match(
+        r"^(?:src/)?(?:app|pages|routes)/(?:[^/]+/)*docs?/.+\.(?:t|j)sx?$|"
+        r"^(?:src/)?(?:app|pages|routes)/(?:[^/]+/)*docs?/.+\.(?:astro|svelte|vue)$",
+        unit_rel,
+        re.I,
+    ) and not re.search(r"(?:^|/)(?:api|migrations?|prisma)(?:/|$)|schema\.prisma$", unit_rel, re.I):
+        return False
+    prof = (owner.get("seo_profile") or {}) if owner else {}
+    if prof.get("unit_role") == "docs_site" and unit_rel.startswith("docs/"):
+        if prof.get("vitepress_docs_dir") or _unit_has_tech(owner, "vitepress"):
+            if not re.search(r"(?:^|/)(?:migrations?|prisma)(?:/|$)|schema\.prisma$|\.sql$", unit_rel, re.I):
+                return False
+    return True
+
+
+def is_path_in_public_seo_scope(rel_path: str, discovery: Dict) -> bool:
+    """Authoritative filter determining whether rel_path belongs to a public SEO audit surface.
+
+    Includes eligible public units and shared-package files imported by them.
+    Excludes private noindex apps, private CSR dashboards, documentation/coverage HTML,
+    documentation-directory artifacts, ambiguous units (when public units exist), and
+    unimported shared packages.
+    """
+    if is_generated_or_doc_html(rel_path):
+        return False
+    if is_unit_doc_artifact(rel_path, discovery):
+        return False
+    norm = rel_path.replace("\\", "/").lstrip("./")
+    if norm in set(discovery.get("public_shared_files") or []):
+        return True
+    units = discovery.get("units") or []
+    if not units:
+        return True
+    owner = owning_unit(norm, units)
+    if owner is None:
+        return False
+    if unit_is_public_seo(owner):
+        prefixes = (owner.get("seo_profile") or {}).get("noindex_layout_prefixes") or []
+        if prefixes and any(norm.startswith(p) for p in prefixes):
+            return False
+        return True
+    # Preserve standalone ambiguous SSR unit inspection only when no confirmed public unit exists
+    # and the unit is not explicitly private, a shared package, or an unclassified CSR SPA.
+    prof = owner.get("seo_profile") or {}
+    role = prof.get("unit_role")
+    has_any_public = any(unit_is_public_seo(u) for u in units)
+    if not has_any_public and role == "ambiguous" and prof.get("rendering_mode") != "csr_spa":
+        prefixes = prof.get("noindex_layout_prefixes") or []
+        if prefixes and any(norm.startswith(p) for p in prefixes):
+            return False
+        return True
+    return False
+
+
+_MODULE_SRC_EXTS = (".tsx", ".ts", ".jsx", ".js", ".mts", ".mjs", ".cjs", ".vue", ".svelte", ".astro")
+_JS_TS_MAP_EXT = {".js": (".ts", ".tsx", ".js", ".jsx"), ".jsx": (".tsx", ".jsx"), ".mjs": (".mts", ".mjs"), ".cjs": (".cts", ".cjs")}
+
+
+def _strip_jsonc(raw: str) -> str:
+    """Strip // and /* */ comments outside JSON strings and drop trailing commas."""
+    out: List[str] = []
+    i, n = 0, len(raw)
+    while i < n:
+        ch = raw[i]
+        if ch == '"':
+            out.append(ch)
+            i += 1
+            while i < n:
+                c2 = raw[i]
+                out.append(c2)
+                if c2 == "\\" and i + 1 < n:
+                    out.append(raw[i + 1])
+                    i += 2
+                    continue
+                if c2 == '"':
+                    i += 1
+                    break
+                i += 1
+            continue
+        if raw.startswith("//", i):
+            nl = raw.find("\n", i)
+            i = n if nl == -1 else nl
+            continue
+        if raw.startswith("/*", i):
+            end = raw.find("*/", i + 2)
+            i = n if end == -1 else end + 2
+            continue
+        out.append(ch)
+        i += 1
+    return re.sub(r",\s*([}\]])", r"\1", "".join(out))
+
+
+def load_tsconfig_aliases(repo: Repo, unit_base: str, cache: Optional[Dict[str, Tuple[str, List[Tuple[str, List[str]]]]]] = None) -> Tuple[str, List[Tuple[str, List[str]]]]:
+    """Load compilerOptions baseUrl and paths from tsconfig.json/jsconfig.json (shallow extends supported)."""
+    key = unit_base.strip("/")
+    if cache is not None and key in cache:
+        return cache[key]
+
+    def _read_cfg(cfg_path: str, depth: int = 0) -> Tuple[str, List[Tuple[str, List[str]]]]:
+        if depth > 4:
+            return "", []
+        raw = repo.read(cfg_path)
+        if not raw:
+            return "", []
+        try:
+            data = json.loads(_strip_jsonc(raw))
+        except ValueError:
+            return "", []
+        if not isinstance(data, dict):
+            return "", []
+        cfg_dir = os.path.dirname(cfg_path).replace("\\", "/")
+        base_url = ""
+        paths_list: List[Tuple[str, List[str]]] = []
+        ext = data.get("extends")
+        if isinstance(ext, str) and ext.startswith("."):
+            ext_path = os.path.normpath(os.path.join(cfg_dir, ext)).replace("\\", "/").lstrip("./")
+            for cand in (ext_path, ext_path + ".json"):
+                if repo.read(cand) is not None:
+                    base_url, paths_list = _read_cfg(cand, depth + 1)
+                    break
+        co = data.get("compilerOptions") or {}
+        if isinstance(co, dict):
+            if isinstance(co.get("baseUrl"), str) and co["baseUrl"]:
+                base_url = os.path.normpath(os.path.join(cfg_dir, co["baseUrl"])).replace("\\", "/").strip("./")
+            raw_paths = co.get("paths")
+            if isinstance(raw_paths, dict):
+                anchor = base_url if base_url and base_url != "." else cfg_dir
+                merged: Dict[str, List[str]] = dict(paths_list)
+                for pat, targets in raw_paths.items():
+                    if not isinstance(pat, str) or not isinstance(targets, list):
+                        continue
+                    norm_targets: List[str] = []
+                    for t in targets:
+                        if not isinstance(t, str):
+                            continue
+                        joined = os.path.normpath(os.path.join(anchor, t)).replace("\\", "/").lstrip("./")
+                        norm_targets.append(joined)
+                    if norm_targets:
+                        merged[pat] = norm_targets
+                paths_list = list(merged.items())
+        return base_url, paths_list
+
+    res: Tuple[str, List[Tuple[str, List[str]]]] = ("", [])
+    search_bases = [key] if key else [""]
+    if key:
+        # Also allow root tsconfig.json fallback when unit tsconfig omits paths.
+        search_bases.append("")
+    merged_base = ""
+    merged_paths: List[Tuple[str, List[str]]] = []
+    seen_pats: Set[str] = set()
+    for sb in search_bases:
+        for fname in ("tsconfig.json", "jsconfig.json"):
+            cpath = f"{sb}/{fname}" if sb else fname
+            if repo.read(cpath) is None:
+                continue
+            bu, pl = _read_cfg(cpath)
+            if bu and not merged_base:
+                merged_base = bu
+            for pat, tgs in pl:
+                if pat not in seen_pats:
+                    seen_pats.add(pat)
+                    merged_paths.append((pat, tgs))
+            break
+    res = (merged_base, merged_paths)
+    if cache is not None:
+        cache[key] = res
+    return res
+
+
+def _extract_export_target(node: Any) -> Optional[str]:
+    if isinstance(node, str):
+        return node
+    if isinstance(node, dict):
+        for cond in ("source", "import", "default", "require"):
+            if cond in node:
+                hit = _extract_export_target(node[cond])
+                if hit:
+                    return hit
+        for k, v in node.items():
+            if k == "types":
+                continue
+            hit = _extract_export_target(v)
+            if hit:
+                return hit
+    if isinstance(node, list):
+        for item in node:
+            hit = _extract_export_target(item)
+            if hit:
+                return hit
+    return None
+
+
+def _resolve_package_exports(pkg_json: Dict[str, Any], subpath: str) -> List[str]:
+    exports = pkg_json.get("exports")
+    if not exports:
+        return []
+    targets: List[str] = []
+    norm_key = "." if not subpath else "./" + subpath.lstrip("./")
+    if isinstance(exports, str):
+        if norm_key == ".":
+            targets.append(exports)
+    elif isinstance(exports, dict):
+        # Conditional root exports map (no "./" keys)
+        if not any(k.startswith("./") or k == "." for k in exports):
+            if norm_key == ".":
+                hit = _extract_export_target(exports)
+                if hit:
+                    targets.append(hit)
+        else:
+            if norm_key in exports:
+                hit = _extract_export_target(exports[norm_key])
+                if hit:
+                    targets.append(hit)
+            else:
+                for pat, val in exports.items():
+                    if "*" in pat and norm_key.startswith(pat.split("*", 1)[0]):
+                        pre, post = pat.split("*", 1)
+                        if post and not norm_key.endswith(post):
+                            continue
+                        mid = norm_key[len(pre): len(norm_key) - len(post) if post else len(norm_key)]
+                        raw_t = _extract_export_target(val)
+                        if raw_t:
+                            targets.append(raw_t.replace("*", mid))
+    return [t.lstrip("./") for t in targets if isinstance(t, str) and t]
+
+
+def resolve_rel_module(repo: Repo, base_dir: str, rel_spec: str) -> List[str]:
+    norm = os.path.normpath(os.path.join(base_dir, rel_spec)).replace("\\", "/").lstrip("./")
+    candidates: List[str] = [norm]
+    root_no_ext, ext = os.path.splitext(norm)
+    if ext in _JS_TS_MAP_EXT:
+        for alt in _JS_TS_MAP_EXT[ext]:
+            candidates.append(root_no_ext + alt)
+    for e in _MODULE_SRC_EXTS:
+        candidates.append(norm + e)
+    for e in _MODULE_SRC_EXTS:
+        candidates.append(norm + "/index" + e)
+    hits: List[str] = []
+    for o in candidates:
+        if o and not o.startswith("../") and repo.read(o) is not None and o not in hits:
+            hits.append(o)
+    return hits
+
+
+def build_workspace_pkg_index(repo: Repo, unit_infos: Optional[List[Dict]] = None) -> Tuple[Dict[str, str], Dict[str, Dict[str, Any]]]:
+    """Index workspace package names to directory paths and parsed package.json objects."""
+    pkg_by_name: Dict[str, str] = {}
+    pkg_meta: Dict[str, Dict[str, Any]] = {}
+    dirs: List[str] = []
+    if unit_infos:
+        dirs = [u["path"].strip("/") for u in unit_infos if u.get("path") not in (None, "", ".")]
+    else:
+        for f in repo.files:
+            if f.endswith("/package.json") and "/node_modules/" not in f:
+                dirs.append(os.path.dirname(f))
+    for up in dict.fromkeys(dirs):
+        raw_pkg = repo.read(f"{up}/package.json")
+        if not raw_pkg:
+            continue
+        try:
+            pj = json.loads(raw_pkg)
+        except ValueError:
+            continue
+        if not isinstance(pj, dict):
+            continue
+        pname = pj.get("name")
+        if isinstance(pname, str) and pname:
+            pkg_by_name[pname] = up
+            pkg_meta[up] = pj
+    return pkg_by_name, pkg_meta
+
+
+def resolve_module_spec(
+    repo: Repo,
+    from_file: str,
+    spec: str,
+    unit_base: str,
+    pkg_by_name: Dict[str, str],
+    pkg_meta: Dict[str, Dict[str, Any]],
+    tsconfig_cache: Dict[str, Tuple[str, List[Tuple[str, List[str]]]]],
+) -> List[str]:
+    """Resolve relative, workspace package (with exports), and tsconfig path alias imports."""
+    if not spec or spec.startswith(("http://", "https://", "data:", "node:")):
+        return []
+    fdir = os.path.dirname(from_file).replace("\\", "/")
+    if spec.startswith("."):
+        return resolve_rel_module(repo, fdir, spec)
+    if spec.startswith("/") and not spec.startswith("//"):
+        return resolve_rel_module(repo, unit_base, spec.lstrip("/"))
+
+    hits: List[str] = []
+    # 1. Workspace package name import (@acme/ui or @acme/ui/Card)
+    matched_pkg: Optional[str] = None
+    sub_pkg = ""
+    for pname, pdir_u in pkg_by_name.items():
+        if spec == pname or spec.startswith(pname + "/"):
+            matched_pkg = pdir_u
+            sub_pkg = spec[len(pname):].lstrip("/")
+            break
+    if matched_pkg:
+        pj = pkg_meta.get(matched_pkg) or {}
+        exp_targets = _resolve_package_exports(pj, sub_pkg)
+        for et in exp_targets:
+            hits.extend(resolve_rel_module(repo, matched_pkg, et))
+            # If export points to dist/*.js, also probe matching src/* source file.
+            if et.startswith(("dist/", "build/")):
+                src_alt = re.sub(r"^(?:dist|build)/", "src/", et)
+                hits.extend(resolve_rel_module(repo, matched_pkg, src_alt))
+        if sub_pkg:
+            for base_sub in (sub_pkg, f"src/{sub_pkg}"):
+                hits.extend(resolve_rel_module(repo, matched_pkg, base_sub))
+        else:
+            for k in ("source", "module", "main"):
+                val = pj.get(k)
+                if isinstance(val, str) and val:
+                    rel_e = val.lstrip("./")
+                    hits.extend(resolve_rel_module(repo, matched_pkg, rel_e))
+                    if rel_e.startswith(("dist/", "build/")):
+                        hits.extend(resolve_rel_module(repo, matched_pkg, re.sub(r"^(?:dist|build)/", "src/", rel_e)))
+            for fallback_e in ("src/index", "index", "src/components/index"):
+                hits.extend(resolve_rel_module(repo, matched_pkg, fallback_e))
+        return list(dict.fromkeys(hits))
+
+    # 2. tsconfig.json / jsconfig.json paths aliases and baseUrl
+    base_url, path_rules = load_tsconfig_aliases(repo, unit_base, tsconfig_cache)
+    for pat, targets in path_rules:
+        if pat == spec:
+            for t in targets:
+                hits.extend(resolve_rel_module(repo, "", t))
+        elif "*" in pat:
+            pre, post = pat.split("*", 1)
+            if spec.startswith(pre) and (not post or spec.endswith(post)):
+                mid = spec[len(pre): len(spec) - len(post) if post else len(spec)]
+                for t in targets:
+                    hits.extend(resolve_rel_module(repo, "", t.replace("*", mid)))
+    if not hits and base_url and base_url != ".":
+        hits.extend(resolve_rel_module(repo, base_url, spec))
+    # 3. Convention fallback for `@/` and `~/` aliases when tsconfig/jsconfig omits paths
+    if not hits and spec.startswith(("@/", "~/")):
+        sub = spec[2:].lstrip("/")
+        roots = [f"{unit_base}/src" if unit_base else "src", unit_base, "src", ""]
+        for r in dict.fromkeys(roots):
+            hits.extend(resolve_rel_module(repo, r, sub))
+    return list(dict.fromkeys(hits))
+
+
+def _parse_js_deps(clean_txt: str) -> Tuple[List[Tuple[str, Optional[Set[str]]]], List[Tuple[str, bool, Optional[Dict[str, str]]]]]:
+    """Parse JS/TS static imports, dynamic imports, requires, and re-exports (multiline safe)."""
+    imports: List[Tuple[str, Optional[Set[str]]]] = []
+    reexports: List[Tuple[str, bool, Optional[Dict[str, str]]]] = []
+    covered_spans: List[Tuple[int, int]] = []
+
+    # 1. Re-exports: export * from '...', export { A, B as C } from '...'
+    for em in re.finditer(r"""\bexport\s+(?:type\s+)?(\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{([^}]*)\})\s+from\s+(['"])([^'"]+)\3""", clean_txt, re.S):
+        covered_spans.append((em.start(), em.end()))
+        spec = em.group(4)
+        if em.group(1).startswith("*"):
+            reexports.append((spec, True, None))
+        else:
+            mapping: Dict[str, str] = {}
+            for raw_item in (em.group(2) or "").split(","):
+                item = re.sub(r"^\s*type\s+", "", raw_item.strip())
+                if not item:
+                    continue
+                if re.search(r"\s+as\s+", item):
+                    local_n, exp_n = re.split(r"\s+as\s+", item, maxsplit=1)
+                    mapping[exp_n.strip()] = local_n.strip()
+                else:
+                    mapping[item] = item
+            reexports.append((spec, False, mapping))
+
+    # 2. Static imports: import [Def,] [{ A, B as C } | * as NS] from 'spec'
+    for im in re.finditer(r"""\bimport\s+(?:type\s+)?([\s\S]*?)\s+from\s+(['"])([^'"]+)\2""", clean_txt):
+        clause = im.group(1).strip()
+        # Guard against matching across statements (e.g., stray 'import' before ';')
+        if ";" in clause or "\n\n" in clause:
+            continue
+        covered_spans.append((im.start(), im.end()))
+        spec = im.group(3)
+        if re.search(r"\*\s+as\s+", clause):
+            imports.append((spec, None))
+            continue
+        names: Set[str] = set()
+        brace_m = re.search(r"\{([^}]*)\}", clause, re.S)
+        if brace_m:
+            for raw_item in brace_m.group(1).split(","):
+                item = re.sub(r"^\s*type\s+", "", raw_item.strip())
+                if not item:
+                    continue
+                local_src = re.split(r"\s+as\s+", item, maxsplit=1)[0].strip()
+                if local_src:
+                    names.add(local_src)
+        outside = re.sub(r"\{[^}]*\}", "", clause, flags=re.S).strip(" ,")
+        if outside:
+            names.add("default")
+        imports.append((spec, names or None))
+
+    def _in_covered(pos: int) -> bool:
+        return any(s <= pos < e for s, e in covered_spans)
+
+    # 3. Dynamic import('...'), require('...'), side-effect import '...'
+    for dm in re.finditer(r"""(?:\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)(['"])([^'"]+)\1""", clean_txt):
+        if _in_covered(dm.start()):
+            continue
+        imports.append((dm.group(2), None))
+    return imports, reexports
+
+
+def resolve_imported_ui_files(
+    repo: Repo,
+    from_file: str,
+    unit_base: str,
+    pkg_by_name: Optional[Dict[str, str]] = None,
+    pkg_meta: Optional[Dict[str, Dict[str, Any]]] = None,
+    tsconfig_cache: Optional[Dict[str, Tuple[str, List[Tuple[str, List[str]]]]]] = None,
+    *,
+    max_depth: int = 6,
+    max_files: int = 24,
+) -> List[str]:
+    """Transitively resolve UI/component files imported by `from_file` with cycle and barrel support."""
+    if pkg_by_name is None or pkg_meta is None:
+        pkg_by_name, pkg_meta = build_workspace_pkg_index(repo)
+    ts_cache = tsconfig_cache if tsconfig_cache is not None else {}
+    raw = repo.read(from_file) or ""
+    clean = strip_code_and_html_comments(raw)
+    root_imports, _ = _parse_js_deps(clean)
+    queue: deque[Tuple[str, Optional[Set[str]], int]] = deque()
+    visited: Set[Tuple[str, Optional[Tuple[str, ...]]]] = set()
+    out: List[str] = []
+
+    def _enqueue(fpath: str, needed: Optional[Set[str]], depth: int) -> None:
+        if depth > max_depth or len(out) >= max_files:
+            return
+        if is_test_path(fpath) or is_fixture_path(fpath):
+            return
+        key = (fpath, tuple(sorted(needed)) if needed is not None else None)
+        if key in visited or (fpath, None) in visited:
+            return
+        visited.add(key)
+        queue.append((fpath, needed, depth))
+
+    for spec, names in root_imports:
+        for tgt in resolve_module_spec(repo, from_file, spec, unit_base, pkg_by_name, pkg_meta, ts_cache):
+            _enqueue(tgt, names, 1)
+
+    while queue and len(out) < max_files:
+        cur, needed, depth = queue.popleft()
+        cur_txt = strip_code_and_html_comments(repo.read(cur) or "")
+        cur_imports, cur_reexports = _parse_js_deps(cur_txt)
+        cur_unit_base = os.path.dirname(cur).replace("\\", "/")
+        for pname, pdir_u in pkg_by_name.items():
+            if cur == pdir_u or cur.startswith(pdir_u + "/"):
+                cur_unit_base = pdir_u
+                break
+        else:
+            cur_unit_base = unit_base
+
+        # If this looks like a pure barrel, selectively follow only matched re-exports.
+        has_local_body = bool(re.search(r"\b(?:function|class|const|let|var)\s+[A-Za-z_$]|<[A-Za-z]", cur_txt))
+        is_pure_barrel = bool(cur_reexports) and not has_local_body
+        if cur not in out and not is_pure_barrel:
+            out.append(cur)
+        elif cur not in out and needed is None:
+            out.append(cur)
+
+        for spec, is_star, mapping in cur_reexports:
+            next_needed: Optional[Set[str]] = needed
+            if not is_star and mapping is not None:
+                if needed is not None:
+                    matched_locals = {mapping[n] for n in needed if n in mapping}
+                    if not matched_locals:
+                        continue
+                    next_needed = matched_locals
+                else:
+                    next_needed = set(mapping.values())
+            for tgt in resolve_module_spec(repo, cur, spec, cur_unit_base, pkg_by_name, pkg_meta, ts_cache):
+                _enqueue(tgt, next_needed, depth + 1)
+
+        # Follow internal imports of matched non-barrel component files transitively.
+        if not is_pure_barrel:
+            for spec, names in cur_imports:
+                for tgt in resolve_module_spec(repo, cur, spec, cur_unit_base, pkg_by_name, pkg_meta, ts_cache):
+                    _enqueue(tgt, names, depth + 1)
+    return out
+
+
+def _resolve_public_shared_files(repo: Repo, unit_infos: List[Dict]) -> Tuple[Set[str], Dict[str, List[str]]]:
+    """Trace shared-package files demonstrably imported by eligible public SEO units."""
+    shared_units = [
+        u for u in unit_infos
+        if (u.get("seo_profile") or {}).get("unit_role") == "shared_package" and u.get("path") not in (None, "", ".")
+    ]
+    pub_units = [u for u in unit_infos if unit_is_public_seo(u)]
+    if not shared_units or not pub_units:
+        return set(), {}
+
+    pkg_by_name, pkg_meta = build_workspace_pkg_index(repo, shared_units)
+    shared_paths = tuple(u["path"].strip("/") + "/" for u in shared_units)
+    ts_cache: Dict[str, Tuple[str, List[Tuple[str, List[str]]]]] = {}
+
+    def _in_shared(path: str) -> bool:
+        return any(path.startswith(sp) for sp in shared_paths)
+
+    def _owner_shared_base(path: str) -> str:
+        for sp in shared_paths:
+            if path.startswith(sp):
+                return sp.rstrip("/")
+        return ""
+
+    all_shared: Set[str] = set()
+    by_pub_unit: Dict[str, List[str]] = {}
+    for pu in pub_units:
+        pup = pu["path"]
+        unit_base = "" if pup == "." else pup.strip("/")
+        pub_files = [
+            f for f in repo.source_files(unit_base)
+            if not is_test_path(f) and not is_fixture_path(f)
+        ]
+        # Skip files belonging to nested child units when pup == '.'
+        if pup == ".":
+            child_pfx = tuple(u["path"].rstrip("/") + "/" for u in unit_infos if u["path"] != ".")
+            pub_files = [f for f in pub_files if not f.startswith(child_pfx)]
+        ni_pfx = tuple((pu.get("seo_profile") or {}).get("noindex_layout_prefixes") or [])
+        if ni_pfx:
+            pub_files = [f for f in pub_files if not f.startswith(ni_pfx)]
+
+        pub_hits: List[str] = []
+        queue: deque[Tuple[str, Optional[Set[str]], int]] = deque()
+        visited: Set[Tuple[str, Optional[Tuple[str, ...]]]] = set()
+
+        def _enqueue(fpath: str, needed: Optional[Set[str]], depth: int) -> None:
+            if depth > 8 or not _in_shared(fpath) or len(pub_hits) >= 128:
+                return
+            if is_test_path(fpath) or is_fixture_path(fpath):
+                return
+            key = (fpath, tuple(sorted(needed)) if needed is not None else None)
+            if key in visited or (fpath, None) in visited:
+                return
+            visited.add(key)
+            queue.append((fpath, needed, depth))
+
+        for pf in pub_files:
+            ptxt = strip_code_and_html_comments(repo.read(pf) or "")
+            p_imports, _ = _parse_js_deps(ptxt)
+            for spec, names in p_imports:
+                for tgt in resolve_module_spec(repo, pf, spec, unit_base, pkg_by_name, pkg_meta, ts_cache):
+                    _enqueue(tgt, names, 0)
+
+        while queue:
+            cur, needed, depth = queue.popleft()
+            if cur not in pub_hits:
+                pub_hits.append(cur)
+                all_shared.add(cur)
+            cur_txt = strip_code_and_html_comments(repo.read(cur) or "")
+            cur_imports, cur_reexports = _parse_js_deps(cur_txt)
+            cur_base = _owner_shared_base(cur)
+
+            for spec, is_star, mapping in cur_reexports:
+                next_needed: Optional[Set[str]] = needed
+                if not is_star and mapping is not None:
+                    if needed is not None:
+                        matched_locals = {mapping[n] for n in needed if n in mapping}
+                        if not matched_locals:
+                            continue
+                        next_needed = matched_locals
+                    else:
+                        next_needed = set(mapping.values())
+                for tgt in resolve_module_spec(repo, cur, spec, cur_base, pkg_by_name, pkg_meta, ts_cache):
+                    _enqueue(tgt, next_needed, depth + 1)
+
+            # Follow imports inside reached implementation files (skipping pure barrel re-export-only lines).
+            has_local_def = bool(re.search(r"\b(?:function|class|const|let|var|return)\b|<[A-Za-z]", cur_txt))
+            if needed is None or has_local_def:
+                for spec, names in cur_imports:
+                    for tgt in resolve_module_spec(repo, cur, spec, cur_base, pkg_by_name, pkg_meta, ts_cache):
+                        _enqueue(tgt, names, depth + 1)
+        if pub_hits:
+            by_pub_unit[pup] = pub_hits
+    return all_shared, by_pub_unit
+
+
 def discover(root: str, repo: Optional[Repo] = None) -> Dict:
     repo = repo or Repo(root)
     units = find_units(repo)
@@ -501,13 +1237,81 @@ def discover(root: str, repo: Optional[Repo] = None) -> Dict:
         "root": repo.root, "git": repo.git, "file_count": len(repo.files), "units": [],
     }
     all_signals = SignalSet()
+    unit_infos: List[Dict] = []
     for unit in units:
         info = _discover_unit(repo, unit, units)
-        if unit != "." or info["manifests"] or info["source_files"]:
+        unit_infos.append(info)
+        sp = info.get("seo_profile") or {}
+        has_public_html = sp.get("unit_role") == "static_html" and (sp.get("public_route_templates") or 0) > 0
+        if unit != "." or info["manifests"] or info["source_files"] or has_public_html or sp.get("seo_artifacts"):
             result["units"].append(info)
+
+    # Resolve cross-unit shared package imports used by eligible public units.
+    public_shared_files, pub_shared_by_unit = _resolve_public_shared_files(repo, unit_infos)
+    result["public_shared_files"] = sorted(public_shared_files)
+    if pub_shared_by_unit:
+        for info in unit_infos:
+            used_shared = pub_shared_by_unit.get(info["path"])
+            if not used_shared:
+                continue
+            info["seo_profile"]["imported_shared_files"] = used_shared
+            unit_sig = info["signals"]
+            for sf in used_shared:
+                stxt = repo.read(sf) or ""
+                if re.search(r"application/ld\+json", stxt):
+                    unit_sig.setdefault("structured_data", {"strength": "strong", "evidence": []})
+                    unit_sig["structured_data"]["strength"] = "strong"
+                    unit_sig["structured_data"]["evidence"].append(
+                        evidence("file", sf + ":1", note="JSON-LD structured data in shared component imported by public unit", source="discover")
+                    )
+                if re.search(r"""['"]LocalBusiness['"]|PostalAddress|OpeningHoursSpecification""", stxt):
+                    unit_sig.setdefault("local_business", {"strength": "strong", "evidence": []})
+                    unit_sig["local_business"]["strength"] = "strong"
+                    unit_sig["local_business"]["evidence"].append(
+                        evidence("file", sf + ":1", note="LocalBusiness schema in shared component imported by public unit", source="discover")
+                    )
+                if re.search(r"""['"]Product['"]""", stxt) and re.search(r"application/ld\+json|schema\.org", stxt):
+                    unit_sig.setdefault("ecommerce", {"strength": "strong", "evidence": []})
+                    unit_sig["ecommerce"]["strength"] = "strong"
+                    unit_sig["ecommerce"]["evidence"].append(
+                        evidence("file", sf + ":1", note="Product schema in shared component imported by public unit", source="discover")
+                    )
+                if re.search(r"""['"]VideoObject['"]|youtube\.com/embed|player\.vimeo\.com|stream\.mux\.com|videodelivery\.net""", stxt):
+                    unit_sig.setdefault("video_content", {"strength": "strong", "evidence": []})
+                    unit_sig["video_content"]["strength"] = "strong"
+                    unit_sig["video_content"]["evidence"].append(
+                        evidence("file", sf + ":1", note="Embedded video/VideoObject in shared component imported by public unit", source="discover")
+                    )
+
+    # Monorepo isolation: use authoritative unit_is_public_seo classification so private noindex apps,
+    # private CSR dashboards, unimported shared packages, and ambiguous sub-units cannot leak any
+    # unit-scoped SEO signal (including hybrid_saas, csr_spa, i18n_site, structured_data, etc.)
+    # into unrelated public units or repo-wide SEO signals.
+    public_seo_units = [u for u in unit_infos if unit_is_public_seo(u)]
+    has_any_private_noindex = any((u["signals"].get("noindex_app") or {}).get("strength") == "strong" for u in unit_infos)
+    suppress_repo_noindex = bool(public_seo_units and has_any_private_noindex)
+
+    for info in unit_infos:
+        is_pub = unit_is_public_seo(info)
+        role = (info.get("seo_profile") or {}).get("unit_role")
         for k, v in info["signals"].items():
+            if k in UNIT_SCOPED_SEO_SIGNALS:
+                if public_seo_units:
+                    if not is_pub:
+                        continue
+                else:
+                    # Without any public SEO unit, still block shared_package and private_csr_app
+                    # from fabricating public/SPA SEO signals at repository level.
+                    if role in ("shared_package", "private_csr_app") and k != "noindex_app":
+                        continue
+                    if role == "ambiguous" and k in ("content_site", "csr_spa", "ssr_ssg") and v["strength"] == "strong":
+                        continue
             for ev in v["evidence"]:
                 all_signals.add(k, v["strength"], ev)
+
+    if suppress_repo_noindex:
+        all_signals.data.pop("noindex_app", None)
+
     repo_sig = _repo_level_signals(repo)
     all_signals.merge(repo_sig)
     result["repo_signals"] = repo_sig.data
@@ -523,52 +1327,481 @@ def discover(root: str, repo: Optional[Repo] = None) -> Dict:
     return result
 
 
-def _detect_global_noindex(
+def _strip_js_comments(text: str) -> str:
+    """Remove JS/TS comments outside string literals and inline JSX text while keeping line numbers."""
+    return strip_code_and_html_comments(text, is_html=False)
+
+
+def _strip_html_comments(text: str) -> str:
+    """Remove HTML comments while preserving line numbers."""
+    return strip_code_and_html_comments(text, is_html=True)
+
+
+def _find_robots_noindex_matches(clean_text: str) -> List[int]:
+    """Return character offsets of robots noindex directives outside comments."""
+    hits: List[int] = []
+    for m in re.finditer(
+        r"<meta\b[^>]+name\s*=\s*['\"]robots['\"][^>]+content\s*=\s*['\"][^'\"]*noindex"
+        r"|<meta\b[^>]+content\s*=\s*['\"][^'\"]*noindex[^>]+name\s*=\s*['\"]robots['\"]"
+        r"|\brobots\s*:\s*['\"][^'\"]*noindex",
+        clean_text,
+        re.I,
+    ):
+        hits.append(m.start())
+    for m in re.finditer(r"\brobots\s*:\s*\{", clean_text):
+        top_body = strip_nested_braces(extract_brace_block(clean_text, m.end() - 1))
+        if re.search(r"\bindex\s*:\s*false\b", top_body):
+            hits.append(m.start())
+    return sorted(set(hits))
+
+
+def _is_robots_meta_noindex(text: str) -> bool:
+    """Detect `robots: { ..., index: false }` including nested keys like `googleBot: { ... }`."""
+    clean = _strip_js_comments(text)
+    for m in re.finditer(r"\brobots\s*:\s*\{", clean):
+        top_body = strip_nested_braces(extract_brace_block(clean, m.end() - 1))
+        if re.search(r"\bindex\s*:\s*false\b", top_body):
+            return True
+    return False
+
+
+def _is_broad_root_header_source(src_pat: str) -> bool:
+    """Match Next.js/hosting root header paths (including chained negative-lookahead /((?!_next)(?!img).*)) while skipping public/admin exclusions."""
+    if src_pat in ("/", "/*", "/(.*)", "/:path*", "/:path(.*)") or src_pat.startswith(("/(.*)", "/:path*", "/:path(.*)", "/*")):
+        return True
+    m_neg = re.match(r"^/(?:\:path)?\(((?:\(\?![^)]+\))+).*?\)\*?\$?$", src_pat)
+    if m_neg:
+        excl = m_neg.group(1).lower()
+        if any(pub in excl for pub in ("marketing", "blog", "docs", "shop", "products", "pricing")):
+            return False
+        return True
+    return False
+
+
+def _env_guard_polarity(clean_text: str, pos: int) -> str:
+    """Classify surrounding deployment environment conditionals as preview, production, uncertain, or unconditional."""
+    prefix = clean_text[max(0, pos - 480):pos]
+    env_pat = (
+        r"\b(?:VERCEL_ENV|NODE_ENV|ENVIRONMENT|CONTEXT|CF_PAGES_BRANCH|APP_ENV|IS_PROD|isProd|isProduction|isPreview)\b"
+        r"|process\.env\.[A-Z0-9_]*(?:ENV|PROD|PREVIEW|NOINDEX|INDEX|STAGE|STAGING|MODE)"
+        r"|hostname\.(?:includes|endsWith|startsWith)"
+    )
+    if not re.search(env_pat, prefix):
+        return "unconditional"
+
+    stmt_tail = re.split(r";|\breturn\b|=>", prefix)[-1]
+    if re.search(env_pat, stmt_tail) and "?" in stmt_tail:
+        m_env = list(re.finditer(env_pat, stmt_tail))[-1]
+        q_idx = stmt_tail.find("?", m_env.start())
+        if q_idx != -1:
+            cond_part = stmt_tail[:q_idx]
+            after_q = stmt_tail[q_idx + 1:]
+            in_else = ":" in after_q
+            is_prev_cond = bool(re.search(
+                r"(?:VERCEL_ENV|NODE_ENV|CONTEXT|CF_PAGES_BRANCH|APP_ENV)\s*!==?\s*['\"]production['\"]|"
+                r"(?:VERCEL_ENV|NODE_ENV|CONTEXT|CF_PAGES_BRANCH|APP_ENV)\s*===?\s*['\"](?:preview|staging|development|deploy-preview|branch-deploy)['\"]|"
+                r"!\s*(?:IS_PROD|isProd|isProduction)\b|\bisPreview\b|"
+                r"hostname\.(?:includes|endsWith|startsWith)\(['\"](?:preview|staging|vercel\.app|netlify\.app|dev\.)",
+                cond_part,
+            ))
+            is_prod_cond = (not is_prev_cond) and bool(re.search(
+                r"(?:VERCEL_ENV|NODE_ENV|CONTEXT|CF_PAGES_BRANCH|APP_ENV)\s*===?\s*['\"]production['\"]|"
+                r"\b(?:IS_PROD|isProd|isProduction)\b",
+                cond_part,
+            ))
+            if is_prev_cond and not re.search(r"\|\||&&", cond_part):
+                return "production" if in_else else "preview"
+            if is_prod_cond and not re.search(r"\|\||&&", cond_part):
+                return "preview" if in_else else "production"
+            return "uncertain"
+
+    if_matches = list(re.finditer(r"\bif\s*\(", prefix))
+    if if_matches:
+        enclosing_if_conds: List[str] = []
+        early_return_prev = False
+        early_return_prod = False
+        for im in if_matches:
+            depth_p = 1
+            idx = im.end()
+            in_q: Optional[str] = None
+            while idx < len(prefix) and depth_p > 0:
+                ch = prefix[idx]
+                if in_q:
+                    if ch == in_q and prefix[idx - 1] != "\\":
+                        in_q = None
+                else:
+                    if ch in ("'", '"', "`"):
+                        in_q = ch
+                    elif ch == "(":
+                        depth_p += 1
+                    elif ch == ")":
+                        depth_p -= 1
+                idx += 1
+            if depth_p != 0:
+                continue
+            cond = prefix[im.end():idx - 1].strip()
+            if not re.search(env_pat, cond):
+                continue
+            is_prev_c = bool(re.search(
+                r"(?:VERCEL_ENV|NODE_ENV|CONTEXT|CF_PAGES_BRANCH|APP_ENV)\s*!==?\s*['\"]production['\"]|"
+                r"(?:VERCEL_ENV|NODE_ENV|CONTEXT|CF_PAGES_BRANCH|APP_ENV)\s*===?\s*['\"](?:preview|staging|development|deploy-preview|branch-deploy)['\"]|"
+                r"!\s*(?:IS_PROD|isProd|isProduction)\b|\bisPreview\b|"
+                r"hostname\.(?:includes|endsWith|startsWith)\(['\"](?:preview|staging|vercel\.app|netlify\.app|dev\.)",
+                cond,
+            ))
+            is_prod_c = (not is_prev_c) and bool(re.search(
+                r"(?:VERCEL_ENV|NODE_ENV|CONTEXT|CF_PAGES_BRANCH|APP_ENV)\s*===?\s*['\"]production['\"]|"
+                r"^(?:\s*(?:IS_PROD|isProd|isProduction)\s*)$",
+                cond,
+            ))
+            has_compound = bool(re.search(r"\|\||&&", cond))
+            rest = prefix[idx:].lstrip()
+            if rest.startswith("{"):
+                b_depth = 0
+                b_in_q: Optional[str] = None
+                closed_at: Optional[int] = None
+                for bi, bch in enumerate(rest):
+                    if b_in_q:
+                        if bch == b_in_q and rest[bi - 1] != "\\":
+                            b_in_q = None
+                    else:
+                        if bch in ("'", '"', "`"):
+                            b_in_q = bch
+                        elif bch == "{":
+                            b_depth += 1
+                        elif bch == "}":
+                            b_depth -= 1
+                            if b_depth == 0:
+                                closed_at = bi
+                                break
+                if closed_at is None:
+                    enclosing_if_conds.append(cond)
+                else:
+                    body = rest[:closed_at + 1]
+                    after_body = rest[closed_at + 1:].lstrip()
+                    in_else_block = False
+                    if after_body.startswith("else"):
+                        else_tail = after_body[4:].lstrip()
+                        if else_tail.startswith("{"):
+                            ed = 0
+                            eq: Optional[str] = None
+                            eclosed = False
+                            for ei, ech in enumerate(else_tail):
+                                if eq:
+                                    if ech == eq and else_tail[ei - 1] != "\\":
+                                        eq = None
+                                else:
+                                    if ech in ("'", '"', "`"):
+                                        eq = ech
+                                    elif ech == "{":
+                                        ed += 1
+                                    elif ech == "}":
+                                        ed -= 1
+                                        if ed == 0:
+                                            eclosed = True
+                                            break
+                            if not eclosed:
+                                in_else_block = True
+                        elif not re.search(r"[;\n]", else_tail):
+                            in_else_block = True
+                    if in_else_block:
+                        if not has_compound and is_prod_c:
+                            return "preview"
+                        if not has_compound and is_prev_c:
+                            return "production"
+                        return "uncertain"
+                    if re.search(r"\breturn\b", body) and not has_compound:
+                        if is_prod_c:
+                            early_return_prev = True
+                        elif is_prev_c:
+                            early_return_prod = True
+            else:
+                m_stmt_end = re.search(r"[;\n]", rest)
+                if m_stmt_end is None:
+                    enclosing_if_conds.append(cond)
+                else:
+                    stmt_txt = rest[:m_stmt_end.start()]
+                    after_stmt = rest[m_stmt_end.end():].lstrip()
+                    if after_stmt.startswith("else") and not re.search(r"[;\n]", after_stmt[4:].lstrip()):
+                        if not has_compound and is_prod_c:
+                            return "preview"
+                        if not has_compound and is_prev_c:
+                            return "production"
+                        return "uncertain"
+                    if re.search(r"\breturn\b", stmt_txt) and not has_compound:
+                        if is_prod_c:
+                            early_return_prev = True
+                        elif is_prev_c:
+                            early_return_prod = True
+
+        if enclosing_if_conds:
+            ic = enclosing_if_conds[-1]
+            if not re.search(r"\|\||&&", ic):
+                if re.search(
+                    r"(?:VERCEL_ENV|NODE_ENV|CONTEXT|CF_PAGES_BRANCH|APP_ENV)\s*!==?\s*['\"]production['\"]|"
+                    r"(?:VERCEL_ENV|NODE_ENV|CONTEXT|CF_PAGES_BRANCH|APP_ENV)\s*===?\s*['\"](?:preview|staging|development|deploy-preview|branch-deploy)['\"]|"
+                    r"!\s*(?:IS_PROD|isProd|isProduction)\b|\bisPreview\b|"
+                    r"hostname\.(?:includes|endsWith|startsWith)\(['\"](?:preview|staging|vercel\.app|netlify\.app|dev\.)",
+                    ic,
+                ):
+                    return "preview"
+                if re.search(
+                    r"(?:VERCEL_ENV|NODE_ENV|CONTEXT|CF_PAGES_BRANCH|APP_ENV)\s*===?\s*['\"]production['\"]|"
+                    r"^(?:IS_PROD|isProd|isProduction)$",
+                    ic,
+                ):
+                    return "production"
+            return "uncertain"
+        if early_return_prev and not early_return_prod:
+            return "preview"
+        if early_return_prod and not early_return_prev:
+            return "production"
+    return "uncertain"
+
+
+def _detect_authoritative_root_noindex(
     repo: Repo,
+    base: str,
     files: List[str],
     meta_files: List[str],
-    seo_files: List[str],
     html: List[str],
-    has_public_seo: bool,
-) -> Optional[Tuple[str, str]]:
-    """Detect app-wide noindex or Disallow: / directives identifying private/authenticated web apps."""
+    route_page_files: Optional[List[str]] = None,
+) -> Optional[Tuple[str, str, str]]:
+    """Detect authoritative app-wide noindex via X-Robots-Tag headers or root metadata shells."""
     header_cfgs = [
         f for f in files
-        if re.search(r"(?:^|/)(?:next|nuxt)\.config\.\w+$|(?:^|/)(?:vercel\.json|middleware\.(?:t|j)s|_headers)$", f)
+        if re.search(
+            r"(?:^|/)(?:next|nuxt|astro|svelte|remix)\.config\.\w+$|"
+            r"(?:^|/)(?:vercel\.json|netlify\.toml|firebase\.json|middleware\.(?:t|j)s|_headers|Caddyfile|nginx[^/]*\.conf)$",
+            f,
+        )
         and not is_test_path(f) and not is_fixture_path(f)
     ]
+    priv_scope_rx = r"/(?:admin|dashboard|app|internal|preview)\b"
+    uncertain_hit: Optional[Tuple[str, str, str]] = None
     for f in header_cfgs:
-        t = repo.read(f) or ""
-        if re.search(r"X-Robots-Tag", t, re.I) and re.search(r"\bnoindex\b", t, re.I):
-            if re.search(r"source\s*:\s*['\"`]/(?:\(\.\*\)|:path|[*$])", t) or re.search(r"^/\*\s*$", t, re.M):
-                return (f, "global X-Robots-Tag: noindex in headers config")
-            if "middleware." in f and not re.search(r"pathname\.(?:startsWith|match|includes)\(['\"`]/(?:admin|dashboard|app|internal|preview)", t):
-                return (f, "middleware sets X-Robots-Tag: noindex")
-            if not re.search(r"source\s*:", t):
-                return (f, "headers config sets X-Robots-Tag: noindex")
+        raw_t = repo.read(f) or ""
+        t = _strip_js_comments(raw_t) if f.endswith((".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs")) else raw_t
+        if not (re.search(r"X-Robots-Tag", t, re.I) and re.search(r"\bnoindex\b", t, re.I)):
+            continue
+        if f.endswith("_headers") or f.endswith("/_headers"):
+            cur_path = ""
+            for raw_ln in t.splitlines():
+                stripped = raw_ln.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                if not raw_ln[0].isspace():
+                    cur_path = stripped.split()[0]
+                elif cur_path in ("/*", "/") and re.search(r"X-Robots-Tag\s*:[^\n]*\bnoindex\b", stripped, re.I):
+                    return (f, "strong", f"global X-Robots-Tag: noindex in _headers ({cur_path})")
+            continue
+        if f.endswith("netlify.toml"):
+            for stanza in re.split(r"^\[\[headers\]\]", t, flags=re.M)[1:]:
+                if re.search(r"""for\s*=\s*['"]/(?:\*)?['"]""", stanza) and re.search(r"X-Robots-Tag", stanza, re.I) and re.search(r"\bnoindex\b", stanza, re.I):
+                    return (f, "strong", "global X-Robots-Tag: noindex in netlify.toml")
+            continue
+        if "middleware." in f:
+            has_path_guard = bool(re.search(rf"pathname\.(?:startsWith|match|includes)\(['\"`]{priv_scope_rx}", t))
+            m_cfg = re.search(r"matcher\s*:\s*(\[[^\]]*\]|['\"][^'\"]+['\"])", t, re.S)
+            matcher_covers_root = True
+            if m_cfg:
+                paths_m = re.findall(r"['\"]([^'\"]+)['\"]", m_cfg.group(1))
+                if paths_m:
+                    matcher_covers_root = any(_is_broad_root_header_source(mp) for mp in paths_m)
+            if not has_path_guard and matcher_covers_root:
+                for m_x in re.finditer(r"X-Robots-Tag[^\n]*noindex|noindex[^\n]*X-Robots-Tag", t, re.I):
+                    pol = _env_guard_polarity(t, m_x.start())
+                    if pol == "preview":
+                        continue
+                    if pol == "uncertain":
+                        uncertain_hit = uncertain_hit or (f, "weak", "middleware sets X-Robots-Tag: noindex under environment conditional")
+                        continue
+                    return (f, "strong", "middleware sets X-Robots-Tag: noindex")
+            continue
+        if re.search(r"""['"]?(?:source|src)['"]?\s*:""", t):
+            for sm in re.finditer(r"""['"]?(?:source|src)['"]?\s*:\s*(['"`])([^'"`]+)\1""", t):
+                src_pat = sm.group(2).strip()
+                if not _is_broad_root_header_source(src_pat):
+                    continue
+                rule_blk = _enclosing_rule_block(t, sm.start())
+                if rule_blk and re.search(r"X-Robots-Tag", rule_blk, re.I) and re.search(r"\bnoindex\b", rule_blk, re.I):
+                    pol = _env_guard_polarity(t, sm.start())
+                    if pol == "preview":
+                        continue
+                    if pol == "uncertain":
+                        uncertain_hit = uncertain_hit or (f, "weak", f"X-Robots-Tag: noindex in {f} under environment conditional ({src_pat})")
+                        continue
+                    return (f, "strong", f"global X-Robots-Tag: noindex in header rule ({src_pat})")
+            continue
+        if not re.search(priv_scope_rx, t):
+            return (f, "strong", "headers config sets X-Robots-Tag: noindex")
 
-    root_shells = [
-        f for f in meta_files
-        if re.search(r"(?:^|/)(?:src/)?(?:app|pages)/(?:layout|_document|_app)\.(?:t|j)sx?$", f)
-        or (not has_public_seo and re.search(r"(?:^|/)(?:layout|_document|_app)\.(?:t|j)sx?$", f))
-    ] + html[:20]
-    for f in root_shells:
-        t = repo.read(f) or ""
-        if (
-            re.search(r"\brobots\s*:\s*\{[^}]{0,120}\bindex\s*:\s*false\b", t, re.S)
-            or re.search(r"\brobots\s*:\s*['\"][^'\"]*noindex", t, re.I)
-            or re.search(r"<meta\b[^>]+name\s*=\s*['\"]robots['\"][^>]+content\s*=\s*['\"][^'\"]*noindex", t, re.I)
-            or re.search(r"<meta\b[^>]+content\s*=\s*['\"][^'\"]*noindex[^>]+name\s*=\s*['\"]robots['\"]", t, re.I)
-        ):
-            return (f, "root metadata sets robots noindex")
+    root_layout_re = re.compile(
+        r"(?:^|/)(?:src/)?(?:app/(?:\[(?:locale|lang)\]/)?(?:layout|_document|_app)|pages/(?:_document|_app))\.(?:t|j)sx?$"
+    )
+    root_shells = [f for f in meta_files if root_layout_re.search(f)]
+    if not root_shells:
+        root_shells = [
+            f for f in meta_files
+            if re.search(r"(?:^|/)(?:src/)?(?:layouts/default\.(?:t|j)sx?|routes/\+layout\.svelte)$", f)
+        ]
+    html_roots = [f for f in html[:20] if Path(f).name.lower() == "index.html" or len(html) == 1]
+    for f in root_shells + html_roots:
+        raw_s = repo.read(f) or ""
+        t = _strip_html_comments(raw_s) if f.endswith((".html", ".htm")) else _strip_js_comments(raw_s)
+        for pos in _find_robots_noindex_matches(t):
+            pol = "unconditional" if f.endswith((".html", ".htm")) else _env_guard_polarity(t, pos)
+            if pol == "preview":
+                continue
+            if pol == "uncertain":
+                uncertain_hit = uncertain_hit or (f, "weak", "root metadata sets robots noindex under environment conditional")
+                continue
+            return (f, "strong", "root metadata sets robots noindex")
+    # Route-group or nested layouts only suppress the entire unit when every page route sits under them.
+    if route_page_files:
+        ni_hits = _noindex_layout_hits(repo, meta_files)
+        if ni_hits:
+            ni_prefixes = tuple(p for _, p in ni_hits)
+            if all(rp.startswith(ni_prefixes) for rp in route_page_files):
+                return (ni_hits[0][0], "strong", "all route pages are scoped under noindex layout")
+    return uncertain_hit
 
+
+_NESTED_LAYOUT_RE = re.compile(
+    r"(?:^|/)(?:src/)?(?:app/.+/layout\.(?:t|j)sx?|routes/.+/\+layout\.svelte)$"
+)
+
+
+def _noindex_layout_hits(repo: Repo, meta_files: List[str]) -> List[Tuple[str, str]]:
+    """Return (layout_file, dir_prefix) for nested/route-group layouts setting non-preview robots noindex."""
+    hits: List[Tuple[str, str]] = []
+    for f in meta_files:
+        if not _NESTED_LAYOUT_RE.search(f):
+            continue
+        t = _strip_js_comments(repo.read(f) or "")
+        for pos in _find_robots_noindex_matches(t):
+            pol = _env_guard_polarity(t, pos)
+            if pol in ("unconditional", "production"):
+                pfx = os.path.dirname(f).replace("\\", "/").rstrip("/") + "/"
+                hits.append((f, pfx))
+                break
+    return hits
+
+
+def noindex_layout_prefixes(repo: Repo, meta_files: List[str]) -> List[str]:
+    """Return directory prefixes for nested/route-group layouts setting non-preview robots noindex."""
+    return sorted({pfx for _, pfx in _noindex_layout_hits(repo, meta_files)})
+
+
+def _detect_robots_disallow_all(repo: Repo, seo_files: List[str]) -> Optional[Tuple[str, str, str]]:
+    """Detect unconditional Disallow: / in robots.txt / robots.ts when no positive SEO surface exists."""
     for f in seo_files:
-        t = repo.read(f) or ""
-        if (f.endswith("robots.txt") and re.search(r"^disallow:\s*/\s*$", t, re.I | re.M)) or (
-            re.search(r"robots\.(?:t|j)s$", f) and re.search(r"disallow\s*:\s*['\"]/\s*['\"]", t, re.I)
-        ):
-            return (f, "robots rules disallow root path (/)")
+        t = (repo.read(f) or "").lstrip("\ufeff")
+        if f.endswith("robots.txt") and re.search(r"^disallow:\s*/\s*$", t, re.I | re.M):
+            return (f, "strong", "robots rules disallow root path (/)")
+        if re.search(r"robots(?:\.txt)?\.(?:t|j)s$", f):
+            t_clean = _strip_js_comments(t)
+            for m_dis in re.finditer(r"disallow\s*:\s*(?:\[[^\]]*['\"]/\s*['\"][^\]]*\]|['\"]/\s*['\"])", t_clean, re.I):
+                pol = _env_guard_polarity(t_clean, m_dis.start())
+                if pol == "preview":
+                    continue
+                if pol == "uncertain":
+                    return (f, "weak", "robots generator disallows / under environment conditional")
+                return (f, "strong", "robots rules disallow root path (/)")
     return None
+
+
+def _robots_file_disallows_all(repo: Repo, path: str) -> bool:
+    t = (repo.read(path) or "").lstrip("\ufeff")
+    if path.endswith("robots.txt"):
+        return bool(re.search(r"^disallow:\s*/\s*$", t, re.I | re.M))
+    if re.search(r"robots(?:\.txt)?\.(?:t|j)s$", path):
+        t_clean = _strip_js_comments(t)
+        for m_dis in re.finditer(r"disallow\s*:\s*(?:\[[^\]]*['\"]/\s*['\"][^\]]*\]|['\"]/\s*['\"])", t_clean, re.I):
+            if _env_guard_polarity(t_clean, m_dis.start()) in ("unconditional", "production"):
+                return True
+        return False
+    return False
+
+
+def _route_subpath(path: str) -> str:
+    return re.sub(r"^(?:.*?/)?(?:src/)?(?:app|pages|routes)/", "", path)
+
+
+def _seo_profile(
+    repo: Repo,
+    files: List[str],
+    techs: Dict[str, List[Dict]],
+    sig: SignalSet,
+    seo_files: List[str],
+    meta_files: List[str],
+    html: List[str],
+    route_files: List[str],
+    unit_role: str = "unclassified",
+    public_seo_eligible: bool = False,
+    ni_layout_prefixes: Optional[List[str]] = None,
+) -> Dict:
+    """Summarize public vs private route boundaries, rendering mode, and authoritative SEO eligibility."""
+    private_seg = re.compile(r"(?:^|/)(?:admin|dashboard|app|account|settings|billing|auth|login|signin|sign-in|signup|sign-up|portal|internal)(?:/|$)", re.I)
+    ni_tup = tuple(ni_layout_prefixes or ())
+    public_routes = [f for f in route_files if not private_seg.search(_route_subpath(f)) and not (ni_tup and f.startswith(ni_tup))]
+    private_routes = [f for f in route_files if private_seg.search(_route_subpath(f)) or (ni_tup and f.startswith(ni_tup))]
+
+    if unit_role in ("private_noindex", "private_csr_app"):
+        archetype = "private_app"
+    elif unit_role == "shared_package":
+        archetype = "shared_package"
+    elif unit_role == "ambiguous":
+        archetype = "unclassified"
+    elif unit_role == "docs_site":
+        archetype = "public_content"
+    elif sig.strength("hybrid_saas") == "strong":
+        archetype = "hybrid_saas"
+    elif sig.strength("ecommerce") == "strong":
+        archetype = "ecommerce"
+    elif sig.strength("local_business") == "strong":
+        archetype = "local_business"
+    elif sig.strength("content_site") == "strong" or unit_role == "static_html":
+        archetype = "public_content"
+    elif sig.strength("csr_spa") == "strong":
+        archetype = "csr_spa"
+    else:
+        archetype = "unclassified"
+
+    if sig.strength("ssr_ssg") == "strong":
+        rendering = "ssr_ssg"
+    elif (
+        sig.strength("csr_spa") == "strong"
+        or unit_role == "private_csr_app"
+        or (sig.strength("spa") == "strong" and html and sig.strength("http_server") != "strong")
+        or (
+            html
+            and sig.strength("http_server") != "strong"
+            and any(t["name"] == "vite" and t["strength"] == "strong" for t in techs.get("build_tool", []))
+            and any(t["strength"] in ("strong", "weak") and not t.get("non_prod_only") for t in techs.get("frontend_framework", []))
+        )
+    ):
+        rendering = "csr_spa"
+    elif html and (unit_role == "static_html" or public_seo_eligible):
+        rendering = "static_html"
+    elif html and sig.strength("http_server") != "strong":
+        rendering = "static_html"
+    else:
+        rendering = "unknown"
+
+    prof = {
+        "unit_role": unit_role,
+        "public_seo_eligible": public_seo_eligible,
+        "archetype": archetype,
+        "rendering_mode": rendering,
+        "public_route_templates": len(public_routes),
+        "private_route_templates": len(private_routes),
+        "seo_artifacts": seo_files[:10],
+        "metadata_templates": len(meta_files),
+    }
+    if ni_layout_prefixes:
+        prof["noindex_layout_prefixes"] = sorted(ni_layout_prefixes)
+    return prof
 
 
 def _discover_unit(repo: Repo, unit: str, units: List[str]) -> Dict:
@@ -578,43 +1811,196 @@ def _discover_unit(repo: Repo, unit: str, units: List[str]) -> Dict:
                  or (Path(f).name.startswith("requirements") and f.endswith(".txt")))]
     deps: Dict[str, Dict] = {}
     for m in manifests:
-        for name, ver in parse_manifest(repo, m).items():
-            deps.setdefault(name, {"version": ver, "manifest": m})
+        m_deps, m_sections = parse_manifest_provenance(repo, m)
+        for name, ver in m_deps.items():
+            secs = set(m_sections.get(name) or ())
+            if name not in deps:
+                deps[name] = {"version": ver, "manifest": m, "sections": secs}
+            else:
+                deps[name]["sections"].update(secs)
     lockfiles = [f for f in files if Path(f).name in LOCKFILES and "/" not in f[len(base):]]
     if unit == ".":
         lockfiles += [f for f in repo.files if Path(f).name in LOCKFILES and "/" not in f]
     source_set = set(repo.source_files(base.rstrip("/") or ""))
-    sources = [f for f in files if f in source_set]
+    sources = [f for f in files if f in source_set and not is_doc_path(f[len(base):])]
     tests = [f for f in files if is_test_path(f) and os.path.splitext(f)[1] in {".js", ".ts", ".tsx", ".jsx", ".py", ".go", ".rb", ".java", ".kt", ".rs", ".dart", ".mjs", ".cjs"}]
     imports = _imports(repo, sources)
     langs = Counter(LANG_BY_EXT[os.path.splitext(f)[1].lower()] for f in files if os.path.splitext(f)[1].lower() in LANG_BY_EXT)
 
     ui_files = [f for f in sources if os.path.splitext(f)[1] in (".jsx", ".tsx", ".vue", ".svelte", ".astro")]
-    framework_cfg = [f for f in files if re.search(r"(?:^|/)(?:next|nuxt|astro|svelte|vite|gatsby|remix|vue)\.config\.\w+$|(?:^|/)gatsby-config\.\w+$", f)]
+    framework_cfg = [
+        f for f in files
+        if not is_test_path(f) and not is_fixture_path(f) and not is_doc_path(f[len(base):])
+        and re.search(r"(?:^|/)(?:next|nuxt|astro|svelte|vite|gatsby|remix|vue)\.config\.\w+$|(?:^|/)gatsby-config\.\w+$", f)
+    ]
+    _fw_cfg_patterns = {
+        "next": r"(?:^|/)next\.config\.\w+$",
+        "nuxt": r"(?:^|/)nuxt\.config\.\w+$",
+        "nuxt3": r"(?:^|/)nuxt\.config\.\w+$",
+        "astro": r"(?:^|/)astro\.config\.\w+$",
+        "@sveltejs/kit": r"(?:^|/)svelte\.config\.\w+$",
+        "svelte": r"(?:^|/)svelte\.config\.\w+$",
+        "vite": r"(?:^|/)vite\.config\.\w+$",
+        "gatsby": r"(?:^|/)gatsby-config\.\w+$|(?:^|/)gatsby\.config\.\w+$",
+        "@remix-run/react": r"(?:^|/)remix\.config\.\w+$",
+        "@remix-run/node": r"(?:^|/)remix\.config\.\w+$",
+        "remix": r"(?:^|/)remix\.config\.\w+$",
+        "vue": r"(?:^|/)vue\.config\.\w+$",
+    }
+    _fw_route_patterns = {
+        "next": r"^(?:src/)?(?:app/(?:.+/)?(?:page|layout|route|loading|error|not-found)|pages/(?:_app|_document|_error|api/.+))\.(?:t|j)sx?$",
+        "nuxt": r"^(?:pages|server/api)/.+\.(?:vue|t|j)s$",
+        "nuxt3": r"^(?:pages|server/api)/.+\.(?:vue|t|j)s$",
+        "astro": r"^(?:src/)?pages/.+\.astro$",
+        "@sveltejs/kit": r"^(?:src/)?routes/.+\.(?:svelte|t|j)s$",
+        "@remix-run/react": r"^app/routes/.+\.(?:t|j)sx?$",
+        "remix": r"^app/routes/.+\.(?:t|j)sx?$",
+    }
+    _fw_specific_route_patterns = {
+        "next": r"^(?:src/)?pages/(?:_app|_document|_error)\.(?:t|j)sx?$",
+    }
     sig = SignalSet()
     techs: Dict[str, List[Dict]] = defaultdict(list)
+    vitepress_cfgs = [
+        f for f in files
+        if not is_test_path(f)
+        and not is_fixture_path(f)
+        and re.search(r"^(?:docs/)?\.vitepress/config\.(?:t|j|mt|mj)s$", f[len(base):])
+    ]
+    has_competing_app_shell = (
+        bool(framework_cfg)
+        or any(
+            k in deps and k not in ("vitepress", "vue")
+            for k in TECH
+            if TECH[k][0] in ("backend_framework", "fullstack_framework", "frontend_framework", "ssg")
+        )
+        or any(
+            f.endswith("index.html") and not is_doc_path(f[len(base):])
+            for f in files
+            if not is_test_path(f) and not is_fixture_path(f)
+        )
+    )
+    is_standalone_vitepress = (
+        "vitepress" in deps
+        and bool(vitepress_cfgs)
+        and (
+            any(not f[len(base):].startswith("docs/") for f in vitepress_cfgs)
+            or not has_competing_app_shell
+        )
+    )
+    has_non_api_next_surface = bool(ui_files) or any(
+        not is_test_path(f)
+        and not is_fixture_path(f)
+        and not is_doc_path(f[len(base):])
+        and re.search(
+            r"^(?:src/)?(?:app/(?:.+/)?(?:page|layout|loading|error|not-found)|pages/(?!api/).+)\.(?:t|j)sx?$|\.html?$",
+            f[len(base):],
+        )
+        for f in files
+    )
     for name, meta in deps.items():
         key = name if name in TECH else name.lower()
         if key not in TECH:
             continue
         category, label, pymod = TECH[key]
+        secs = set(meta.get("sections") or ())
+        in_prod = "dependencies" in secs
+        in_dev = "devDependencies" in secs
+        in_opt = "optionalDependencies" in secs
+        in_peer = "peerDependencies" in secs
+        non_prod_only = bool(secs) and not in_prod
+        is_peer_only = in_peer and not (in_prod or in_dev or in_opt)
+        is_dev_only = in_dev and not (in_prod or in_opt or in_peer)
+        is_opt_only = in_opt and not (in_prod or in_dev or in_peer)
+        fw_pat = _fw_cfg_patterns.get(key)
+        matching_cfg = [
+            f for f in framework_cfg
+            if fw_pat and re.search(fw_pat, f) and "/" not in f[len(base):]
+        ] if fw_pat else []
+        route_pat = _fw_route_patterns.get(key)
+        matching_routes = [
+            f for f in files
+            if route_pat
+            and not is_test_path(f)
+            and not is_fixture_path(f)
+            and not is_doc_path(f[len(base):])
+            and re.search(route_pat, f[len(base):])
+        ] if route_pat else []
+        spec_route_pat = _fw_specific_route_patterns.get(key)
+        matching_specific_routes = [
+            f for f in files
+            if spec_route_pat
+            and not is_test_path(f)
+            and not is_fixture_path(f)
+            and not is_doc_path(f[len(base):])
+            and re.search(spec_route_pat, f[len(base):])
+        ] if spec_route_pat else []
         used_at = imports.get(pymod or name) or imports.get(name) or imports.get(name.replace("-", "_"))
-        if category in ("frontend_framework", "fullstack_framework", "ssg") and (ui_files or framework_cfg):
-            used_at = used_at or [((ui_files or framework_cfg)[0], 1)]  # JSX transform / file-system routing need no import
+        if category in ("frontend_framework", "fullstack_framework", "ssg"):
+            if is_peer_only:
+                used_at = used_at or ([(matching_cfg[0], 1)] if matching_cfg else None)
+            elif key == "vitepress" and is_standalone_vitepress:
+                used_at = used_at or [(vitepress_cfgs[0], 1)]
+            elif non_prod_only:
+                # For non-production-only declarations (dev/optional/peer combinations),
+                # require credible framework-specific evidence (imports, unit-root config,
+                # or framework-unique entrypoints). Generic app/page/layout/api filenames
+                # alone are insufficient for Next.js.
+                if key == "next":
+                    used_at = used_at or ([(matching_cfg[0], 1)] if matching_cfg else ([(matching_specific_routes[0], 1)] if matching_specific_routes else None))
+                else:
+                    used_at = used_at or ([(matching_cfg[0], 1)] if matching_cfg else ([(matching_routes[0], 1)] if matching_routes else None))
+            elif key == "next":
+                if ui_files or matching_cfg or matching_routes:
+                    used_at = used_at or [((ui_files or matching_cfg or matching_routes)[0], 1)]
+            elif ui_files or matching_cfg:
+                used_at = used_at or [((ui_files or matching_cfg)[0], 1)]  # JSX transform / file-system routing need no import
         if name == "flutter" or category in ("testing", "e2e", "lint", "format", "types", "build_tool", "orm_tooling",
                                                "migrations_tool", "llm_eval", "mutation_testing", "load_testing", "a11y_testing"):
             used_at = used_at or [(meta["manifest"], 1)]  # tooling is "used" by being configured
-        strength = "strong" if used_at else "weak"
+        if is_peer_only and not matching_cfg:
+            strength = "weak"
+            ev_note = f"{label} ({name} {meta['version']}) declared in peerDependencies (compatible, not an application runtime)"
+        elif non_prod_only and category in ("frontend_framework", "fullstack_framework", "ssg") and not used_at:
+            strength = "weak"
+            sec_label = ", ".join(sorted(secs))
+            ev_note = f"{label} ({name} {meta['version']}) declared in non-production section(s) ({sec_label}) without framework app evidence"
+        else:
+            strength = "strong" if used_at else "weak"
+            ev_note = f"{label} ({name} {meta['version']}) " + ("imported/used" if used_at else "declared, no import found")
         ev = evidence("file", f"{used_at[0][0]}:{used_at[0][1]}" if used_at else f"{meta['manifest']}:1",
-                      note=f"{label} ({name} {meta['version']}) " + ("imported/used" if used_at else "declared, no import found"),
+                      note=ev_note,
                       source="discover")
-        techs[category].append({"name": name, "label": label, "version": meta["version"], "strength": strength,
-                                "evidence": ev["ref"]})
+        api_only_next = (
+            key == "next"
+            and strength == "strong"
+            and not non_prod_only
+            and not has_non_api_next_surface
+            and bool(matching_routes)
+        )
+        tech_item = {"name": name, "label": label, "version": meta["version"], "strength": strength,
+                     "evidence": ev["ref"]}
+        if secs:
+            tech_item["provenance"] = sorted(secs)
+        if non_prod_only:
+            tech_item["non_prod_only"] = True
+        if is_peer_only:
+            tech_item["peer_only"] = True
+        if is_dev_only:
+            tech_item["dev_only"] = True
+        if is_opt_only:
+            tech_item["optional_only"] = True
+        if api_only_next:
+            tech_item["api_only"] = True
+        techs[category].append(tech_item)
         native_only = name in ("react", "react-dom") and "react-native" in deps and "react-dom" not in deps
         for s in CATEGORY_SIGNALS.get(category, []):
-            if not (native_only and s == "frontend_web"):
-                sig.add(s, strength, ev)
-        if category in ("frontend_framework", "fullstack_framework") and not native_only and name not in ("react-dom",):
+            if native_only and s == "frontend_web":
+                continue
+            if api_only_next and s == "frontend_web":
+                continue
+            sig.add(s, strength, ev)
+        if category in ("frontend_framework", "fullstack_framework") and not native_only and not api_only_next and name not in ("react-dom",):
             sig.add("spa", strength, ev)
 
     src_text_files = [f for f in sources if os.path.splitext(f)[1] in {".js", ".ts", ".tsx", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rb", ".php", ".java", ".kt", ".rs"}]
@@ -634,35 +2020,53 @@ def _discover_unit(repo: Repo, unit: str, units: List[str]) -> Dict:
     for s, pat in ENV_SIGNAL_PATTERNS.items():
         for h in find_all(repo, src_text_files + env_files, pat, limit=2):
             sig.add(s, "weak", evidence("file", f"{h['file']}:{h['line']}", note=f"{s} env-var name only", source="discover"))
+    has_weak_only_next = any(
+        t["name"] == "next" and t["strength"] == "weak" and t.get("non_prod_only")
+        for t in techs.get("fullstack_framework", [])
+    )
+    has_strong_fw_server = any(
+        t["strength"] == "strong"
+        for cat in ("backend_framework", "fullstack_framework")
+        for t in techs.get(cat, [])
+    )
     # file-structure signals
     for f in files:
-        if re.search(r"(^|/)(app|src/app)/.*route\.(t|j)sx?$|(^|/)pages/api/", f):
-            sig.add("http_server", "strong", evidence("file", f + ":1", note="framework route handler file", source="discover"))
-        if f.endswith(("index.html",)) and "/" not in f[len(base):].replace("public/", "").replace("src/", ""):
+        rel_f = f[len(base):]
+        non_app = is_test_path(f) or is_fixture_path(f) or is_doc_path(rel_f)
+        if not non_app and re.search(r"(^|/)(app|src/app)/.*route\.(t|j)sx?$|(^|/)pages/api/", rel_f):
+            if has_strong_fw_server or not has_weak_only_next:
+                sig.add("http_server", "strong", evidence("file", f + ":1", note="framework route handler file", source="discover"))
+        if not non_app and f.endswith(("index.html",)) and "/" not in rel_f.replace("public/", "").replace("src/", ""):
             sig.add("frontend_web", "strong", evidence("file", f + ":1", note="HTML entry point", source="discover"))
-        if Path(f).suffix in (".jsx", ".tsx", ".vue", ".svelte", ".astro") and not is_test_path(f) and "react-native" not in deps:
+        if not non_app and Path(f).suffix in (".jsx", ".tsx", ".vue", ".svelte", ".astro") and "react-native" not in deps:
             sig.add("frontend_web", "strong", evidence("file", f + ":1", note="UI component file", source="discover"))
-        if MIGRATION_PATH_RE.search(f) or (re.search(r"/migrations/\d{4}_[^/]+\.py$", f)):
+        if not non_app and (MIGRATION_PATH_RE.search(f) or (re.search(r"/migrations/\d{4}_[^/]+\.py$", f))):
             sig.add("migrations", "strong", evidence("file", f + ":1", note="migration file", source="discover"))
             sig.add("database", "strong", evidence("file", f + ":1", note="migration file", source="discover"))
-        if f.endswith("schema.prisma"):
+        if not non_app and f.endswith("schema.prisma"):
             sig.add("database", "strong", evidence("file", f + ":1", note="Prisma schema", source="discover"))
             if re.search(r'provider\s*=\s*"postgres(ql)?"', repo.read(f) or ""):
                 sig.add("postgres", "strong", evidence("file", f + ":1", note="Prisma postgres provider", source="discover"))
-        if Path(f).name in ("AndroidManifest.xml", "Info.plist", "pubspec.yaml") or f.endswith(".xcodeproj/project.pbxproj"):
+        if not non_app and (Path(f).name in ("AndroidManifest.xml", "Info.plist", "pubspec.yaml") or f.endswith(".xcodeproj/project.pbxproj")):
             sig.add("mobile", "strong", evidence("file", f + ":1", note="mobile platform file", source="discover"))
-        if Path(f).name in ("dbt_project.yml",) or re.search(r"(^|/)dags/[^/]+\.py$", f):
+        if not non_app and (Path(f).name in ("dbt_project.yml",) or re.search(r"(^|/)dags/[^/]+\.py$", f)):
             sig.add("data_pipeline", "strong", evidence("file", f + ":1", note="data pipeline definition", source="discover"))
-        if re.search(r"(^|/)(content|posts|blog)/.+\.mdx?$", f):
+        if not non_app and re.search(r"(^|/)(content|posts|blog)/.+\.mdx?$", f):
             sig.add("content_site", "strong", evidence("file", f + ":1", note="content file", source="discover"))
-        if Path(f).suffix == ".ipynb":
+        if not non_app and Path(f).suffix == ".ipynb":
             sig.add("ml", "weak", evidence("file", f + ":1", note="notebook", source="discover"))
     for name in deps:
         if name in ("pg", "postgres", "psycopg2", "psycopg2-binary", "psycopg", "asyncpg", "github.com/jackc/pgx/v5", "@neondatabase/serverless"):
             sig.add("postgres", "strong" if sig.strength("database") == "strong" else "weak",
                     evidence("file", deps[name]["manifest"] + ":1", note=f"Postgres driver {name}", source="discover"))
     # schema-derived signals
-    schema_files = [f for f in files if SCHEMA_FILE_RE.search(f)]
+    schema_files = [
+        f for f in files
+        if SCHEMA_FILE_RE.search(f)
+        and not is_test_path(f)
+        and not is_fixture_path(f)
+        and not is_doc_path(f[len(base):])
+    ]
     for s, pat in (("multitenant", TENANT_RE), ("pii", PII_RE)):
         hits = find_all(repo, schema_files, pat, limit=3)
         for h in hits:
@@ -686,38 +2090,240 @@ def _discover_unit(repo: Repo, unit: str, units: List[str]) -> Dict:
             sig.add("library", "weak", evidence("file", base + "package.json:1", note="package exports without app framework", source="discover"))
     if sources:
         sig.add("code", "strong", evidence("discovery", note=f"{len(sources)} source files", source="discover"))
-    # Public, indexable pages vs intentional noindex apps: explicit SEO artifacts are strong; global noindex suppresses weak SSR heuristics.
-    html = [f for f in files if f.endswith((".html", ".htm")) and not is_test_path(f) and not is_fixture_path(f)]
-    seo_files = [f for f in files if re.search(r"(?:^|/)(?:public/|static/)?(?:robots\.txt|sitemap[^/]*\.xml)$|(?:^|/)app/(?:robots|sitemap)\.(?:t|j)s$|next-sitemap\.config", f)]
-    meta_files = [f for f in files if re.search(r"(?:^|/)(?:app|pages)/(?:\([^)]+\)/|\[[^\]]+\]/)*(?:layout|page|_document|_app|index)\.(?:t|j)sx?$", f) and not is_test_path(f) and not is_fixture_path(f)]
+    # Public, indexable pages vs intentional noindex apps: exclude standalone documentation/coverage HTML files.
+    html = [
+        f for f in files
+        if f.endswith((".html", ".htm"))
+        and not is_test_path(f) and not is_fixture_path(f)
+        and not is_generated_or_doc_html(f)
+    ]
+    has_docs_vitepress_root = (
+        is_standalone_vitepress
+        and any(t["name"] == "vitepress" and t["strength"] == "strong" for t in techs.get("ssg", []))
+        and any(f[len(base):].startswith("docs/") for f in vitepress_cfgs)
+    )
+    seo_files = [
+        f for f in files
+        if re.search(
+            r"(?:^|/)(?:public/|static/)?(?:robots\.txt|sitemap[^/]*\.xml)$|"
+            r"(?:^|/)(?:src/)?app/(?:robots|sitemap)\.(?:t|j)s$|"
+            r"robots\.txt\.(?:t|j)s$|next-sitemap\.config",
+            f,
+        )
+        and not is_test_path(f) and not is_fixture_path(f)
+        and (not is_doc_path(f[len(base):]) or (has_docs_vitepress_root and f[len(base):].startswith("docs/public/")))
+    ]
+    meta_files = [
+        f for f in files
+        if re.search(
+            r"(?:^|/)(?:src/)?app/(?:.+/)?(?:layout|page)\.(?:t|j)sx?$|"
+            r"(?:^|/)(?:src/)?pages/(?!api/).+\.(?:t|j)sx?$|"
+            r"(?:^|/)(?:src/)?(?:routes|pages)/.*\.(?:astro|svelte|vue)$",
+            f,
+        )
+        and not re.search(r"(?:^|/)pages/api/|/api/", f)
+        and not is_test_path(f) and not is_fixture_path(f) and not is_doc_path(f[len(base):])
+    ]
+    route_page_files = [
+        f for f in meta_files
+        if not re.search(r"(?:^|/)(?:_document|_app|_error|layout)\.(?:t|j)sx?$|\+layout\.svelte$", f)
+        and not is_error_template(f)
+    ] + [f for f in html if not is_error_html_page(f)]
+
+    # Identify shared library packages early so unimported packages do not emit standalone SEO signals
+    ssr_frameworks = {"next", "nuxt", "astro", "@remix-run/react", "@sveltejs/kit", "gatsby", "@tanstack/react-start", "@docusaurus/core", "vitepress", "@11ty/eleventy"}
+    docs_frameworks = {"@docusaurus/core", "vitepress", "mkdocs"}
+    has_ssr = any(
+        t["name"] in ssr_frameworks and t["strength"] == "strong" and not t.get("api_only")
+        for ts in techs.values() for t in ts
+    )
+    has_docs_fw = any(t["name"] in docs_frameworks and t["strength"] == "strong" for ts in techs.values() for t in ts)
+    is_shared_pkg = (
+        unit != "."
+        and not meta_files
+        and not html
+        and not seo_files
+        and not has_ssr
+        and sig.strength("http_server") != "strong"
+        and (
+            sig.strength("library") is not None
+            or bool(ui_files)
+            or bool(re.match(r"^(?:packages|libs|shared)(?:/|$)", unit))
+        )
+    )
+
+    if not is_shared_pkg:
+        if has_ssr:
+            first_ssr = next(t for ts in techs.values() for t in ts if t["name"] in ssr_frameworks and t["strength"] == "strong")
+            sig.add("ssr_ssg", "strong", evidence("file", first_ssr["evidence"], note=f"SSR/SSG framework {first_ssr['label']}", source="discover"))
+
+        for cfg in framework_cfg:
+            cfg_text = _strip_js_comments(repo.read(cfg) or "")
+            if re.search(r"@nuxtjs/seo|@astrojs/sitemap|@astrojs/rss|nuxt-simple-sitemap", cfg_text):
+                sig.add("content_site", "strong", evidence("file", cfg + ":1", note="SEO module configured in framework config", source="discover"))
+            if re.search(r"\bi18n\s*:|\blocales\s*:", cfg_text):
+                sig.add("i18n_site", "strong", evidence("file", cfg + ":1", note="i18n/locales configured in framework config", source="discover"))
+            if re.search(r"@nuxtjs/i18n|nuxt-i18n", cfg_text):
+                sig.add("i18n_site", "strong", evidence("file", cfg + ":1", note="Nuxt i18n module configured", source="discover"))
+
+        for f in meta_files + html[:50]:
+            if re.search(r"(?:^|/)(?:\[locale\]|\[lang\]|\[\[?\.\.\.locale\]\]?)/", f):
+                sig.add("i18n_site", "strong", evidence("file", f + ":1", note="localized route segment", source="discover"))
+            if re.search(r"(?:^|/)(?:locations?|stores?|branches?)/", f, re.I):
+                sig.add("local_business", "strong", evidence("file", f + ":1", note="store/location route template", source="discover"))
+            if re.search(r"(?:^|/)(?:products?|shop|catalog|collections?|store)/", f, re.I) and (sig.strength("payments") == "strong" or techs.get("ecommerce")):
+                sig.add("ecommerce", "strong", evidence("file", f + ":1", note="e-commerce catalog route", source="discover"))
+
+        inspect_files = list(dict.fromkeys(meta_files[:40] + ui_files[:40] + html[:50]))
+        for f in inspect_files:
+            raw_txt = repo.read(f) or ""
+            txt = _strip_html_comments(raw_txt) if f.endswith((".html", ".htm")) else _strip_js_comments(raw_txt)
+            if re.search(r"application/ld\+json", txt):
+                sig.add("structured_data", "strong", evidence("file", f + ":1", note="JSON-LD structured data block", source="discover"))
+            if re.search(r"\bhreflang\b|\balternates\s*:\s*\{[^}]*\blanguages\b", txt, re.S):
+                sig.add("i18n_site", "strong", evidence("file", f + ":1", note="hreflang / alternates.languages metadata", source="discover"))
+            if re.search(r"""['"]LocalBusiness['"]|PostalAddress|OpeningHoursSpecification""", txt):
+                sig.add("local_business", "strong", evidence("file", f + ":1", note="LocalBusiness structured data", source="discover"))
+            if re.search(r"""['"]Product['"]""", txt) and re.search(r"application/ld\+json|schema\.org", txt):
+                sig.add("ecommerce", "strong", evidence("file", f + ":1", note="Product schema markup", source="discover"))
+            if re.search(r"""['"]VideoObject['"]|youtube\.com/embed|player\.vimeo\.com|stream\.mux\.com|videodelivery\.net""", txt):
+                sig.add("video_content", "strong", evidence("file", f + ":1", note="embedded video or VideoObject markup", source="discover"))
+            elif "<video" in txt and not (re.search(r"\bautoPlay\b|\bautoplay\b", txt) and re.search(r"\bmuted\b", txt) and re.search(r"\bloop\b", txt)):
+                sig.add("video_content", "strong", evidence("file", f + ":1", note="non-ambient <video> element", source="discover"))
 
     def _is_positive_seo_meta(text: str) -> bool:
-        if re.search(r"\b(?:metadataBase|openGraph|alternates|NextSeo)\b|application/ld\+json", text):
+        clean = _strip_js_comments(text)
+        non_preview_noindex = any(_env_guard_polarity(clean, pos) != "preview" for pos in _find_robots_noindex_matches(clean))
+        if non_preview_noindex:
+            return False
+        if re.search(r"\b(?:metadataBase|openGraph|alternates|NextSeo|useSeoMeta|useHead|titleTemplate)\b|application/ld\+json", clean):
             return True
-        m_rob = re.search(r"\brobots\s*:\s*\{([^}]*)\}", text, re.S)
-        return bool(m_rob and not re.search(r"\bindex\s*:\s*false\b", m_rob.group(1)))
+        m_rob = re.search(r"\brobots\s*:\s*\{", clean)
+        return bool(m_rob and not _find_robots_noindex_matches(clean))
 
-    has_app_seo_metadata = any(_is_positive_seo_meta(repo.read(f) or "") for f in meta_files[:40])
-    has_static_meta = (not sig.strength("spa")) and any(re.search(r'<meta\s+name=["\']description', repo.read(f) or "") for f in html[:50])
-    non_disallow_seo = [
-        f for f in seo_files
-        if not (
-            (f.endswith("robots.txt") and re.search(r"(?im)^disallow:\s*/\s*$", repo.read(f) or ""))
-            or (re.search(r"robots\.(?:t|j)s$", f) and re.search(r"disallow\s*:\s*['\"]/\s*['\"]", repo.read(f) or ""))
+    # 1. Authoritative root-level noindex (global X-Robots-Tag headers or root shell metadata) takes precedence
+    # over child-page openGraph/canonical metadata or root metadataBase.
+    ni_layout_pfx = [] if is_shared_pkg else noindex_layout_prefixes(repo, meta_files)
+    ni_layout_tup = tuple(ni_layout_pfx)
+    auth_noindex = None if is_shared_pkg else _detect_authoritative_root_noindex(repo, base, files, meta_files, html, route_page_files=route_page_files)
+    has_strong_auth_noindex = bool(auth_noindex and auth_noindex[1] == "strong")
+
+    meta_files_public = [f for f in meta_files if not (ni_layout_tup and f.startswith(ni_layout_tup))]
+    has_app_seo_metadata = (not has_strong_auth_noindex) and any(_is_positive_seo_meta(repo.read(f) or "") for f in meta_files_public[:40])
+    has_static_meta = (
+        not has_strong_auth_noindex
+        and any(
+            re.search(r"<meta\b[^>]+name\s*=\s*['\"]description['\"]|<link\b[^>]+rel\s*=\s*['\"]canonical['\"]|property\s*=\s*['\"]og:", _strip_html_comments(repo.read(f) or ""), re.I)
+            for f in html[:50]
         )
+    )
+    has_spa_head_seo = any(
+        t["name"] in ("react-helmet", "react-helmet-async", "@unhead/vue", "vue-meta")
+        and t["strength"] == "strong"
+        for ts in techs.values() for t in ts
+    ) or any(re.search(r"<Helmet\b|useHead\(|useSeoMeta\(", _strip_js_comments(repo.read(f) or "")) for f in ui_files[:30])
+    vitepress_doc_pages = [
+        f for f in files
+        if has_docs_vitepress_root
+        and f[len(base):].startswith("docs/")
+        and f.endswith((".md", ".mdx"))
+        and not is_test_path(f) and not is_fixture_path(f)
     ]
-    noindex_ref = _detect_global_noindex(repo, files, meta_files, seo_files, html, bool(non_disallow_seo))
-    if noindex_ref:
-        sig.add("noindex_app", "strong", evidence("file", noindex_ref[0] + ":1", note=noindex_ref[1], source="discover"))
-    if non_disallow_seo or has_app_seo_metadata or has_static_meta:
-        ref_file = (non_disallow_seo or meta_files or html)[0]
-        sig.add("content_site", "strong", evidence("file", ref_file + ":1", note="SEO artifacts (robots/sitemap/SEO metadata)", source="discover"))
-    elif noindex_ref and not sig.strength("content_site"):
-        pass  # Global noindex app without public SEO artifacts or content directories: leave content_site unset.
-    elif html and not sig.strength("http_server"):
-        sig.add("content_site", "weak", evidence("file", html[0] + ":1", note="static HTML pages (public site or internal tool?)", source="discover"))
-    elif any(t["name"] in ("next", "nuxt", "astro", "@remix-run/react", "@sveltejs/kit", "gatsby") for ts in techs.values() for t in ts):
-        sig.add("content_site", "weak", evidence("discovery", note="SSR/SSG framework: public indexable pages are possible but not confirmed", source="discover"))
+    non_disallow_seo = [f for f in seo_files if not _robots_file_disallows_all(repo, f)]
+    has_explicit_public_seo = bool(non_disallow_seo) or bool(vitepress_doc_pages) or has_app_seo_metadata or (has_static_meta and (not sig.strength("spa") or has_spa_head_seo or any(re.search(r"<meta\s+name=['\"]description", _strip_html_comments(repo.read(f) or "")) for f in html[:20])))
+
+    if is_shared_pkg:
+        for k in ("content_site", "noindex_app", "i18n_site", "csr_spa", "ssr_ssg", "ecommerce", "structured_data", "local_business", "video_content", "hybrid_saas"):
+            sig.data.pop(k, None)
+        unit_role = "shared_package"
+        public_seo_eligible = False
+    elif has_strong_auth_noindex:
+        sig.add("noindex_app", "strong", evidence("file", auth_noindex[0] + ":1", note=auth_noindex[2], source="discover"))
+        unit_role = "private_noindex"
+        public_seo_eligible = False
+    else:
+        if auth_noindex:
+            sig.add("noindex_app", auth_noindex[1], evidence("file", auth_noindex[0] + ":1", note=auth_noindex[2], source="discover"))
+        robots_disallow_ref = None if has_explicit_public_seo else _detect_robots_disallow_all(repo, seo_files)
+        if robots_disallow_ref:
+            sig.add("noindex_app", robots_disallow_ref[1], evidence("file", robots_disallow_ref[0] + ":1", note=robots_disallow_ref[2], source="discover"))
+        if sig.strength("noindex_app") == "strong":
+            unit_role = "private_noindex"
+            public_seo_eligible = False
+        elif has_ssr and has_explicit_public_seo:
+            ref_file = (non_disallow_seo or meta_files or html or vitepress_doc_pages)[0]
+            sig.add("content_site", "strong", evidence("file", ref_file + ":1", note="SEO artifacts (robots/sitemap/SEO metadata)", source="discover"))
+            unit_role = "docs_site" if has_docs_fw else "public_web"
+            public_seo_eligible = True
+        elif has_ssr:
+            private_seg_u = re.compile(r"(?:^|/)(?:admin|dashboard|app|account|settings|billing|auth|login|signin|sign-in|signup|sign-up|portal|internal)(?:/|$)", re.I)
+            priv_rt_cnt = sum(1 for rf in route_page_files if private_seg_u.search(_route_subpath(rf)))
+            pub_rt_cnt = sum(1 for rf in route_page_files if not private_seg_u.search(_route_subpath(rf)))
+            if priv_rt_cnt > 0 and pub_rt_cnt == 0:
+                unit_role = "private_csr_app"
+            else:
+                unit_role = "ambiguous"
+                if not sig.strength("noindex_app"):
+                    sig.add("content_site", "weak", evidence("discovery", note="SSR/SSG framework: public indexable pages are possible but not confirmed", source="discover"))
+            public_seo_eligible = False
+        elif sig.strength("spa") == "strong" and html and sig.strength("http_server") != "strong":
+            priv_csr_re = re.compile(
+                r"(?:^|/)(?:admin|dashboard|crm|portal|workspace|console|backoffice|internal|settings|billing|auth|login)(?:/|\.|[A-Z]|$)"
+                r"|<title\b[^>]*>[^<]*\b(?:Dashboard|CRM|Portal|Admin|Console|Workspace)\b"
+                r"|<(?:AuthGuard|ProtectedRoute|RequireAuth|LoginForm|SignInForm)\b"
+                r"|\b(?:useSession|useAuth|AuthProvider)\b",
+                re.I,
+            )
+            has_priv_csr_cues = any(
+                priv_csr_re.search(f) or priv_csr_re.search(repo.read(f) or "")
+                for f in (html[:10] + ui_files[:20] + sources[:20])
+            )
+            if has_explicit_public_seo and not (has_priv_csr_cues and not non_disallow_seo):
+                sig.add("csr_spa", "strong", evidence("file", html[0] + ":1", note="Client-side SPA shell without SSR/SSG framework", source="discover"))
+                ref_file = (non_disallow_seo or html)[0]
+                sig.add("content_site", "strong", evidence("file", ref_file + ":1", note="Public CSR SPA with explicit SEO metadata/artifacts", source="discover"))
+                unit_role = "public_web"
+                public_seo_eligible = True
+            elif has_priv_csr_cues:
+                unit_role = "private_csr_app"
+                public_seo_eligible = False
+            else:
+                unit_role = "ambiguous"
+                public_seo_eligible = False
+        elif html and not sig.strength("http_server"):
+            # Genuine static HTML website without HTTP server or JS SPA bundle
+            sig.add("content_site", "strong" if has_explicit_public_seo else "weak", evidence("file", html[0] + ":1", note="static HTML pages", source="discover"))
+            unit_role = "static_html"
+            public_seo_eligible = True
+        elif has_explicit_public_seo:
+            ref_file = (non_disallow_seo or meta_files or html)[0]
+            sig.add("content_site", "strong", evidence("file", ref_file + ":1", note="SEO artifacts (robots/sitemap/SEO metadata)", source="discover"))
+            unit_role = "docs_site" if has_docs_fw else "public_web"
+            public_seo_eligible = True
+        elif sig.strength("content_site") == "strong":
+            unit_role = "docs_site" if has_docs_fw else "public_web"
+            public_seo_eligible = True
+        else:
+            unit_role = "unclassified"
+            public_seo_eligible = False
+
+    # Hybrid SaaS: strong public content_site combined with authenticated or path-scoped noindex routes in the SAME public unit
+    if public_seo_eligible and sig.strength("content_site") == "strong":
+        has_priv_routes = any(
+            re.search(r"(?:^|/)(?:admin|dashboard|app|account|settings|portal)(?:/|$)", _route_subpath(rf), re.I)
+            or (ni_layout_tup and rf.startswith(ni_layout_tup))
+            for rf in route_page_files
+        )
+        has_scoped_noindex = bool(ni_layout_pfx) or any(
+            re.search(r"X-Robots-Tag", repo.read(cf) or "", re.I) and re.search(r"/dashboard|/app|/admin|/internal", repo.read(cf) or "", re.I)
+            for cf in files if re.search(r"(?:^|/)(?:next|nuxt)\.config\.\w+$|(?:^|/)(?:vercel\.json|middleware\.(?:t|j)s|_headers)$", cf)
+        )
+        if has_priv_routes or has_scoped_noindex:
+            sig.add("hybrid_saas", "strong", evidence("discovery", note="Public content/SEO routes coexist with private/authenticated app routes", source="discover"))
+
+    seo_prof = _seo_profile(repo, files, techs, sig, seo_files, meta_files, html, route_page_files, unit_role=unit_role, public_seo_eligible=public_seo_eligible, ni_layout_prefixes=ni_layout_pfx)
+    if has_docs_vitepress_root:
+        seo_prof["vitepress_docs_dir"] = True
 
     return {
         "path": unit, "name": _unit_name(repo, unit, manifests), "manifests": manifests,
@@ -725,7 +2331,7 @@ def _discover_unit(repo: Repo, unit: str, units: List[str]) -> Dict:
         "package_managers": sorted({LOCKFILES[Path(l).name] for l in lockfiles}),
         "technologies": dict(techs), "dependency_count": len(deps), "source_files": len(sources),
         "test_files": len(tests), "signals": sig.data, "commands": _commands(repo, base, manifests, deps),
-        "kind": _unit_kind(sig),
+        "kind": _unit_kind(sig), "seo_profile": seo_prof,
     }
 
 

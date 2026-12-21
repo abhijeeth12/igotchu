@@ -12,7 +12,7 @@ Commands
   record    <ledger>               Add an agent/human/verifier judgement with evidence
   verify    <ledger>               Final verification rules -> final states + challenge.md
   report    <ledger>               Render the Markdown report
-  probe     headers|auth           Safe Part B runtime probes (loopback by default)
+  probe     headers|auth|seo|browser   Safe Part B runtime probes (loopback by default)
   validate                         Validate the catalog and/or a ledger against schemas
 
 Audit-only commands never modify files outside their output directory.
@@ -145,7 +145,10 @@ def cmd_audit(a):
     counts = {}
     for c in ledger["checks"]:
         counts[c["provisional"]["state"]] = counts.get(c["provisional"]["state"], 0) + 1
-    queue = sum(1 for c in ledger["checks"] if c["needs_review"])
+    queue = sum(
+        1 for c in ledger["checks"]
+        if c["needs_review"] and (a.depth == "hard" or c["requirement"] != "optional")
+    )
     print(f"Ledger: {os.path.join(final_out, 'ledger.json')}\nReview queue: {os.path.join(final_out, 'review-queue.md')} ({queue} checks need judgement)")
     print("Provisional: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
     print("Next: work the review queue with `record`, then `verify`, then `report`.")
@@ -252,6 +255,12 @@ def cmd_probe(a):
         if a.kind == "headers":
             r = probe_mod.probe_headers(a.base_url, a.paths.split(","), a.allow_host)
             check = "SEC-HDR-002"
+        elif a.kind == "seo":
+            r = probe_mod.probe_seo(a.base_url, [x.strip() for x in a.paths.split(",") if x.strip()], a.allow_host, limit=a.limit)
+            check = "SEO-B-001"
+        elif a.kind == "browser":
+            r = probe_mod.probe_browser(a.base_url, [x.strip() for x in a.paths.split(",") if x.strip()], a.allow_host)
+            check = "SEO-B-002"
         else:
             if not a.ledger:
                 print("probe auth needs --ledger (route inventory comes from the audit)", file=sys.stderr)
@@ -311,11 +320,15 @@ def cmd_research(a):
             sources=sources,
             findings=a.findings,
             applicability=a.applicability or "Applies to project stack",
-            candidate_checks=a.checks.split(",") if a.checks else [],
-            unresolved_questions=a.unresolved.split(",") if a.unresolved else [],
+            candidate_checks=[x.strip() for x in a.checks.split(",") if x.strip()] if a.checks else [],
+            unresolved_questions=[x.strip() for x in a.unresolved.split(",") if x.strip()] if a.unresolved else [],
             research_type=a.type or "framework-docs",
             author=a.author or "agent",
             finding_status=getattr(a, "finding_status", "verified-applicable"),
+            out_of_catalog=bool(getattr(a, "out_of_catalog", False)),
+            umbrella_check=getattr(a, "umbrella_check", None),
+            project_evidence=getattr(a, "project_evidence", None) or [],
+            risk_summary=getattr(a, "risk_summary", None),
         )
         print(f"Recorded research entry {entry['id']} in {repo}/.igotchu/research.json")
     else:
@@ -337,7 +350,7 @@ def cmd_export(a):
     ledger = read_json(a.ledger)
     fmt = (a.format or "sarif").lower()
     if fmt == "sarif":
-        sarif_doc = export_mod.to_sarif(ledger, tool_version="0.2.0")
+        sarif_doc = export_mod.to_sarif(ledger)
         out_content = json.dumps(sarif_doc, indent=2)
         if a.out:
             with open(a.out, "w", encoding="utf-8") as fh:
@@ -445,7 +458,7 @@ def main(argv=None):
     s.add_argument("--focus", default="all")
     s.add_argument("--online", action="store_true")
     s = repo_cmd("audit", cmd_audit, "evidence-gated audit")
-    s.add_argument("--focus", default="all", help="all | security | release | <domain>")
+    s.add_argument("--focus", default="all", help="all | security | release | seo | <domain>")
     s.add_argument("--depth", default="standard", choices=["standard", "hard"])
     s.add_argument("--out", help="output directory (default <repo>/.igotchu/audits/<id>)")
     s.add_argument("--online", action="store_true", help="allow advisory lookups (sends dependency names/versions to OSV/npm)")
@@ -490,7 +503,7 @@ def main(argv=None):
     s.add_argument("--port", type=int, default=0, help="port for --serve (default: auto)")
     s.set_defaults(fn=cmd_dashboard)
     s = sub.add_parser("probe", help="safe runtime probes (Part B)")
-    s.add_argument("kind", choices=["headers", "auth"])
+    s.add_argument("kind", choices=["headers", "auth", "seo", "browser"])
     s.add_argument("--base-url", required=True)
     s.add_argument("--paths", default="/")
     s.add_argument("--ledger")
@@ -513,13 +526,21 @@ def main(argv=None):
     s.add_argument("--source-url", help="authoritative URL consulted")
     s.add_argument("--source-title", help="title of authoritative source")
     s.add_argument("--source-authority", help="authority level (official-docs, cve, owasp)")
-    s.add_argument("--type", choices=["framework-docs", "security-advisory", "dependency-version", "standard", "industry-domain", "failure-mode"])
+    s.add_argument("--type", choices=["framework-docs", "security-advisory", "emerging-threat", "seo-standards", "dependency-version", "standard", "industry-domain", "failure-mode"])
     s.add_argument("--checks", help="comma-separated candidate check IDs")
     s.add_argument("--unresolved", help="comma-separated open questions")
     s.add_argument("--author", default="agent")
     s.add_argument("--finding-status", dest="finding_status", default="verified-applicable",
                    choices=["verified-applicable", "external-recommendation"],
                    help="Distinguish verified codebase applicability from general external best-practice recommendations")
+    s.add_argument("--out-of-catalog", dest="out_of_catalog", action="store_true",
+                   help="Preserve project-specific risk discovery that has no exact predefined check ID")
+    s.add_argument("--umbrella-check", dest="umbrella_check",
+                   help="Closest catalog umbrella check ID to attach an out-of-catalog discovery to (e.g. SEO-CRAWL-001)")
+    s.add_argument("--project-evidence", dest="project_evidence", action="append", default=[],
+                   help="Repository evidence reference supporting this research discovery (repeatable)")
+    s.add_argument("--risk-summary", dest="risk_summary",
+                   help="Concise summary of project-specific risk discovered outside catalog checks")
     s.add_argument("--freshness", action="store_true", help="audit research freshness")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_research)
@@ -538,7 +559,7 @@ def main(argv=None):
 
     s = sub.add_parser("research-plan", help="generate multi-agent research plan and component inventory")
     s.add_argument("repo", nargs="?", default=".")
-    s.add_argument("--focus", default="all", help="all | security | release | <domain>")
+    s.add_argument("--focus", default="all", help="all | security | release | seo | <domain>")
     s.add_argument("--depth", default="standard", choices=["standard", "hard"])
     s.add_argument("--init-audit-dir", help="initialize full research workspace under specified directory")
     s.add_argument("--json", action="store_true")
@@ -550,7 +571,7 @@ def main(argv=None):
     s.set_defaults(fn=cmd_horizon_scan)
 
     s = sub.add_parser("sources", help="query curated authoritative standards and threat intelligence sources")
-    s.add_argument("--category", help="standards | ai-security | vulnerability-intelligence | threat-intelligence | supply-chain | cloud-infra | reliability")
+    s.add_argument("--category", help="standards | seo | ai-security | vulnerability-intelligence | threat-intelligence | supply-chain | cloud-infra | reliability")
     s.add_argument("--search", help="keyword search across name, guidance, or domain")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_sources)

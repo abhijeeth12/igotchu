@@ -57,12 +57,17 @@ class TestResearchEngine(unittest.TestCase):
         self.assertIn("RES-0001", reg_entry["referenced_by"])
 
     def test_freshness_evaluation(self):
+        from datetime import datetime, timezone
         record_research(
             self.temp_dir,
             component="backend",
             topic="CSRF protection",
             questions=["Is CSRF needed for JSON APIs?"],
-            sources=[],
+            sources=[{
+                "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+                "title": "OWASP CSRF Prevention",
+                "verified_at": datetime.now(timezone.utc).isoformat(),
+            }],
             findings="Not for pure bearer tokens; required for cookie-based session auth.",
             applicability="App uses cookies.",
             research_type="standard"

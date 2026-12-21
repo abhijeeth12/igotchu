@@ -28,6 +28,7 @@ plan adding refunds") and the skill routes to the matching workflow.
 | `audit [path]` | Evidence-gated production-readiness audit (focus all, standard depth) | audit output dir only |
 | `hard-audit` | Every unverified item reviewed; independent verification required for mandatory blocker/major PASS | audit output dir only |
 | `security-audit` | Focus: security, supply chain, compliance, AI safety | audit output dir only |
+| `seo-audit` | Focus: SEO (31-check catalog, SEO-critical frontend, research pillars, `probe seo` / optional `probe browser`) | audit output dir only |
 | `production-check` | Focus: release (mandatory checks plus architecture, scalability, performance, UX, accessibility, SEO, AI/ML, operations, infrastructure, data, reliability, testing) | audit output dir only |
 | `dashboard [path]` | Refresh and open the interactive HTML audit dashboard (`.igotchu/report.html`) from the latest verified ledger | `.igotchu/report.html` & audit dir |
 
@@ -43,9 +44,9 @@ plan adding refunds") and the skill routes to the matching workflow.
 | `audit <repo> [--focus all\|security\|release\|<domain>] [--depth standard\|hard] [--run-tests [CMD]] [--online] [--out DIR]` | ledger.json + review-queue.md |
 | `record <ledger> --check ID --state PASS\|ISSUE\|NA\|UNVERIFIED\|BLOCKED --reasoning … --evidence 'path:line::note' [--evidence-kind file\|command\|runtime\|user\|research] [--severity --confidence --kind issue\|improvement] [--severity-rationale] [--dismiss 'id::reason'] [--verify --by NAME]` | validated judgement entry; captures excerpt + file hash |
 | `verify <ledger>` | final states, verification log, challenge.md, disposition |
-| `report <ledger> [--format both\|md\|html] [--out FILE] [--html-out FILE] [--print]` | `report.md` + interactive `report.html` (and `.igotchu/report.html`) |
+| `report <ledger> [--format both\|md\|html] [--out FILE] [--html-out FILE] [--print]` | `report.md` + interactive `report.html` (syncs `.igotchu/report.html` when `--out`/`--html-out` are omitted) |
 | `dashboard [repo] [--ledger L] [--open] [--serve] [--port N]` | refresh and open/serve the interactive HTML audit dashboard |
-| `probe headers\|auth --base-url http://localhost:PORT [--paths /,/app] [--ledger L] [--allow-host H]` | safe Part B evidence |
+| `probe headers\|auth\|seo\|browser --base-url http://localhost:PORT [--paths /,/app] [--ledger L] [--allow-host H]` | safe Part B evidence (with per-hop SSRF validation for `seo`; Playwright `browser` DOM parity/overflow stays `BLOCKED` when unavailable) |
 | `validate [--catalog] [--ledger L]` | schema and consistency validation |
 
 ## Project files (`.igotchu/`)

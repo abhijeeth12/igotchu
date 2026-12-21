@@ -15,6 +15,8 @@
       "type": "object", "required": ["signals", "when"], "additionalProperties": false,
       "properties": {
         "signals": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Discovery signals; any strong signal => applies, only weak => uncertain, none => not applicable (with search evidence). 'any' = always."},
+        "all_signals": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Optional AND-combined discovery signals; all listed signals must be strong for applies, any missing => not applicable, all present with any weak => uncertain."},
+        "exclude_signals": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Optional exclusion signals; when any listed signal is strong, the check is not applicable."},
         "when": {"type": "string", "description": "Human-readable applicability condition."},
         "na_policy": {"type": "string", "enum": ["auto", "confirm"], "description": "confirm: a signal-based N/A must be confirmed by investigation for mandatory blocker/major checks."}
       }

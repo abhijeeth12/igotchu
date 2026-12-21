@@ -288,7 +288,8 @@
       "acceptance": "Money values are calculated in integer minor currency units (cents, paise) or using exact decimal libraries (Decimal in Python, Dinero.js, bignumber.js in JS); IEEE 754 float arithmetic is forbidden.",
       "severity": "blocker",
       "references": [
-        "https://cheatsheetseries.owasp.org/cheatsheets/Financial_Application_Security_Cheat_Sheet.html"
+        "https://docs.stripe.com/currencies",
+        "https://docs.python.org/3/library/decimal.html"
       ],
       "limitations": "Floating point numbers may appear in display formatters; calculation code must remain exact.",
       "status": "implemented"

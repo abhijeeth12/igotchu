@@ -6,9 +6,11 @@ agent, so interpretation (`reasoning`) stays separate from what the repository s
 from __future__ import annotations
 
 import os
-from typing import Dict, List, Optional
+import re
+from typing import Dict, List, Optional, Tuple
 
-from .util import Repo, evidence, now_iso, read_json, redact, write_json
+from .report import _evidence_matches_finding_identity, _finding_loc_key, _is_root_ref, _split_ref
+from .util import Repo, evidence, now_iso, read_json, redact, split_evidence_ref, write_json
 
 STATE_ALIASES = {"PASS": "PASS", "ISSUE": "ISSUE FOUND", "ISSUE FOUND": "ISSUE FOUND", "FAIL": "ISSUE FOUND",
                  "UNVERIFIED": "UNVERIFIED", "NA": "NOT APPLICABLE", "N/A": "NOT APPLICABLE",
@@ -19,29 +21,43 @@ class RecordError(ValueError):
     pass
 
 
+def _split_evidence_ref(ref: str) -> Tuple[str, str]:
+    """Split 'path[:line]' safely, preserving Windows drive letters and colons."""
+    return split_evidence_ref(ref)
+
+
 def parse_evidence(spec: str, kind: str, repo: Optional[Repo], by: str) -> Dict:
     """`path:line::note`, `path::note`, or free text for user/research/runtime kinds."""
     ref, note = (spec.split("::", 1) + [""])[:2] if "::" in spec else (None, spec)
     if kind == "file":
-        if not ref:
+        if not ref or not ref.strip():
             raise RecordError(f"file evidence needs 'path:line::note' (got {spec!r})")
-        path, _, line = ref.rpartition(":") if ref.rsplit(":", 1)[-1].isdigit() else (ref, "", "")
-        if repo is None or not repo.exists(path):
-            raise RecordError(f"evidence file does not exist in target: {path}")
-        text = repo.read(path)
+        path, line = _split_evidence_ref(ref)
+        if not path or not path.strip():
+            raise RecordError(f"file evidence path cannot be empty (got {spec!r})")
+        if repo is None:
+            raise RecordError(f"cannot validate file evidence without a target repository: {path}")
+        rel, err = repo.resolve_evidence_path(path)
+        if err:
+            raise RecordError(err)
+        if not repo.exists(rel):
+            raise RecordError(f"evidence file does not exist in target: {rel}")
+        text = repo.read(rel)
         excerpt = None
         if line:
             n = int(line)
+            if n < 1:
+                raise RecordError(f"{rel}: line number must be >= 1")
             if text is None:
                 if n != 1:
-                    raise RecordError(f"{path} is binary or exceeds read limit; only line 1 is valid")
+                    raise RecordError(f"{rel} is binary or exceeds read limit; only line 1 is valid")
             else:
                 lines = text.splitlines()
-                if n < 1 or n > len(lines):
-                    raise RecordError(f"{path} has {len(lines)} lines; line {n} is out of range")
+                if n > len(lines):
+                    raise RecordError(f"{rel} has {len(lines)} lines; line {n} is out of range")
                 excerpt = lines[n - 1]
-        return evidence("file", f"{path}:{line}" if line else path, note=redact(note), excerpt=excerpt, source=by,
-                        file_hash=repo.file_hash(path))
+        return evidence("file", f"{rel}:{line}" if line else rel, note=redact(note), excerpt=excerpt, source=by,
+                        file_hash=repo.file_hash(rel))
     if kind in ("user", "research") and not note.strip():
         raise RecordError(f"{kind} evidence needs a description of the artifact/source")
     return evidence(kind, ref, note=redact(note), source=by)
@@ -69,12 +85,50 @@ def record(ledger_path: str, check_id: str, state: Optional[str] = None, reasoni
         f = next((x for x in check["findings"] if str(x.get("id")) == fid.strip()), None)
         if f is None or not why.strip():
             raise RecordError(f"--dismiss needs '<finding id>::<reason>' for an existing finding (got {spec!r})")
-        dismiss_meta = {"reason": redact(why.strip()), "by": by, "at": now_iso()}
+        dismiss_meta = {"reason": redact(why.strip()), "by": by, "at": now_iso(), "finding_id": f.get("id")}
         f["dismissed"] = dismiss_meta
-        target_ref = f"{f['file']}:{f.get('line', 1)}"
-        for ev in check.get("evidence", []):
-            if ev.get("kind") == "detector" and str(ev.get("source", "")).startswith("detector:") and ev.get("ref") == target_ref and f["message"] in ev.get("note", ""):
+        fid_str = str(f.get("id"))
+        f_key = _finding_loc_key(f)
+        f_msg = (f.get("message") or "").strip()
+        # Pass 1: exact explicit finding_id match on detector evidence.
+        id_matched = [
+            ev for ev in check.get("evidence", [])
+            if not ev.get("dismissed")
+            and ev.get("kind") == "detector"
+            and str(ev.get("source", "")).startswith("detector:")
+            and ev.get("finding_id") is not None
+            and str(ev.get("finding_id")) == fid_str
+        ]
+        if id_matched:
+            for ev in id_matched:
                 ev["dismissed"] = dismiss_meta
+        elif f_msg:
+            # Pass 2: legacy evidence without finding_id; match using full identity
+            # (location, exact message, confidence tag, fingerprint, detector source).
+            legacy_candidates = [
+                ev for ev in check.get("evidence", [])
+                if not ev.get("dismissed")
+                and ev.get("kind") == "detector"
+                and str(ev.get("source", "")).startswith("detector:")
+                and ev.get("finding_id") is None
+                and _evidence_matches_finding_identity(ev, f)
+            ]
+            has_open_sibling = any(
+                not x.get("dismissed")
+                and str(x.get("id")) != fid_str
+                and _finding_loc_key(x) == f_key
+                and (x.get("message") or "").strip() == f_msg
+                for x in check.get("findings", [])
+            )
+            if has_open_sibling:
+                # Prefer a candidate that uniquely matches this finding (e.g., by confidence,
+                # source, or fingerprint). If multiple indistinguishable legacy entries exist,
+                # dismiss at most one so open siblings retain their evidence.
+                if legacy_candidates:
+                    legacy_candidates[0]["dismissed"] = dismiss_meta
+            else:
+                for ev in legacy_candidates:
+                    ev["dismissed"] = dismiss_meta
     if new_state == "ISSUE FOUND" and not (severity and confidence):
         raise RecordError("ISSUE requires --severity and --confidence")
     if finding_kind is not None:

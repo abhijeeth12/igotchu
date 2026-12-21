@@ -68,7 +68,23 @@ Static checklists miss emerging attack vectors. This reference guides **Layer 6 
 
 ---
 
-## 4. Horizon Scanning Methodology
+## 4. Modern Search, Streaming SSR & AI Crawler Hazards (2024-2026)
+
+### A. Streaming SSR HTTP 200 Soft-404s (`SEO-INDEX-001`)
+- **Failure Mode**: Calling `notFound()` only inside a React `<Suspense>` child after streaming headers flush sends HTTP `200` to browsers and non-listed fetchers (even though Next.js 15+ buffers known `htmlLimitedBots` and injects `<meta name="robots" content="noindex">`).
+- **Remediation**: Validate resource existence inside `generateMetadata()` before streaming body output so missing slugs return true HTTP `404`/`410`.
+
+### B. Non-JS AI Search Crawler Blindness & Pre-Hydration Directives (`SEO-RENDER-001`, `SEO-AI-001`)
+- **Failure Mode**: Empty CSR `<div id="root"></div>` shells or `useEffect`-injected content/metadata leave non-JS AI retrieval fetchers (`OAI-SearchBot`, `ClaudeBot`, `PerplexityBot`) and social unfurlers blind, while pre-hydration `noindex` prevents first-pass Googlebot rendering.
+- **Remediation**: Server-render or prerender primary content, headings, canonicals, and JSON-LD in the initial HTTP HTML response.
+
+### C. JSON-LD Script Breakout XSS & Canonical/Sitemap Desync (`SEO-SD-002`, `SEO-URL-001`, `SEO-INDEX-002`)
+- **Failure Mode**: Unescaped `JSON.stringify` inside `<script type="application/ld+json">` allows `</script>` breakout from CMS text, while missing `metadataBase` emits `http://localhost` or conflicts with `trailingSlash` and cached `sitemap.ts`.
+- **Remediation**: Escape `<` as `\u003c` in serialized JSON-LD, enforce explicit production `metadataBase`, and synchronize `trailingSlash` across router, canonicals, and sitemaps.
+
+---
+
+## 5. Horizon Scanning Methodology
 
 When auditing an application:
 1. Run `python3 SKILL_DIR/scripts/igc.py horizon-scan <repo>` to identify applicable threats.

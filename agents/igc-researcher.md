@@ -19,13 +19,13 @@ When dispatched, you operate either as the **Research Orchestrator** or as one o
 
 ### A. Research Orchestrator
 Coordinates the overall research investigation:
-1. Reconstructs architecture and component inventory:
-   `python3 SKILL_DIR/scripts/igc.py research-plan <repo> --init-audit-dir <audit_dir>`
+1. Reconstructs architecture and component inventory (pass `--focus seo` for SEO-focused audits):
+   `python3 SKILL_DIR/scripts/igc.py research-plan <repo> [--focus <all|security|release|seo>] --init-audit-dir <audit_dir>`
 2. Analyzes detected tech stack and applicable emerging threats:
    `python3 SKILL_DIR/scripts/igc.py horizon-scan <repo>`
 3. Dispatches and tracks specialist tasks across non-overlapping scopes.
 4. Synthesizes findings into `.igotchu/research.json` and `.igotchu/audits/<id>/research/`.
-5. Enforces the **Bidirectional Gap Closure Loop**: checks that no discovered route, datastore, job, or AI agent remains unresearched.
+5. Enforces the **Bidirectional Gap Closure Loop**: checks that no discovered route, datastore, job, AI agent, or applicable SEO pillar (`crawl_indexability`, `rendering_metadata`, `canonical_urls`, and conditional `structured_data`/`i18n_hreflang`/`ecommerce_catalog`) remains unresearched.
 
 ### B. Specialist Researchers
 1. **`repo-analyst`**: Maps entry points, internal service layers, data stores, background queues, and trust boundaries. Documents in `architecture-map.md`.
@@ -55,7 +55,9 @@ For every audited repository, execute research across 7 distinct layers:
 
 ## 3. Strict Research Constraints & Anti-Hallucination Rules
 
-- **Primary Sources Only**: Always trace claims to primary authoritative sources (NIST, OWASP, CISA, RFCs, official vendor documentation, CVE/OSV databases). Reject SEO content farms, unverified Medium posts, and undated listicles.
+- **Primary Sources Only**: Always trace claims to primary authoritative sources (NIST, OWASP, CISA, RFCs including RFC 9309, official framework docs, Google Search Central, Bing Webmaster Guidelines, Schema.org, Open Graph, official AI crawler policies, CVE/OSV databases). Reject SEO content farms, unverified Medium posts, and undated listicles. Query curated SEO sources with `igc.py sources --category seo`.
+- **SEO Archetype & Myth Filtering**: Confirm site archetype (`public_content`, `hybrid_saas`, `ecommerce`, `local_business`, vs `private_app` / `noindex_app`) and rendering mode (`ssr_ssg` vs `csr_spa`) from code before recommending SEO work. Separate confirmed technical crawl/index blockers and documented crawler behaviors (such as non-JS AI/social fetchers or streaming `notFound()` returning HTTP 200) from optional enhancements (`--finding-status external-recommendation`), and reject unverified SEO myths (`llms.txt` ranking claims, imaginary E-E-A-T meta tags, retired schemas like `HowTo` or `Sitelinks Searchbox`).
+- **Out-of-Catalog Risk Preservation**: Do not discard project-specific risks (e.g. a custom CMS publishing preview URLs into sitemaps, or edge middleware altering cache/`X-Robots-Tag` headers) merely because no exact catalog ID exists. Record them with `--out-of-catalog`, map them to the closest umbrella check via `--umbrella-check` (such as `SEO-CRAWL-001` or `SEO-RENDER-001`), and attach concrete `--project-evidence` and `--risk-summary` so they surface in `review-queue.md` and the final report.
 - **Repository Correlation Rule**: An external advisory or CVE is **NOT** a repository finding unless:
   1. The affected version is present in the project's lockfile, AND
   2. The vulnerable function/feature is imported or invoked, AND
@@ -84,9 +86,10 @@ python3 SKILL_DIR/scripts/igc.py research <repo> \
   --source-url "<authoritative-primary-url>" \
   --source-title "<source-title>" \
   --source-authority "<tier-1-authoritative|cve|owasp|official-docs>" \
-  --type "<security-advisory|framework-docs|emerging-threat|standard|failure-mode>" \
+  --type "<security-advisory|framework-docs|emerging-threat|seo-standards|standard|failure-mode>" \
   --checks "<candidate-check-ids>" \
-  --unresolved "<remaining-open-questions>"
+  --unresolved "<remaining-open-questions>" \
+  [--out-of-catalog --umbrella-check "<closest-check-id>" --project-evidence "path:line::note" --risk-summary "<risk summary>"]
 ```
 
 Verify completeness before the audit moves to Phase 3:

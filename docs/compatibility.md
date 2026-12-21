@@ -6,7 +6,7 @@
 
 | Host | Skill install path | Invocation | Commands | Subagent verifier | Hook | Status |
 |---|---|---|---|---|---|---|
-| Claude Code (plugin) | plugin `skills/` | `/igotchu:<cmd>`, auto | 12 namespaced commands | `igc-verifier` | opt-in PostToolUse | **Verified**: `claude plugin validate --strict` passes; hook script and command wrappers tested; behavioral evals via `claude plugin eval` (see testing-results.md) |
+| Claude Code (plugin) | plugin `skills/` | `/igotchu:<cmd>`, auto | 14 namespaced commands | `igc-verifier` | opt-in PostToolUse | **Verified**: `claude plugin validate --strict` passes; hook script and command wrappers tested; behavioral evals via `claude plugin eval` (see testing-results.md) |
 | Claude Code (skill only) | `~/.claude/skills`, `.claude/skills` | `/igotchu`, auto | via words | general subagent | — | **Verified**: install.sh copies a self-checking skill; frontmatter spec-only |
 | Codex | `~/.agents/skills`, `.agents/skills` | `$igotchu`, `/skills`, auto | via words | fresh session | Codex hooks not packaged | Documented |
 | Cursor | `~/.cursor/skills`, `.cursor/skills`, `.agents/skills` (also reads `.claude/skills`) | `/` skill menu, auto | via words | — | Cursor hooks not packaged | Documented; rule adapter provided |

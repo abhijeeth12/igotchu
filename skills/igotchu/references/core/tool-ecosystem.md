@@ -13,7 +13,12 @@ Igotchu maintains a strict **zero-external-dependency guarantee** (Python 3.9+ s
 | `gitleaks` | Secret & Token Detection | Auto-detected if in `PATH` | Run via `eg/detectors.py:gitleaks` | Part A (git history & uncommitted files) |
 | `semgrep` | Static Application Security Testing (SAST) | Optional external CLI | Ingest via JSON / SARIF into `ledger.json` | Part A (AST patterns) |
 | `trivy` | Container Images & IaC Security | Optional external CLI | Ingest via JSON / SARIF into `ledger.json` | Part A (Docker, K8s, Terraform) |
-| `osv-scanner` | Transitive Dependency Advisory Scan | Optional external CLI | Ingest via JSON into `ledger.json` | Part A (lockfile) |
+| `osv-scanner` | Transitive Dependency Advisory Scan | Optional external CLI | Direct API / CLI JSON into `ledger.json` | Part A (lockfile) |
+| `playwright` / `chromium` | Raw vs. Rendered DOM Parity & Mobile Overflow | Optional Python package or Node module | Run via `igc.py probe browser --base-url ...` | Part B (`SEO-B-002`; `BLOCKED` if Playwright or Chromium is absent) |
+| `lighthouse` / `unlighthouse` | Synthetic Lab CWV & SEO / A11y Audits | Not auto-executed by `igc.py` | Run externally and import metrics manually via `igc.py record --evidence-kind runtime` | Part B (`SEO-B-002`, `FE-PERF-002`; lab only, not CrUX) |
+| `extruct` | Structured Data & Open Graph Extraction | Optional external Python CLI/lib | Run against live/built HTML and record validation findings | Part B (`SEO-SD-002`, `SEO-OG-001`) |
+
+> **Part B Browser & Search Telemetry Discipline:** When `playwright`, `chromium`, or `lighthouse` are not installed, keep `SEO-B-002` and `FE-PERF-002` as `BLOCKED` rather than reporting `PASS`. Clearly separate synthetic lab measurements (`lighthouse`) from external Search Console indexation, crawl budget, backlink data, and real-user CrUX field data (Part C).
 
 ---
 

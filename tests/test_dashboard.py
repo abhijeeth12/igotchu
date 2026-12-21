@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import tempfile
 import time
 import unittest
@@ -144,6 +145,59 @@ class DashboardGeneration(unittest.TestCase):
         p = igc("report", led)
         self.assertEqual(p.returncode, 0)
         self.assertIn("skipped", p.stdout.lower())
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js required to parse generated dashboard JS")
+    def test_generated_dashboard_js_syntax_and_apostrophe_safety(self):
+        import subprocess
+        import tempfile
+
+        repo = materialize("backend-express-payments")
+        weird_path = os.path.join(repo, "src", "user's-config.ts")
+        with open(weird_path, "w", encoding="utf-8") as fh:
+            fh.write("export const cfg = { secret: 'placeholder' };\n")
+        led = audit(repo)["_path"]
+        l = load(led)
+        l["checks"][0]["findings"].append({
+            "id": 99,
+            "file": "src/user's-config.ts",
+            "line": 1,
+            "confidence": "high",
+            "severity": "major",
+            "message": "Apostrophe path test",
+        })
+        l["checks"][0]["provisional"] = {
+            "state": "ISSUE FOUND",
+            "severity": "major",
+            "confidence": "high",
+            "reasoning": "Apostrophe path test",
+            "by": "script",
+        }
+        with open(led, "w", encoding="utf-8") as fh:
+            json.dump(l, fh)
+        igc("verify", led)
+        igc("report", led)
+        html = read(os.path.join(os.path.dirname(led), "report.html"))
+
+        # Ensure dynamic hotspots and check cards use delegated data-* attributes, not interpolated inline handlers.
+        self.assertIn("data-jump-file", html)
+        self.assertNotRegex(html, r"""\bon(?:click|change)\s*=\s*["'][^"']*(?:selectFinding|filterByFile|toggleLocalResolved)""")
+
+        # Validate every executable <script> block using node --check
+        scripts = re.findall(r"<script(?![^>]*type=['\"]application/json['\"])[^>]*>([\s\S]*?)</script>", html, re.I)
+        self.assertGreater(len(scripts), 0, "Expected at least one executable script block in report.html")
+        for idx, js in enumerate(scripts):
+            with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=False) as tf:
+                tf.write(js)
+                tpath = tf.name
+            try:
+                proc = subprocess.run(["node", "--check", tpath], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, f"Script #{idx} syntax error: {proc.stderr}")
+            finally:
+                os.unlink(tpath)
+        # Ensure localStorage read in theme init is protected by try/catch and apostrophes are escaped in escapeHtml
+        self.assertIn("try {", scripts[-1])
+        self.assertIn("localStorage.getItem", scripts[-1])
+        self.assertIn("&#39;", scripts[-1])
 
 
 if __name__ == "__main__":
