@@ -647,10 +647,11 @@ def is_unit_doc_artifact(rel_path: str, discovery: Dict) -> bool:
         unit_rel = norm
     if not unit_rel or not is_doc_path(unit_rel):
         return False
-    # Preserve real web routes like src/app/docs/getting-started/page.tsx or pages/docs/index.tsx.
+    # Preserve real web routes (e.g. src/app/docs/page.tsx) and public content/docs Markdown/MDX collections.
     if re.match(
         r"^(?:src/)?(?:app|pages|routes)/(?:[^/]+/)*docs?/.+\.(?:t|j)sx?$|"
-        r"^(?:src/)?(?:app|pages|routes)/(?:[^/]+/)*docs?/.+\.(?:astro|svelte|vue)$",
+        r"^(?:src/)?(?:app|pages|routes)/(?:[^/]+/)*docs?/.+\.(?:astro|svelte|vue)$|"
+        r"^(?:src/)?content/docs?/.+\.mdx?$",
         unit_rel,
         re.I,
     ) and not re.search(r"(?:^|/)(?:api|migrations?|prisma)(?:/|$)|schema\.prisma$", unit_rel, re.I):
@@ -2161,8 +2162,13 @@ def _discover_unit(repo: Repo, unit: str, units: List[str]) -> Dict:
             cfg_text = _strip_js_comments(repo.read(cfg) or "")
             if re.search(r"@nuxtjs/seo|@astrojs/sitemap|@astrojs/rss|nuxt-simple-sitemap", cfg_text):
                 sig.add("content_site", "strong", evidence("file", cfg + ":1", note="SEO module configured in framework config", source="discover"))
-            if re.search(r"\bi18n\s*:|\blocales\s*:", cfg_text):
-                sig.add("i18n_site", "strong", evidence("file", cfg + ":1", note="i18n/locales configured in framework config", source="discover"))
+            m_loc = re.search(r"\blocale[s]?\s*:\s*\[([^\]]*)\]", cfg_text)
+            if m_loc:
+                loc_items = {x.lower() for x in re.findall(r"['\"]([a-zA-Z]{2,3}(?:[-_][a-zA-Z0-9]{2,4})?)['\"]", m_loc.group(1))}
+                if len(loc_items) >= 2:
+                    sig.add("i18n_site", "strong", evidence("file", cfg + ":1", note="multilingual locales configured in framework config", source="discover"))
+            elif re.search(r"\bi18n\s*:", cfg_text) and not re.search(r"\blocales\s*:\s*\[", cfg_text):
+                sig.add("i18n_site", "strong", evidence("file", cfg + ":1", note="i18n configured in framework config", source="discover"))
             if re.search(r"@nuxtjs/i18n|nuxt-i18n", cfg_text):
                 sig.add("i18n_site", "strong", evidence("file", cfg + ":1", note="Nuxt i18n module configured", source="discover"))
 

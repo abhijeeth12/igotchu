@@ -1,0 +1,312 @@
+{
+  "schema_version": "1",
+  "patterns": [
+    {
+      "id": "PAT-NEXT-SITEMAP-ALT-DEFAULT",
+      "title": "Next.js sitemap.ts alternates.languages filtering out defaultLocale and x-default",
+      "checks": ["SEO-I18N-001", "SEO-CRAWL-002"],
+      "stacks": ["next", "next-intl"],
+      "signals": ["i18n_site", "content_site"],
+      "file_triggers": ["sitemap.ts", "sitemap.js"],
+      "require_any": {"stacks": ["next", "next-intl"], "triggers": ["sitemap.ts", "sitemap.js"]},
+      "severity": "major",
+      "symptom": "Next.js MetadataRoute.Sitemap does not auto-include the <loc> URL's own language inside alternates.languages. Filtering out defaultLocale (or omitting non-default <url> rows and x-default) breaks hreflang reciprocity.",
+      "probe_steps": [
+        "Inspect sitemap.ts for .filter(locale => locale !== defaultLocale).",
+        "Confirm whether <url> entries are emitted for every locale variant (e.g. /fr/...) or only defaultLocale.",
+        "Confirm whether x-default is included alongside all active locales."
+      ],
+      "search_queries": [
+        "site:nextjs.org/docs \"sitemap\" \"alternates\" \"languages\"",
+        "\"next-intl\" sitemap alternates.languages defaultLocale self-referencing x-default"
+      ],
+      "false_positive_guard": "Only trigger on multilingual content sites (2+ distinct locales), never on single-locale sites.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://nextjs.org/docs/app/api-reference/file-conventions/metadata/sitemap"]
+    },
+    {
+      "id": "PAT-I18N-CONTENT-PARITY",
+      "title": "Translated route/metadata with hardcoded untranslated body copy",
+      "checks": ["SEO-I18N-001"],
+      "stacks": ["next", "next-intl", "i18next", "astro", "nuxt"],
+      "signals": ["i18n_site", "content_site"],
+      "file_triggers": ["[locale]", "[lang]", "locales/"],
+      "require_any": {"signals": ["i18n_site"]},
+      "severity": "major",
+      "symptom": "Layout, nav, and generateMetadata translate via t(...), while main body JSX inside [locale] pages remains hardcoded in the default language, causing Google to treat localized URLs as untranslated duplicates.",
+      "probe_steps": [
+        "Read [locale] page components and compare translated t(...) calls vs literal prose paragraphs, headings, and bullet lists.",
+        "Verify whether non-default locale URLs (e.g. /fr) actually render translated main content."
+      ],
+      "search_queries": [
+        "site:developers.google.com/search/docs localized versions untranslated content duplicate",
+        "\"next-intl\" partial translation hardcoded english SEO hreflang"
+      ],
+      "false_positive_guard": "Ignore brand names, code snippets, or short UI labels; trigger only when primary page prose is hardcoded.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://developers.google.com/search/docs/specialty/international/localized-versions"]
+    },
+    {
+      "id": "PAT-WAF-ARCJET-AI-BOT-403",
+      "title": "WAF or bot-protection middleware (e.g. Arcjet detectBot) blocking AI search crawlers",
+      "checks": ["SEO-AI-001", "SEO-CRAWL-001"],
+      "stacks": ["@arcjet/next", "cloudflare"],
+      "signals": ["content_site", "hybrid_saas"],
+      "file_triggers": ["proxy.ts", "proxy.js", "middleware.ts", "middleware.js"],
+      "require_any": {"stacks": ["@arcjet/next", "cloudflare"]},
+      "severity": "medium",
+      "symptom": "Security middleware running detectBot in LIVE mode with only broad categories (such as CATEGORY:SEARCH_ENGINE) returns HTTP 403 to unlisted AI search retrieval bots (OAI-SearchBot, Claude-SearchBot, PerplexityBot) or user-triggered fetchers.",
+      "probe_steps": [
+        "Inspect proxy.ts / middleware.ts for detectBot({ mode: 'LIVE', allow: [...] }) or custom User-Agent deny rules.",
+        "Cross-check against robots.txt/robots.ts to verify whether blocking AI search bots is intentional policy or accidental side-effect."
+      ],
+      "search_queries": [
+        "site:docs.arcjet.com \"detectBot\" \"CATEGORY:SEARCH_ENGINE\" AI crawlers",
+        "\"OAI-SearchBot\" \"PerplexityBot\" \"Claude-SearchBot\" bot protection 403"
+      ],
+      "false_positive_guard": "If the business intentionally blocks all AI crawlers or middleware applies only to /api routes, downgrade to info or confirm policy.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://platform.openai.com/docs/bots"]
+    },
+    {
+      "id": "PAT-SHARED-HEADER-H1-INVERSION",
+      "title": "Shared layout or navbar brand logo rendered as <h1> across all pages",
+      "checks": ["SEO-ONPAGE-001"],
+      "stacks": ["next", "react", "astro", "vue", "svelte"],
+      "signals": ["content_site", "frontend_web"],
+      "file_triggers": ["BaseTemplate", "Header", "Navbar", "layout.tsx", "Layout.astro"],
+      "require_any": {"triggers": ["basetemplate", "header", "navbar", "layout.tsx", "layout.astro"]},
+      "severity": "minor",
+      "symptom": "Every route inherits an identical brand <h1> in the shared header, leaving pages without a topic-specific H1 and creating duplicate <h1> elements on detail pages that add their own <h1>.",
+      "probe_steps": [
+        "Check root/marketing layout templates and imported header/template components for <h1>.",
+        "Compare against child page templates to see if pages omit their own <h1> or emit a second <h1>."
+      ],
+      "search_queries": [
+        "site:developers.google.com/search/docs headings semantic html SEO"
+      ],
+      "false_positive_guard": "Multiple <h1> tags are not a Google penalty, and child pages wrapped by a layout with an <h1> are NOT missing an <h1>; report the inverted/shared-header hierarchy accurately.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://developers.google.com/search/docs/fundamentals/seo-starter-guide"]
+    },
+    {
+      "id": "PAT-SYNDICATED-CANONICAL-MISSING",
+      "title": "Republished or example blog posts crediting original URL without canonicalURL",
+      "checks": ["SEO-CANON-001", "SEO-CONTENT-001"],
+      "stacks": ["astro", "contentlayer", "mdx", "markdown"],
+      "signals": ["content_site"],
+      "file_triggers": ["src/content/", "content/posts/", "content/blog/", ".mdx"],
+      "require_any": {"stacks": ["astro", "contentlayer", "mdx"], "triggers": ["src/content/", "content/posts/", "content/blog/", ".mdx"]},
+      "severity": "major",
+      "symptom": "Content entries explicitly link back to an original external article ('originally from ...') while frontmatter omits canonicalURL, causing the site to emit a self-referencing canonical on syndicated duplicate content.",
+      "probe_steps": [
+        "Scan markdown/MDX frontmatter and intro paragraphs for republish/cross-post notices.",
+        "Verify whether the layout supports a canonicalURL override and whether republished entries populate it."
+      ],
+      "search_queries": [
+        "site:developers.google.com/search/docs consolidate duplicate urls syndicated content canonical"
+      ],
+      "false_positive_guard": "Skip draft: true entries and internal documentation examples inside fenced code blocks.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls"]
+    },
+    {
+      "id": "PAT-SCHEMA-FRONTMATTER-DRIFT",
+      "title": "JSON-LD template hardcodes global site author or omits content-schema fields",
+      "checks": ["SEO-SD-001", "SEO-SD-002"],
+      "stacks": ["astro", "next", "nuxt", "mdx", "contentlayer", "shopify"],
+      "signals": ["structured_data", "content_site"],
+      "file_triggers": ["PostLayout", "BlogPosting", "Article", "content.config", "contentlayer.config"],
+      "require_any": {"stacks": ["astro", "contentlayer", "mdx"]},
+      "severity": "minor",
+      "symptom": "Content schema defines per-entry fields (author, modDatetime, description), but the layout emitting BlogPosting/Product JSON-LD hardcodes site.author or ignores available props.",
+      "probe_steps": [
+        "Diff frontmatter/CMS schema fields against props accepted by the JSON-LD layout component.",
+        "Verify visible page author/dates match JSON-LD fields and check </script> escaping (\\u003c)."
+      ],
+      "search_queries": [
+        "site:developers.google.com/search/docs structured data article BlogPosting author dateModified"
+      ],
+      "false_positive_guard": "Only flag mismatches when per-entry fields actually exist in the content model and are visibly rendered.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://developers.google.com/search/docs/appearance/structured-data/article"]
+    },
+    {
+      "id": "PAT-GENERATED-HASH-ANCHOR-A11Y",
+      "title": "JS-generated '#' heading anchor links lack accessible names",
+      "checks": ["SEO-NAV-001", "FE-A11Y-001"],
+      "stacks": ["astro", "rehype-autolink-headings"],
+      "signals": ["frontend_web", "content_site"],
+      "file_triggers": ["addHeadingLinks", "heading-link", "rehype-autolink"],
+      "require_any": {"stacks": ["astro", "rehype-autolink-headings"], "triggers": ["addheadinglinks", "heading-link", "rehype-autolink"]},
+      "severity": "minor",
+      "symptom": "Client script appends <a href='#id'><span aria-hidden='true'>#</span></a> to headings without aria-label or sr-only text, leaving unnamed links in the accessibility tree and confusing agentic browsers.",
+      "probe_steps": [
+        "Inspect DOM-insertion scripts for createElement('a') with href = '#' + heading.id.",
+        "Verify whether aria-label or visually hidden text is attached when '#' is aria-hidden."
+      ],
+      "search_queries": [
+        "W3C WCAG accessible name link aria-hidden anchor heading"
+      ],
+      "false_positive_guard": "Do NOT flag href = '#' + heading.id as a dead '#' navigation link; the bug is the missing accessible name.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://www.w3.org/TR/WCAG22/"]
+    },
+    {
+      "id": "PAT-DEAD-PUBLIC-ASSET-LINK",
+      "title": "Head icon, OG image, or manifest links reference files absent from public/",
+      "checks": ["SEO-META-001", "SEO-OG-001"],
+      "stacks": ["astro", "next", "nuxt", "vite", "html"],
+      "signals": ["content_site", "frontend_web"],
+      "file_triggers": ["Layout.astro", "layout.tsx", "favicon.ico", "og-image", "opengraph-image"],
+      "require_any": {"signals": ["content_site"]},
+      "severity": "minor",
+      "symptom": "Layout templates reference /favicon.ico, /apple-touch-icon.png, or a static og:image path that does not exist in public/, causing consistent HTTP 404 fetches from crawlers and browsers.",
+      "probe_steps": [
+        "Extract static icon and OG image paths from root layouts and verify each exists under public/ (or is served by a framework route handler like og.png.ts / icon.tsx).",
+        "Also check whether multiple route groups duplicate identical static opengraph-image files or omit dynamic metadata images on blog/docs/product routes."
+      ],
+      "search_queries": [
+        "site:developers.google.com/search/docs favicon-in-search"
+      ],
+      "false_positive_guard": "Do not flag files generated dynamically by framework conventions (e.g. src/app/icon.tsx, src/pages/og.png.ts).",
+      "verified_at": "2026-12-22",
+      "sources": ["https://developers.google.com/search/docs/appearance/favicon-in-search"]
+    },
+    {
+      "id": "PAT-ASTRO-SITEMAP-SEARCH-LASTMOD-FONT",
+      "title": "Astro sitemap filter/lastmod, trailingSlash ignore, woff2 fonts, and inline scroll listener",
+      "checks": ["SEO-CRAWL-004", "SEO-CRAWL-002", "SEO-URL-001", "SEO-CWV-001", "SEO-INDEX-001"],
+      "stacks": ["astro", "@astrojs/sitemap"],
+      "signals": ["content_site"],
+      "file_triggers": ["astro.config.ts", "astro.config.mjs", "search.astro", "404.astro"],
+      "require_any": {"stacks": ["astro", "@astrojs/sitemap"], "triggers": ["astro.config."]},
+      "severity": "minor",
+      "symptom": "@astrojs/sitemap includes /search unless explicitly excluded in filter and omits post <lastmod> without serialize; omitted trailingSlash defaults to 'ignore'; explicit font formats arrays may omit woff2; large inline post scripts may attach non-passive scroll handlers.",
+      "probe_steps": [
+        "Check astro.config.* sitemap({ filter, serialize }), trailingSlash setting, and fonts[].formats.",
+        "Check src/pages/search.astro and 404.astro for noindex, and inspect <script is:inline> for non-passive scroll listeners."
+      ],
+      "search_queries": [
+        "site:docs.astro.build \"@astrojs/sitemap\" filter serialize lastmod",
+        "site:docs.astro.build trailingSlash fonts formats woff2"
+      ],
+      "false_positive_guard": "Single-locale Astro i18n configs (locales: ['en']) do not require hreflang.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://docs.astro.build/en/guides/integrations-guide/sitemap/"]
+    },
+    {
+      "id": "PAT-HYBRID-AUTH-ROBOTS-TRAP",
+      "title": "Hybrid SaaS trailing-slash link mismatch, locale-prefixed robots disallow gaps, and missing not-found",
+      "checks": ["SEO-URL-001", "SEO-INDEX-001", "SEO-INDEX-002", "SEO-CANON-001"],
+      "stacks": ["next", "next-intl", "clerk", "next-auth", "@auth/core"],
+      "signals": ["hybrid_saas", "content_site"],
+      "file_triggers": ["robots.ts", "layout.tsx", "Helpers.ts", "Env.ts"],
+      "require_any": {"signals": ["hybrid_saas"], "stacks": ["clerk", "next-auth", "@auth/core"]},
+      "severity": "major",
+      "symptom": "Internal <Link href='/about/'> includes trailing slashes while Next.js defaults to trailingSlash: false (causing 308 hops); robots.ts disallows '/dashboard' but misses '/fr/dashboard' and auth routes lack noindex; getBaseUrl() falls back to http://localhost:3000 without prod guard; custom not-found.tsx is absent.",
+      "probe_steps": [
+        "Compare <Link href> paths across nav/layouts against next.config.* trailingSlash and sitemap.ts URLs.",
+        "Check robots.ts disallow list for localized prefixes and verify auth/dashboard metadata sets robots: { index: false }.",
+        "Inspect getBaseUrl() / metadataBase fallbacks and check for app/not-found.tsx."
+      ],
+      "search_queries": [
+        "site:nextjs.org/docs trailingSlash metadataBase not-found.js robots"
+      ],
+      "false_positive_guard": "Wait to confirm whether robots.txt Disallow blocks bots from reading meta noindex on routes that rely on noindex for deindexing.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://nextjs.org/docs/app/api-reference/file-conventions/not-found"]
+    },
+    {
+      "id": "PAT-MDX-CONTENT-CORPUS",
+      "title": "MDX/Contentlayer duplicate bodies, Lorem Ipsum placeholder text, duplicate titles, and broken internal doc links",
+      "checks": ["SEO-CONTENT-001", "SEO-NAV-001", "SEO-ARCH-001", "SEO-ONPAGE-001"],
+      "stacks": ["contentlayer", "contentlayer2", "next-contentlayer", "@next/mdx", "velite", "mdx"],
+      "signals": ["content_site"],
+      "file_triggers": ["contentlayer.config.", "content/docs/", "content/blog/", "content/pages/", ".mdx"],
+      "require_any": {"stacks": ["contentlayer", "contentlayer2", "next-contentlayer", "@next/mdx", "velite", "mdx"], "triggers": ["contentlayer.config.", "content/docs/", "content/blog/", ".mdx"]},
+      "severity": "major",
+      "symptom": "Documentation, guide, or legal MDX collections frequently ship copy-pasted placeholder bodies across distinct routes, Latin Lorem Ipsum blocks on legal pages (/privacy, /terms), duplicate frontmatter title fields, broken internal <Card href> or Markdown links, and disabled DocsPager items.",
+      "probe_steps": [
+        "Compare normalized prose bodies (excluding frontmatter and fenced code) across all published .md/.mdx files for duplicate bodies and Lorem Ipsum placeholders.",
+        "Check frontmatter title uniqueness within each collection (docs, guides, blog).",
+        "Cross-reference internal /docs, /guides, and /blog links in MDX files and sidebar nav config against actual route/MDX slugs and check pager items for disabled: true."
+      ],
+      "search_queries": [
+        "site:developers.google.com/search/docs/essentials/spam-policies duplicate content scaled placeholder",
+        "site:nextjs.org/docs/app/building-your-application/configuring/mdx"
+      ],
+      "false_positive_guard": "Exclude draft: true entries and short example snippets inside fenced code blocks when hashing content bodies.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://developers.google.com/search/docs/essentials/spam-policies"]
+    },
+    {
+      "id": "PAT-ECOMM-PRODUCT-SCHEMA-PRICE",
+      "title": "Storefront Product JSON-LD AggregateOffer completeness and active variant price mismatch",
+      "checks": ["SEO-SD-001", "SEO-SD-002", "SEO-OG-001", "SEO-CONTENT-001"],
+      "stacks": ["shopify", "@shopify/hydrogen", "@medusajs/medusa", "medusa", "saleor"],
+      "signals": ["ecommerce"],
+      "file_triggers": ["lib/shopify", "product/", "opengraph-image", "constants.ts"],
+      "require_any": {"signals": ["ecommerce"], "stacks": ["shopify", "@shopify/hydrogen", "@medusajs/medusa", "medusa", "saleor"], "triggers": ["lib/shopify"]},
+      "severity": "major",
+      "symptom": "E-commerce product pages emit AggregateOffer using highPrice (or maxVariantPrice) without offerCount while the visible UI shows the first/selected variant price, causing structured-data price mismatch warnings. Identical static opengraph-image files are also sometimes copy-pasted across route groups.",
+      "probe_steps": [
+        "Inspect product/[handle]/page.tsx JSON-LD offers object for AggregateOffer missing offerCount / lowPrice.",
+        "Compare the price field serialized into JSON-LD (e.g. maxVariantPrice) against the variant price rendered visibly on load.",
+        "Hash opengraph-image.* and public/og.* assets across route groups to flag identical duplicates."
+      ],
+      "search_queries": [
+        "site:developers.google.com/search/docs/appearance/structured-data/product AggregateOffer offerCount lowPrice",
+        "site:nextjs.org/docs/app/api-reference/file-conventions/metadata/opengraph-image"
+      ],
+      "false_positive_guard": "If product has single variant (lowPrice == highPrice) and UI displays the exact same amount, do not report a visible price mismatch (though missing offerCount on AggregateOffer remains worth flagging).",
+      "verified_at": "2026-12-22",
+      "sources": ["https://developers.google.com/search/docs/appearance/structured-data/product"]
+    },
+    {
+      "id": "PAT-THIRD-PARTY-API-VERSION",
+      "title": "Hardcoded retired or dated third-party API version endpoints (e.g. Shopify Storefront GraphQL)",
+      "checks": ["SEO-CWV-001", "SEO-RENDER-001", "SC-DEP-001"],
+      "stacks": ["shopify", "@shopify/hydrogen", "stripe"],
+      "signals": ["ecommerce", "content_site"],
+      "file_triggers": ["lib/constants", "constants.ts", "constants.js", "lib/shopify"],
+      "require_any": {"stacks": ["shopify", "@shopify/hydrogen"], "triggers": ["lib/shopify", "lib/constants"]},
+      "severity": "major",
+      "symptom": "Storefront constants hardcode legacy quarterly API endpoint paths such as /api/2023-01/graphql.json, which Shopify retires after ~12-18 months, breaking SSR/ISR product rendering and crawler fetches in production.",
+      "probe_steps": [
+        "Inspect lib/constants.ts, lib/constants.js, and lib/shopify/* for /api/YYYY-MM/ version strings.",
+        "Verify whether Shopify/API release age exceeds 18 months against current date."
+      ],
+      "search_queries": [
+        "site:shopify.dev/docs/api/usage/versioning storefront api supported versions schedule",
+        "site:nextjs.org/docs/app/api-reference/next-config-js/images"
+      ],
+      "false_positive_guard": "Only flag dated API versions older than 18 months relative to current release schedule.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://shopify.dev/docs/api/usage/versioning"]
+    },
+    {
+      "id": "PAT-A11Y-ALT-AND-CONTROLS",
+      "title": "Placeholder/filename image alt fallbacks, repeated thumbnail labels, unlabeled inputs, and missing aria-expanded",
+      "checks": ["FE-A11Y-001", "FE-A11Y-003", "SEO-ONPAGE-001"],
+      "stacks": ["next", "react", "astro", "vue", "svelte"],
+      "signals": ["frontend_web"],
+      "file_triggers": ["components/", "mdx-components", "product/", "search"],
+      "require_any": {"signals": ["frontend_web"]},
+      "severity": "minor",
+      "symptom": "Generic detector checks only verify the presence of an alt attribute, missing alt='Image' placeholders, alt={item.title || item.url} filename fallbacks, identical static aria-label inside .map() thumbnail lists, <input placeholder='Search...'> without label/aria-label, mobile toggle buttons without aria-expanded, and heading jumps from h1 to h3 in sidebars.",
+      "probe_steps": [
+        "Search TSX/JSX/MDX components for generic alt=('Image'|'photo'|'picture') and dynamic filename/title fallbacks.",
+        "Inspect .map() loops rendering buttons/links for repeated static aria-label values.",
+        "Verify search <input> elements have explicit <label> or aria-label, mobile menu buttons have aria-expanded, and sidebar titles do not skip h2 when only h1 precedes them."
+      ],
+      "search_queries": [
+        "site:www.w3.org/WAI/WCAG22 non-text content alt filename placeholder input label",
+        "site:www.w3.org/WAI/ARIA/apg disclosure aria-expanded pattern"
+      ],
+      "false_positive_guard": "Allow empty alt='' ONLY on purely decorative icons/dividers (paired with aria-hidden or clearly decorative styling).",
+      "verified_at": "2026-12-22",
+      "sources": ["https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html"]
+    }
+  ]
+}

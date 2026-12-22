@@ -11,7 +11,7 @@
 [![npm: package](https://img.shields.io/badge/npm-igotchu-CB3837.svg?logo=npm&logoColor=white)](https://www.npmjs.com/package/igotchu)
 [![Python: 3.9+](https://img.shields.io/badge/Python-3.9+-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![Catalog: 218 Checks](https://img.shields.io/badge/Checks-218_Validated-success.svg)](docs/checklist.md)
-[![Tests: 183 Passing](https://img.shields.io/badge/Tests-183%20Passed-brightgreen.svg)](docs/testing-results.md)
+[![Tests: 241 Passing](https://img.shields.io/badge/Tests-241%20Passed-brightgreen.svg)](docs/testing-results.md)
 [![SARIF: 2.1.0](https://img.shields.io/badge/SARIF-2.1.0_Export-orange.svg)](docs/audit-methodology.md)
 [![Dependencies: Zero](https://img.shields.io/badge/Dependencies-Zero_(Stdlib)-blueviolet.svg)](docs/architecture.md)
 

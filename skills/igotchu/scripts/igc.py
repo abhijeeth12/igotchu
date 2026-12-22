@@ -32,6 +32,7 @@ from igc import coverage as coverage_mod  # noqa: E402
 from igc import dashboard as dashboard_mod  # noqa: E402
 from igc import discover as discover_mod  # noqa: E402
 from igc import export as export_mod  # noqa: E402
+from igc import kb as kb_mod  # noqa: E402
 from igc import ledger as ledger_mod  # noqa: E402
 from igc import probe as probe_mod  # noqa: E402
 from igc import profile as profile_mod  # noqa: E402
@@ -310,8 +311,30 @@ def cmd_research(a):
                 print(f"  [{st}] {r['entry_id']} ({r['component']}: {r['topic']}) - {r['age_days']} days old (max {r['max_days']})")
     elif a.component and a.topic and a.findings:
         sources = []
-        if a.source_url:
-            sources.append({"url": a.source_url, "title": a.source_title or a.topic, "authority": a.source_authority or "general", "date": now_iso()[:10]})
+        raw_urls = a.source_url if isinstance(a.source_url, list) else ([a.source_url] if a.source_url else [])
+        raw_titles = a.source_title if isinstance(a.source_title, list) else ([a.source_title] if a.source_title else [])
+        ver_ts = getattr(a, "verified_at", None) or now_iso()
+        for idx, url in enumerate(raw_urls):
+            if not url:
+                continue
+            title = raw_titles[idx] if idx < len(raw_titles) and raw_titles[idx] else a.topic
+            sources.append({
+                "url": url,
+                "title": title,
+                "authority": a.source_authority or "general",
+                "date": now_iso()[:10],
+                "verified_at": ver_ts,
+            })
+        cand_checks = [x.strip() for x in a.checks.split(",") if x.strip()] if a.checks else []
+        fstatus = getattr(a, "finding_status", "verified-applicable")
+        is_ooc = bool(getattr(a, "out_of_catalog", False))
+        if not cand_checks and not is_ooc and fstatus == "verified-applicable":
+            cand_checks = research_mod.infer_candidate_checks(
+                a.component,
+                a.topic,
+                a.findings,
+                a.applicability or "",
+            )
         entry = research_mod.record_research(
             repo,
             component=a.component,
@@ -320,12 +343,12 @@ def cmd_research(a):
             sources=sources,
             findings=a.findings,
             applicability=a.applicability or "Applies to project stack",
-            candidate_checks=[x.strip() for x in a.checks.split(",") if x.strip()] if a.checks else [],
+            candidate_checks=cand_checks,
             unresolved_questions=[x.strip() for x in a.unresolved.split(",") if x.strip()] if a.unresolved else [],
             research_type=a.type or "framework-docs",
             author=a.author or "agent",
-            finding_status=getattr(a, "finding_status", "verified-applicable"),
-            out_of_catalog=bool(getattr(a, "out_of_catalog", False)),
+            finding_status=fstatus,
+            out_of_catalog=is_ooc,
             umbrella_check=getattr(a, "umbrella_check", None),
             project_evidence=getattr(a, "project_evidence", None) or [],
             risk_summary=getattr(a, "risk_summary", None),
@@ -363,6 +386,15 @@ def cmd_export(a):
         sys.exit(2)
 
 
+def cmd_kb_retrieve(a):
+    repo = a.repo or "."
+    data = kb_mod.retrieve_kb(repo, focus=a.focus, query=a.query or "", top_k=a.top_k)
+    if a.json:
+        print(json.dumps(data, indent=2))
+    else:
+        print(kb_mod.format_kb_markdown(data))
+
+
 def cmd_research_plan(a):
     repo = a.repo or "."
     plan = research_mod.generate_research_plan(repo, focus=a.focus, depth=a.depth)
@@ -375,9 +407,16 @@ def cmd_research_plan(a):
         print(f"### Multi-Agent Research Plan (Focus: {a.focus}, Depth: {a.depth})")
         print(f"Components: {plan['component_summary']['entrypoints']} routes, {plan['component_summary']['persistence']} schema files")
         print(f"Emerging Threat Vectors: {plan['emerging_threats_count']}")
+        kb_pats = (plan.get("kb_summary") or {}).get("patterns") or []
+        if kb_pats:
+            print(f"Retrieved Local RAG Patterns ({len(kb_pats)}): {', '.join(kb_pats)}")
         print(f"\nSpecialist Assignments ({len(plan['tasks'])} tasks):")
         for t in plan["tasks"]:
             print(f"  - [{t['role']}]: {t['objective']} -> {t['deliverable']}")
+        if plan.get("search_queries"):
+            print(f"\nTargeted Search Queries ({len(plan['search_queries'])}):")
+            for sq in plan["search_queries"]:
+                print(f"  - {sq['query']} ({sq['purpose']})")
 
 
 def cmd_horizon_scan(a):
@@ -523,9 +562,10 @@ def main(argv=None):
     s.add_argument("--findings", help="research conclusions and findings")
     s.add_argument("--applicability", help="how this applies to the codebase")
     s.add_argument("--question", help="specific research question investigated")
-    s.add_argument("--source-url", help="authoritative URL consulted")
-    s.add_argument("--source-title", help="title of authoritative source")
+    s.add_argument("--source-url", action="append", default=[], help="authoritative URL consulted (repeatable)")
+    s.add_argument("--source-title", action="append", default=[], help="title of authoritative source (repeatable)")
     s.add_argument("--source-authority", help="authority level (official-docs, cve, owasp)")
+    s.add_argument("--verified-at", dest="verified_at", help="optional ISO timestamp when source was verified (defaults to current UTC time)")
     s.add_argument("--type", choices=["framework-docs", "security-advisory", "emerging-threat", "seo-standards", "dependency-version", "standard", "industry-domain", "failure-mode"])
     s.add_argument("--checks", help="comma-separated candidate check IDs")
     s.add_argument("--unresolved", help="comma-separated open questions")
@@ -575,6 +615,14 @@ def main(argv=None):
     s.add_argument("--search", help="keyword search across name, guidance, or domain")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_sources)
+
+    s = sub.add_parser("kb-retrieve", help="retrieve applicable local RAG patterns, framework guides, and dated standards")
+    s.add_argument("repo", nargs="?", default=".")
+    s.add_argument("--focus", default="seo", help="all | seo | <domain>")
+    s.add_argument("--query", default="", help="optional keyword query")
+    s.add_argument("--top-k", dest="top_k", type=int, default=8)
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_kb_retrieve)
 
     s = sub.add_parser("research-verify", help="verify research completeness, coverage, and gap closure")
     s.add_argument("audit_dir", help="audit workspace directory containing research subfolder")

@@ -5,7 +5,7 @@ Everything below was actually executed; numbers reflect actual command outputs.
 
 ## 1. Deterministic suite (`python -m unittest discover -s tests`)
 
-**183 tests across 17 test modules** (run with `PYTHONWARNINGS=error::DeprecationWarning`, zero errors, zero skipped in this environment). Coverage by file:
+**241 tests across 19 test modules** (run with `PYTHONWARNINGS=error::DeprecationWarning`, zero errors, 1 environment-conditional skip when Playwright/Chromium runtime is checked). Coverage by file:
 
 | File | What it proves |
 |---|---|
@@ -14,17 +14,19 @@ Everything below was actually executed; numbers reflect actual command outputs.
 | test_discovery_and_detection.py (27) | Stack discovery across all fixtures, monorepo unit isolation, React Native separation, detectors, and clean N/A evidence |
 | test_docs.py (2) | Generated master checklist (`docs/checklist.md`) in sync with catalog; doc links resolve |
 | test_evidence_model.py (27) | Evidence validation, redaction, hard-mode independent verification, accepted risks, and read-only target guarantee |
-| test_export_sarif.py (6) | SARIF 2.1.0 schema/structure, effective state precedence, accepted/absorbed/downgraded/dismissed semantics, fingerprints, and metadata parity |
+| test_export_sarif.py (7) | SARIF 2.1.0 schema/structure, effective state precedence, accepted/absorbed/downgraded/dismissed semantics, fingerprints, and metadata parity |
 | test_false_positives.py (13) | Regressions preventing string/doc/comment/agent-meta/sidecar false positives while keeping real sinks active |
 | test_hard_audit_evidence.py (3) | Adversarial challenge questions, 14-point attribute capture, and vague reasoning rejection |
+| test_release_hardening.py (49) | Production hardening regressions across auth, SSRF, caching, research completeness gates, monorepo isolation, and VitePress/framework detection |
 | test_research.py (4) | Research ledger initialization, source registry, freshness evaluation, and markdown summarization |
 | test_research_intelligence.py (9) | Research planning, component reconstruction, token filtering, horizon scan, contradictions, and completeness |
 | test_seo_catalog_and_detectors.py (9) | 31 SEO checks, route-group isolation, shared-package resolution, JS/JSX/TS detector precision, error templates, and robots/sitemap checks |
 | test_seo_foundation.py (14) | Authoritative public/private monorepo isolation, applicability rules, archetypes, static HTML, and triage routing |
 | test_seo_probe.py (9) | Part B HTTP/headers/SEO probes, NAT64/IPv6 SSRF guards, proxy env isolation, BOM/500/loop/disconnect handling, and real Chromium SSRF isolation |
+| test_seo_rag_and_detectors.py (7) | Local SEO RAG stack filtering (`kb-retrieve`), API/MDX research query planning, CLI `verified_at` and check inference, MDX corpus/link probes, and UI accessibility depth |
 | test_seo_research.py (9) | Multi-pillar SEO completeness, anti-gaming validation (URL/freshness/pinning/boilerplate), and research-only ISSUE rejection |
 | test_seo_verification_and_reporting.py (7) | Cross-domain root-cause grouping, root dismissal across Markdown/HTML/SARIF, and verification reasoning precedence |
-| test_skill_package.py (21) | Regex compatibility, Agent Skills frontmatter, catalog validation (218 checks), stdlib-only scripts, Node/PowerShell/POSIX transactional installer rollback, and secret scan |
+| test_skill_package.py (22) | Regex compatibility, Agent Skills frontmatter, catalog validation (218 checks), stdlib-only scripts, Node/PowerShell/POSIX transactional installer rollback, and secret scan |
 | test_workflows.py (11) | Triage proportionality, init isolation, drift detection, and local probe execution |
 
 ## 2. Plugin validation (`claude plugin validate . --strict`)

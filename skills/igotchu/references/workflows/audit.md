@@ -22,17 +22,18 @@ applying them requires the developer to switch to a fixing task explicitly.
    - Enable online research (live web/advisory search in Step 2 and `--online` for OSV/npm dependency checks) by default unless the user explicitly disables network access. Keep `--run-tests` off unless authorized.
    - When the host supports sub-agents, dispatch a fresh, independent sub-agent to execute the full audit workflow in an isolated context.
 
-2. **Project Reconnaissance & Mandatory Multi-Stage Research.**
-   - Reconstruct architecture, components, and research plan:
+2. **Project Reconnaissance, Local RAG Retrieval & Mandatory Multi-Stage Research.**
+   - Retrieve applicable local knowledge cards, framework guides, and dated standards:
+     `python3 SKILL_DIR/scripts/igc.py kb-retrieve <repo> --focus <F>`
+   - Reconstruct architecture, components, targeted search queries, and research plan:
      `python3 SKILL_DIR/scripts/igc.py research-plan <repo> --focus <F> --depth <D> --init-audit-dir <out_dir>`
-     Initializes `<out_dir>/research/`: `research-plan.md`, `architecture-map.md`, `component-inventory.json`,
+     Initializes `<out_dir>/research/`: `kb-context.md`, `research-plan.md`, `architecture-map.md`, `component-inventory.json`,
      `source-registry.json`, `contradiction-register.md`, `tool-integration-matrix.md`.
    - Scan for applicable emerging threats, novel exploit classes, and Agentic AI hazards:
      `python3 SKILL_DIR/scripts/igc.py horizon-scan <repo>`
    - Query authoritative primary standards (NIST, OWASP, Google Search Central, W3C, CISA):
      `python3 SKILL_DIR/scripts/igc.py sources --category <seo|standards|ai-security|vulnerability-intelligence>`
-   - Inspect `.igotchu/research.json` and perform fresh targeted research across the 7 layers
-     (General, Industry, Stack, Feature, Version, Emerging, Incidents):
+   - Inspect `.igotchu/research.json` and execute fresh external web research (`search_web` / `WebSearch`) using the generated queries in `research-plan.md` and the methodology in `core/research-protocol.md` across the 7 layers (General, Industry, Stack, Feature, Version, Emerging, Incidents):
      `python3 SKILL_DIR/scripts/igc.py research <repo> --freshness`
      Record findings: `python3 SKILL_DIR/scripts/igc.py research <repo> --component <C> --topic <T> --findings "..." --source-url "..." [--out-of-catalog --umbrella-check <ID> --project-evidence "path:line" --risk-summary "..."]`
    - Audit research completeness & close bidirectional gaps before proceeding:

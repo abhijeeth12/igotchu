@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
+from .kb import format_kb_markdown, retrieve_kb
 from .util import (Repo, is_agent_meta_path, is_error_template, is_fixture_path, is_generated_or_doc_html,
                    is_test_path, is_unimported_example, now_iso, read_json, write_json)
 
@@ -265,6 +266,36 @@ SOURCE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "authority": "tier-1-authoritative",
         "update_frequency": "continuous",
         "guidance": "Distinguishing OAI-SearchBot/Claude-SearchBot from training bots (GPTBot/ClaudeBot), robots.txt directives, and non-JS initial-HTML fetching behavior.",
+    },
+    "SHOPIFY-API-VERSIONING": {
+        "id": "SHOPIFY-API-VERSIONING",
+        "name": "Shopify Storefront & Admin API Quarterly Versioning",
+        "url": "https://shopify.dev/docs/api/usage/versioning",
+        "category": "seo",
+        "domains": ["content-seo", "integrations"],
+        "authority": "official-docs",
+        "update_frequency": "quarterly",
+        "guidance": "Quarterly GraphQL API releases (YYYY-MM) are supported for ~12 months before retirement; verify hardcoded /api/YYYY-MM/ constants.",
+    },
+    "NEXTJS-MDX-DOCS": {
+        "id": "NEXTJS-MDX-DOCS",
+        "name": "Next.js App Router Markdown & MDX Documentation",
+        "url": "https://nextjs.org/docs/app/building-your-application/configuring/mdx",
+        "category": "seo",
+        "domains": ["content-seo", "frontend"],
+        "authority": "official-docs",
+        "update_frequency": "continuous",
+        "guidance": "Configuring MDX collections, remark/rehype plugins, static params, and checking unmaintained wrappers such as contentlayer.",
+    },
+    "W3C-ARIA-APG": {
+        "id": "W3C-ARIA-APG",
+        "name": "W3C ARIA Authoring Practices Guide (APG)",
+        "url": "https://www.w3.org/WAI/ARIA/apg/patterns/",
+        "category": "standards",
+        "domains": ["frontend", "content-seo"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "continuous",
+        "guidance": "Disclosure/menu aria-expanded state, accessible control naming, input labels, and logical heading hierarchy beyond basic img alt tags.",
     },
 }
 
@@ -1051,9 +1082,14 @@ def reconstruct_components(repo_root: str, discovery: Optional[Dict[str, Any]] =
         if suffix in (".ts", ".js", ".mjs", ".tsx", ".jsx", ".py", ".go", ".rb") and _COMP_AUTH_RE.search(low):
             components["auth_boundaries"].append({"file": rel, "type": "auth-control"})
 
-        # External integrations & Webhooks
-        if suffix not in (".svg", ".png", ".jpg", ".css", ".md", ".mdx") and not re.search(r"(?:^|/)(?:ui|components|icons?|docs?)/", low) and _COMP_EXT_RE.search(low):
-            components["external_integrations"].append({"file": rel, "type": "external-integration"})
+        # External integrations, Webhooks, and API endpoint constants
+        if suffix not in (".svg", ".png", ".jpg", ".css", ".md", ".mdx") and not re.search(r"(?:^|/)(?:ui|components|icons?|docs?)/", low):
+            if _COMP_EXT_RE.search(low):
+                components["external_integrations"].append({"file": rel, "type": "external-integration"})
+            elif re.search(r"(?:^|/)(?:constants|config|endpoints?|api[-_]?client)\.(?:t|j)s$", low):
+                ctext = repo_obj.read(rel) or ""
+                if re.search(r"/api/20\d\d-\d\d/|GRAPHQL_API_ENDPOINT|SHOPIFY_|STRIPE_|https?://[a-z0-9.-]+", ctext):
+                    components["external_integrations"].append({"file": rel, "type": "api-endpoint-constants"})
 
         # Background & Queues
         if suffix in (".py", ".ts", ".js", ".mjs", ".go", ".rb") and not re.search(r"(?:^|/)(?:ui|components|views|evals?)/", low) and _COMP_BG_RE.search(low):
@@ -1082,6 +1118,8 @@ def reconstruct_components(repo_root: str, discovery: Optional[Dict[str, Any]] =
                     components["seo_surface"].append({"file": rel, "type": "seo-public-page"})
                     if "application/ld+json" in (repo_obj.read(rel) or ""):
                         components["seo_surface"].append({"file": rel, "type": "seo-structured-data"})
+            elif "content_site" in strong_signals and re.search(r"(?:^|/)(?:contentlayer\.config|velite\.config|src/content\.config)\.\w+$", low):
+                components["seo_surface"].append({"file": rel, "type": "seo-content-config"})
             elif "content_site" in strong_signals and re.search(r"(?:^|/)(?:next|nuxt|astro|svelte|remix)\.config\.\w+$|(?:^|/)(?:vercel\.json|netlify\.toml|middleware\.(?:t|j)s|_headers|_redirects)$", low):
                 cfg_txt = repo_obj.read(rel) or ""
                 if re.search(r"redirect|rewrite|trailingslash|i18n|x-robots-tag|images\s*:", cfg_txt, re.I):
@@ -1177,6 +1215,140 @@ def list_contradictions(repo_root: str) -> List[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # Multi-Agent Research Planner
 # ---------------------------------------------------------------------------
+
+def _build_targeted_search_queries(
+    repo_root: str,
+    comp_data: Dict[str, Any],
+    kb_data: Dict[str, Any],
+) -> Tuple[List[Dict[str, str]], List[str]]:
+    """Generate concrete vendor/version-specific search queries and repo-grounded cross-layer probes."""
+    queries: List[Dict[str, str]] = []
+    seen_q: set = set()
+    repo_obj = Repo(repo_root)
+    strong_sigs = set(comp_data.get("strong_signals") or [])
+
+    def _add_q(query: str, purpose: str, tier1_hint: str) -> None:
+        qn = " ".join(query.split())
+        if qn and qn.lower() not in seen_q:
+            seen_q.add(qn.lower())
+            queries.append({"query": qn, "purpose": purpose, "tier1_hint": tier1_hint})
+
+    for pat in kb_data.get("patterns") or []:
+        for sq in pat.get("search_queries") or []:
+            _add_q(sq, f"Verify pattern {pat['id']}: {pat['title']}", ", ".join(pat.get("sources") or [])[:120])
+
+    pkg_deps: Dict[str, str] = {}
+    pkg_path = os.path.join(repo_root, "package.json")
+    if os.path.isfile(pkg_path):
+        pkg = read_json(pkg_path) or {}
+        for sec in ("dependencies", "devDependencies"):
+            d = pkg.get(sec)
+            if isinstance(d, dict):
+                for k, v in d.items():
+                    pkg_deps[str(k).lower()] = str(v)
+
+    # Scan constants, API clients, framework configs, content corpora, and UI components
+    api_ver_hits: List[Tuple[str, int, str]] = []
+    cfg_hits: List[str] = []
+    mw_files: List[str] = []
+    i18n_files: List[str] = []
+    product_files: List[str] = []
+    og_files: List[str] = []
+    mdx_dirs: Dict[str, int] = {}
+    has_contentlayer = any("contentlayer" in k for k in pkg_deps)
+    has_next_image_svg_cfg = False
+
+    for rel in repo_obj.app_files():
+        if is_test_path(rel) or is_fixture_path(rel):
+            continue
+        low = rel.lower().replace("\\", "/")
+        if low.endswith((".md", ".mdx")) and not low.endswith("readme.md"):
+            top = "/".join(low.split("/")[:2]) if "/" in low else "."
+            mdx_dirs[top] = mdx_dirs.get(top, 0) + 1
+        if "contentlayer.config" in low:
+            has_contentlayer = True
+            cfg_hits.append(rel)
+        if re.search(r"(?:^|/)(?:next|astro|nuxt|vite|svelte)\.config\.\w+$", low):
+            cfg_hits.append(rel)
+            txt = repo_obj.read(rel) or ""
+            if "dangerouslyAllowSVG" in txt:
+                has_next_image_svg_cfg = True
+        if re.search(r"(?:^|/)(?:proxy|middleware)\.(?:t|j)s$", low):
+            mw_files.append(rel)
+        if "[locale]" in low or "[lang]" in low or "i18n" in low:
+            i18n_files.append(rel)
+        if "opengraph-image" in low or "twitter-image" in low:
+            og_files.append(rel)
+        if re.search(r"(?:^|/)(?:product|products)/", low):
+            product_files.append(rel)
+        if re.search(r"(?:constants|config|shopify|stripe|client|api)\.(?:t|j)s$", low):
+            txt = repo_obj.read(rel) or ""
+            for m in re.finditer(r"/api/(20\d\d-\d\d)/", txt):
+                ln = txt.count("\n", 0, m.start()) + 1
+                api_ver_hits.append((rel, ln, m.group(1)))
+
+    if "next" in pkg_deps:
+        ver_m = re.search(r"(\d+)", pkg_deps["next"])
+        maj = ver_m.group(1) if ver_m else ""
+        if maj:
+            _add_q(f'site:nextjs.org/docs "Next.js {maj}" metadataBase sitemap robots proxy', f"Verify Next.js {maj} metadata/proxy behavior", "nextjs.org/docs")
+    if has_next_image_svg_cfg:
+        _add_q('site:nextjs.org/docs/app/api-reference/next-config-js/images "dangerouslyAllowSVG" contentSecurityPolicy', "Verify SVG CSP requirements on next/image", "nextjs.org/docs")
+    if "next-intl" in pkg_deps:
+        _add_q('site:next-intl.dev "sitemap" OR "alternates" OR "localePrefix" SEO hreflang', "Verify next-intl routing and hreflang caveats", "next-intl.dev")
+    if "@arcjet/next" in pkg_deps or "arcjet" in pkg_deps:
+        _add_q('site:docs.arcjet.com "detectBot" "CATEGORY:SEARCH_ENGINE" AI crawlers', "Verify which AI search bots Arcjet allows vs blocks", "docs.arcjet.com")
+    if "astro" in pkg_deps:
+        _add_q('site:docs.astro.build "@astrojs/sitemap" filter serialize lastmod trailingSlash', "Verify Astro sitemap exclusions, lastmod, and trailingSlash", "docs.astro.build")
+        _add_q('site:docs.astro.build fonts formats woff2 image optimization', "Verify Astro font formats and image optimization", "docs.astro.build")
+    if "@shopify/hydrogen" in pkg_deps or any("shopify" in hit[0].lower() for hit in api_ver_hits) or "ecommerce" in strong_sigs:
+        _add_q('site:developers.google.com/search/docs/appearance/structured-data/product "AggregateOffer" offerCount lowPrice', "Verify current Google Merchant/Product JSON-LD specs", "developers.google.com/search/docs")
+    for fpath, ln, ver in api_ver_hits[:2]:
+        if "shopify" in fpath.lower():
+            _add_q(f'site:shopify.dev/docs/api/usage/versioning "{ver}" storefront api supported schedule', f"Verify whether Shopify Storefront API {ver} in {fpath}:{ln} is deprecated/retired", "shopify.dev/docs")
+        else:
+            _add_q(f'"{ver}" api version deprecation lifecycle', f"Verify API version {ver} referenced in {fpath}:{ln}", "official-docs")
+    if has_contentlayer or mdx_dirs:
+        _add_q('site:nextjs.org/docs/app/building-your-application/configuring/mdx', "Verify Next.js MDX/Contentlayer corpus rendering and metadata patterns", "nextjs.org/docs")
+
+    # Build stack- and file-grounded cross-layer correlation probes (no irrelevant i18n/Arcjet noise)
+    cross_layer_probes: List[str] = []
+    if api_ver_hits:
+        refs = ", ".join(f"{f}:{ln} ({v})" for f, ln, v in api_ver_hits[:3])
+        cross_layer_probes.append(f"API Constants & SDK Versioning ({refs}): verify dated API endpoints are still supported and not past deprecation/removal windows.")
+    if mdx_dirs:
+        corpus_desc = ", ".join(f"{d} ({n})" for d, n in sorted(mdx_dirs.items())[:4])
+        cross_layer_probes.append(
+            f"Content Corpus x Uniqueness & Links ({corpus_desc}): hash normalized markdown/MDX bodies for copy-pasted duplicates or Lorem Ipsum (including legal pages), check duplicate frontmatter titles, and verify internal <Card href> / Markdown links / DocsPager items resolve."
+        )
+    if "ecommerce" in strong_sigs or product_files or og_files:
+        scope_files = ", ".join((product_files + og_files + cfg_hits)[:4]) or "product/ and opengraph-image files"
+        cross_layer_probes.append(
+            f"Product Schema x UI & Social Asset Parity ({scope_files}): check AggregateOffer for offerCount + lowPrice, confirm JSON-LD price matches initial rendered variant price (avoid maxVariantPrice mismatch), and hash opengraph-image.* across route groups for duplicates."
+        )
+    if "i18n_site" in strong_sigs or "next-intl" in pkg_deps or "i18next" in pkg_deps or i18n_files:
+        cross_layer_probes.append("i18n Config x Page JSX Body: check if [locale] pages hardcode literal English prose instead of calling t(...), and verify sitemap alternates include defaultLocale + x-default.")
+    if "@arcjet/next" in pkg_deps or "arcjet" in pkg_deps or mw_files:
+        mw_desc = ", ".join(mw_files[:3]) or "middleware/proxy"
+        cross_layer_probes.append(f"Middleware/WAF x Bot & Auth Boundaries ({mw_desc}): inspect detectBot, rate-limit, and matcher rules for unintended 403/429 blocks on search/AI crawlers or unguarded private routes.")
+
+    # Always include universal high-signal code probes
+    cross_layer_probes.append(
+        "Accessibility Depth Beyond Tag Presence: inspect <Image alt> fallbacks for 'Image' placeholders or raw filenames, .map() loops for repeated static aria-label strings, search <input> elements for explicit label/aria-label, mobile drawer buttons for aria-expanded, and sidebar heading skips (<h1> -> <h3>/<h4>)."
+    )
+    cross_layer_probes.append(
+        "Config, Metadata & Error Routes: inspect next.config/astro.config image/trailingSlash settings, metadataBase localhost:3000 fallbacks, static public/ icon/OG asset paths, and streaming Suspense notFound() / custom 404/not-found.tsx status handling."
+    )
+    cross_layer_probes.append(
+        "SSR Rendering & Canonical Consistency: confirm critical route headings, metadata, and JSON-LD render in initial HTML rather than client-only effects, and align sitemap/robots/canonical trailing slashes."
+    )
+    if has_contentlayer:
+        cross_layer_probes.append(
+            "Content Schema & Deprecation Check (contentlayer.config.*): check unmaintained Contentlayer dependency risks and confirm frontmatter fields (author, date, description) flow into metadata/JSON-LD."
+        )
+
+    return queries[:12], cross_layer_probes
+
 
 def generate_research_plan(
     repo_root: str,
@@ -1433,6 +1605,9 @@ def generate_research_plan(
             seo_guidance.append("Check VideoObject structured data, crawlable poster/embed URLs, and dedicated landing URLs for indexable video content.")
         dimension_guidance["seo_and_discoverability"] = seo_guidance
 
+    kb_data = retrieve_kb(repo_root, focus=focus, discovery=comp_data.get("discovery"))
+    search_queries, cross_layer_probes = _build_targeted_search_queries(repo_root, comp_data, kb_data)
+
     return {
         "repo_root": repo_root,
         "planned_at": now_iso(),
@@ -1443,6 +1618,13 @@ def generate_research_plan(
         "seo_pillars": seo_pillars,
         "emerging_threats_count": len(horizon),
         "dimension_guidance": dimension_guidance,
+        "kb_summary": {
+            "patterns": [p["id"] for p in kb_data.get("patterns") or []],
+            "guides": [g["path"] for g in kb_data.get("guides") or []],
+            "timeline_rules": [r["id"] for r in kb_data.get("timeline_rules") or []],
+        },
+        "search_queries": search_queries,
+        "cross_layer_probes": cross_layer_probes,
         "tasks": tasks,
     }
 
@@ -1459,6 +1641,10 @@ def init_audit_research(audit_dir: str, repo_root: str, focus: str = "all", dept
     plan = generate_research_plan(repo_root, focus, depth)
     comps = reconstruct_components(repo_root)
     horizon = horizon_scan(repo_root)
+    kb_data = retrieve_kb(repo_root, focus=focus, discovery=comps.get("discovery"))
+
+    # 0. Write local RAG knowledge brief
+    write_text(os.path.join(rdir, "kb-context.md"), format_kb_markdown(kb_data))
 
     # 1. Write research-plan.md
     plan_md = [
@@ -1473,6 +1659,14 @@ def init_audit_research(audit_dir: str, repo_root: str, focus: str = "all", dept
     ]
     for t in plan["tasks"]:
         plan_md.append(f"| `{t['role']}` | {t['objective']} | `{t['deliverable']}` | {t.get('scope', '')} |")
+    if plan.get("search_queries"):
+        plan_md.extend(["", "## Targeted External Search Queries", ""])
+        for sq in plan["search_queries"]:
+            plan_md.append(f"- `{sq['query']}` ({sq['purpose']}; prioritize `{sq['tier1_hint']}`)")
+    if plan.get("cross_layer_probes"):
+        plan_md.extend(["", "## Cross-Layer Correlation Probes", ""])
+        for cp in plan["cross_layer_probes"]:
+            plan_md.append(f"- {cp}")
     plan_md.append("")
     write_text(os.path.join(rdir, "research-plan.md"), "\n".join(plan_md))
 
@@ -1592,6 +1786,49 @@ _SEO_PILLAR_RULES = {
 }
 
 
+def infer_candidate_checks(
+    component: str,
+    topic: str,
+    findings: str,
+    applicability: str = "",
+) -> List[str]:
+    """Infer up to 2 concrete catalog check IDs when CLI callers omit `--checks`."""
+    head = f"{component} {topic}".lower()
+    full = f"{head} {findings} {applicability}".lower()
+    inferred: List[str] = []
+
+    rules = (
+        (("alttext", "alt=\"image\"", "filename alt", "placeholder alt", "image alt"), "FE-A11Y-001"),
+        (("aria-label", "aria-expanded", "unlabeled input", "placeholder=", "keyboard", "clickable"), "FE-A11Y-003"),
+        (("lorem ipsum", "duplicate body", "copy-paste", "thin content", "doorway", "programmatic", "mdx corpus"), "SEO-CONTENT-001"),
+        (("pager", "disabled", "card href", "broken internal link", "orphan", "docs navigation"), "SEO-ARCH-001"),
+        (("aggregateoffer", "offercount", "maxvariantprice", "lowprice", "product schema", "blogposting", "json-ld"), "SEO-SD-002"),
+        (("opengraph-image", "og:image", "twitter:card", "open graph"), "SEO-OG-001"),
+        (("favicon", "metadata", "title", "description"), "SEO-META-001"),
+        (("hreflang", "x-default", "next-intl", "i18n", "locale"), "SEO-I18N-001"),
+        (("metadatabase", "canonical", "localhost:3000", "syndicated"), "SEO-CANON-001"),
+        (("trailingslash", "trailing slash"), "SEO-URL-001"),
+        (("sitemap", "lastmodified", "serialized"), "SEO-CRAWL-002"),
+        (("robots.txt", "robots.ts", "disallow"), "SEO-CRAWL-001"),
+        (("faceted", "search page", "search.astro", "/search"), "SEO-CRAWL-004"),
+        (("notfound", "not-found", "404", "noindex", "soft 404"), "SEO-INDEX-001"),
+        (("detectbot", "arcjet", "gptbot", "oai-searchbot", "claudebot", "ai crawler", "llms.txt"), "SEO-AI-001"),
+        (("shopify", "/api/20", "woff2", "dangerouslyallowsvg", "scroll listener", "lcp", "cwv"), "SEO-CWV-001"),
+        (("h1", "heading skip", "h3", "shared layout h1"), "SEO-ONPAGE-001"),
+        (("hydration", "'use client'", "ssr parity"), "SEO-RENDER-001"),
+    )
+    # Prefer header/component+topic matches first so multi-topic findings map tightly
+    for text_scope in (head, full):
+        for kws, cid in rules:
+            if any(k in text_scope for k in kws) and cid not in inferred:
+                inferred.append(cid)
+                if len(inferred) >= 2:
+                    return inferred
+        if inferred:
+            return inferred
+    return inferred
+
+
 def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, Any]:
     """Verify bidirectional research completeness and identify uninvestigated gaps.
     
@@ -1621,7 +1858,7 @@ def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, An
         "persistence": ("persistence", "database", "data", "db", "prisma", "drizzle", "postgres", "postgresql", "mysql", "sqlite", "sql", "redis", "clickhouse", "mongo", "migration", "performance", "scalability"),
         "external_integrations": ("external_integrations", "external", "webhook", "webhooks", "payment", "payments", "stripe", "paypal", "billing", "checkout", "shopify", "integration"),
         "ai_agent_infrastructure": ("ai_agent_infrastructure", "ai-ml", "ai", "llm", "agent", "rag", "prompt", "openai", "anthropic", "langchain", "mcp"),
-        "frontend_ui": ("frontend_ui", "frontend", "ux", "ui", "react", "next", "nextjs", "vue", "svelte", "a11y", "accessibility", "hydration", "performance"),
+        "frontend_ui": ("frontend_ui", "frontend", "ux", "ui", "react", "next", "nextjs", "vue", "svelte", "a11y", "accessibility", "hydration", "performance", "wcag", "aria"),
         "seo_surface": ("seo", "seo_surface", "content-seo", "content_site", "sitemap", "robots", "metadata", "canonical", "hreflang", "schema"),
     }
     check_prefixes = {
@@ -1685,11 +1922,11 @@ def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, An
         risk_sum = (e.get("risk_summary") or "").strip()
         has_tech_anchor = bool(
             re.search(
-                r"[\w.-]+\.(?:tsx?|jsx?|mjs|cjs|html|xml|txt|json|vue|svelte|astro)\b"
+                r"[\w.-]+\.(?:tsx?|jsx?|mdx?|mjs|cjs|html|xml|txt|json|css|scss|vue|svelte|astro|png|jpe?g|webp|svg|ico|woff2?)\b"
                 r"|(?:^|\s)/[a-z0-9_.\-\[\]/*]+"
                 r"|\b[a-z]+[A-Z][A-Za-z0-9]{2,}\b"
                 r"|\b[a-z_]+\.[a-z_]{2,}\b"
-                r"|\b(?:x-default|hreflang|noindex|json-ld|ld\+json|next/dynamic|Filter/sort|product schema)\b",
+                r"|\b(?:x-default|hreflang|noindex|json-ld|ld\+json|next/dynamic|Filter/sort|product schema|aria-[a-z-]+|AggregateOffer|metadataBase|dangerouslyAllowSVG|trailingSlash|detectBot)\b",
                 findings_txt,
                 re.I,
             )

@@ -13,6 +13,7 @@ from typing import Dict, List, Optional
 from .catalog import DIMENSION_ORDER, SEVERITY_ORDER, dimension, evaluate_applicability, in_focus, load_catalog, requires_na_confirmation
 from .detectors import Ctx
 from .discover import discover
+from .kb import retrieve_kb
 from .research import horizon_scan, read_existing_research
 from .util import TOOL_VERSION, Repo, evidence, load_config, now_iso, write_json
 
@@ -142,12 +143,19 @@ def run_audit(root: str, focus: str = "all", depth: str = "standard", options: O
             )
 
     accepted = _load_accepted(root)
+    kb_data = retrieve_kb(root, focus=focus, discovery=disc)
+    res_entries = existing_research.get("entries", [])
     ledger = {
         "schema_version": "1",
         "audit": {"id": datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), "started_at": started, "finished_at": now_iso(),
                   "tool": "igotchu", "tool_version": TOOL_VERSION, "target": repo.root, "git": repo.git,
                   "focus": focus, "depth": depth, "online": bool(options.get("online")), "run_tests": bool(options.get("run_tests")),
-                  "mode": "audit-only (no target files modified)"},
+                  "mode": "audit-only (no target files modified)",
+                  "research_summary": {
+                      "status": "recorded" if res_entries else "unresearched",
+                      "entries_count": len(res_entries),
+                      "kb_patterns": [p["id"] for p in kb_data.get("patterns") or []],
+                  }},
         "discovery": {"units": [{k: u[k] for k in ("path", "name", "kind", "languages", "package_managers", "commands", "source_files", "test_files")}
                                 | {"technologies": {cat: [t["label"] + ("" if t["strength"] == "strong" else " (declared only)") for t in ts]
                                                     for cat, ts in u["technologies"].items()}}
@@ -283,29 +291,35 @@ def _match_research_for_check(c: Dict, research_entries: List[Dict]) -> List[Dic
     seo_hint_map = {
         "SEO-CRAWL-": ("robots", "sitemap", "crawl"),
         "SEO-INDEX-": ("noindex", "index", "soft-404", "404", "meta robots"),
-        "SEO-META-": ("metadata", "title", "description"),
-        "SEO-CANON-": ("canonical", "metadatabase", "trailing", "duplicate"),
+        "SEO-META-": ("metadata", "title", "description", "favicon"),
+        "SEO-CANON-": ("canonical", "metadatabase", "trailing", "duplicate", "syndicated"),
         "SEO-URL-": ("trailing", "slash", "apex", "www", "url", "canonical"),
-        "SEO-NAV-": ("navigation", "onclick", "anchor", "link", "href"),
-        "SEO-ONPAGE-": ("h1", "heading", "main", "semantic", "landmark"),
+        "SEO-NAV-": ("navigation", "onclick", "anchor", "link", "href", "pager", "pagination", "disabled", "card href"),
+        "SEO-ONPAGE-": ("h1", "heading", "main", "semantic", "landmark", "h3", "heading skip"),
         "SEO-LINK-": ("anchor", "internal link", "nofollow", "ugc", "sponsored"),
-        "SEO-ARCH-": ("orphan", "sitemap", "pagination", "architecture", "breadcrumb"),
-        "SEO-RENDER-": ("render", "ssr", "csr", "hydration", "javascript"),
-        "SEO-SD-": ("schema", "json-ld", "structured data", "rich result"),
-        "SEO-OG-": ("open graph", "opengraph", "og:"),
+        "SEO-ARCH-": ("orphan", "sitemap", "pagination", "architecture", "breadcrumb", "broken link", "pager", "sidebar", "docs"),
+        "SEO-RENDER-": ("render", "ssr", "csr", "hydration", "javascript", "streaming", "suspense"),
+        "SEO-SD-": ("schema", "json-ld", "structured data", "rich result", "aggregateoffer", "offercount", "lowprice", "maxvariantprice", "product", "blogposting", "article"),
+        "SEO-OG-": ("open graph", "opengraph", "og:", "opengraph-image", "og.jpg", "og.png", "twitter:"),
         "SEO-REDIR-": ("redirect", "301", "308", "trailing"),
         "SEO-MEDIA-": ("lazy", "hero", "lcp", "image", "alt", "video", "poster"),
         "SEO-I18N-": ("hreflang", "locale", "i18n", "x-default", "language"),
         "SEO-LOCAL-": ("localbusiness", "nap", "postaladdress", "store", "location"),
-        "SEO-CONTENT-": ("thin content", "thin", "empty", "doorway", "programmatic", "intent", "search", "pagination", "duplicate"),
-        "SEO-EEAT-": ("author", "editorial", "e-e-a-t", "trust", "byline"),
-        "SEO-MOB-": ("viewport", "mobile", "hidden", "ismobile", "responsive"),
-        "SEO-CWV-": ("cwv", "core web vitals", "lcp", "cls", "inp", "font", "display=swap", "blocking"),
-        "SEO-AI-": ("ai", "gptbot", "claudebot", "oai-searchbot", "perplexitybot", "nosnippet", "llms"),
+        "SEO-CONTENT-": ("thin content", "thin", "empty", "doorway", "programmatic", "intent", "search", "pagination", "duplicate", "lorem ipsum", "lorem", "mdx", "corpus", "placeholder", "syndicated", "copy-paste"),
+        "SEO-EEAT-": ("author", "editorial", "e-e-a-t", "trust", "byline", "privacy", "terms"),
+        "SEO-MOB-": ("viewport", "mobile", "hidden", "ismobile", "responsive", "drawer"),
+        "SEO-CWV-": ("cwv", "core web vitals", "lcp", "cls", "inp", "font", "display=swap", "blocking", "woff2", "dangerouslyallowsvg", "api/20", "api version", "shopify"),
+        "SEO-AI-": ("ai", "gptbot", "claudebot", "oai-searchbot", "perplexitybot", "nosnippet", "llms", "detectbot"),
         "SEO-SEC-": ("http://", "https", "mixed content", "ssl", "tls"),
         "SEO-B-": ("probe seo", "probe browser", "runtime", "lighthouse", "playwright"),
         "CONTENT-": ("draft", "preview", "unpublished", "cms"),
         "FE-PERF-": ("lcp", "cls", "cwv", "core web vitals", "image", "bundle"),
+        "FE-A11Y-001": ("alt", "alttext", "placeholder", "filename", "image"),
+        "FE-A11Y-003": ("aria-label", "aria-expanded", "keyboard", "input", "label", "button", "onclick", "drawer", "a11y", "accessibility"),
+        "FE-A11Y-002": ("html lang", "lang attribute", "wcag"),
+        "FE-HYDR-": ("hydration", "use client", "ssr", "mismatch"),
+        "FE-ERR-": ("error boundary", "global-error", "error.tsx", "404", "not-found"),
+        "FE-UX-": ("viewport", "mobile", "responsive", "drawer", "touch"),
     }
     for e in research_entries:
         explicit_ids = set(e.get("candidate_checks") or [])
@@ -317,14 +331,14 @@ def _match_research_for_check(c: Dict, research_entries: List[Dict]) -> List[Dic
         if explicit_ids:
             continue  # Entry explicitly targets different check IDs
         blob = f"{e.get('component', '')} {e.get('topic', '')} {e.get('findings', '')}".lower()
-        if c.get("domain") == "content-seo" or cid.startswith("FE-PERF-"):
+        if c.get("domain") in ("content-seo", "frontend") or cid.startswith(("SEO-", "CONTENT-", "FE-")):
             kws = next((v for pfx, v in seo_hint_map.items() if cid.startswith(pfx)), ())
             if kws and any(k in blob for k in kws):
                 related.append(e)
-        else:
-            comp_words = set(e.get("component", "").lower().replace("-", " ").replace("_", " ").split())
-            if (comp_words & c_tokens) or (c.get("domain") == "payments" and "payment" in blob) or (c.get("domain") == "ai-ml" and "agent" in blob):
-                related.append(e)
+                continue
+        comp_words = set(e.get("component", "").lower().replace("-", " ").replace("_", " ").split())
+        if (comp_words & c_tokens) or (c.get("domain") == "payments" and "payment" in blob) or (c.get("domain") == "ai-ml" and "agent" in blob):
+            related.append(e)
     return (exact + related)[:2]
 
 
@@ -370,13 +384,16 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
     items = [c for t in (0, 1, 2) for c in _interleave_tier(by_tier[t], _within_tier_key)]
 
     target = (ledger.get("audit") or {}).get("target")
+    audit_focus = (ledger.get("audit") or {}).get("focus") or "all"
     research_entries: List[Dict] = []
     threats: List[Dict] = []
+    kb_patterns: List[Dict] = []
     research_warning = ""
     if target and os.path.isdir(target):
         try:
             research_entries = read_existing_research(target).get("entries", [])
             threats = horizon_scan(target, discovery=ledger.get("discovery"))
+            kb_patterns = (retrieve_kb(target, focus=audit_focus, discovery=ledger.get("discovery")) or {}).get("patterns") or []
         except OSError:  # intentional: research ledger is optional during audit review queue generation
             pass
         except ValueError as exc:
@@ -390,6 +407,8 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
     out = [f"# Review queue — {len(items)} checks need judgement", ""]
     if research_warning:
         out += [f"> {research_warning}", ""]
+    if not research_entries and target and os.path.isdir(target):
+        out += ["> Warning: No project research entries found in `.igotchu/research.json`. Run `igc.py research-plan` + `search_web` + `igc.py research` + `igc.py research-verify` for full research-backed coverage.", ""]
     out += ["Cover all applicable dimensions below, not only security blockers. Read the cited code (do not trust detector text alone), then record each result:",
            "", "| Dimension | Checks in queue |", "|---|---|"]
     for d, cnt in sorted(dim_counts.items()):
@@ -465,6 +484,11 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
                 out.append(f"    - Unresolved to investigate: {'; '.join(e['unresolved_questions'][:2])}")
         for th in _match_threats_for_check(c, threats):
             out.append(f"  - Emerging hazard [{th['id']}]: {th['title']}. Verify: {_short(th['mitigation'], 180)}")
+        for kp in [p for p in kb_patterns if c["id"] in (p.get("checks") or [])][:2]:
+            steps_txt = "; ".join(kp.get("probe_steps") or [])
+            out.append(f"  - Local RAG pattern [{kp['id']}]: {_short(kp.get('symptom', ''), 180)}" + (f" | Verify: {_short(steps_txt, 160)}" if steps_txt else ""))
+            if kp.get("false_positive_guard"):
+                out.append(f"    - Guard: {_short(kp['false_positive_guard'], 140)}")
         if c["id"] == "BE-AUTHZ-001":
             idr = [r for r in ledger["artifacts"].get("routes", []) if r.get("has_id_param")]
             for r in idr[:20]:

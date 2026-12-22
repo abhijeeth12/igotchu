@@ -6,6 +6,8 @@ and robots/sitemap artifacts across the repository.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+import hashlib
 import json
 import os
 import re
@@ -21,8 +23,8 @@ from .discover import (
     unit_is_public_seo,
 )
 from .util import (
-    extract_brace_block, is_error_template, is_generated_or_doc_html,
-    strip_code_and_html_comments, strip_nested_braces,
+    extract_brace_block, is_error_template, is_fixture_path, is_generated_or_doc_html,
+    is_test_path, strip_code_and_html_comments, strip_nested_braces,
 )
 
 JS_EXT = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs")
@@ -36,10 +38,10 @@ PRIVATE_ROUTE_SEG_RE = re.compile(
 
 PAGE_TEMPLATE_RE = re.compile(
     r"(?:^|/)(?:src/)?app/(?:.+/)?page\.(?:t|j)sx?$|"
-    r"(?:^|/)(?:src/)?pages/(?!api/|_app\.|_document\.|_error\.|404\.|500\.).+\.(?:t|j)sx?$|"
-    r"(?:^|/)(?:src/)?pages/(?!api/|404\.|500\.).+\.astro$|"
-    r"(?:^|/)(?:src/)?routes/(?!api/).*\+page\.svelte$|"
-    r"(?:^|/)(?:src/)?pages/(?!api/|404\.|500\.).+\.vue$",
+    r"(?:^|/)(?:src/)?pages/(?!api/|_app\.|_document\.|_error\.|404\.|500\.|_|.*/_)(?!.+\.(?:png|jpg|jpeg|webp|svg|gif|ico|xml|txt|json|rss)\.(?:t|j)sx?$)(?!robots\.txt\.(?:t|j)s$|sitemap[^/]*\.(?:t|j)s$|rss[^/]*\.(?:t|j)s$).+\.(?:t|j)sx?$|"
+    r"(?:^|/)(?:src/)?pages/(?!api/|404\.|500\.|_|.*/_).+\.astro$|"
+    r"(?:^|/)(?:src/)?routes/(?!api/|_|.*/_).*\+page\.svelte$|"
+    r"(?:^|/)(?:src/)?pages/(?!api/|404\.|500\.|_|.*/_).+\.vue$",
 )
 LAYOUT_TEMPLATE_RE = re.compile(
     r"(?:^|/)(?:src/)?(?:app|pages)/(?:.+/)?(?:layout|_app|_document)\.(?:t|j)sx?$|"
@@ -54,7 +56,7 @@ SITEMAP_FILE_RE = re.compile(
 )
 HEADER_CONFIG_RE = re.compile(
     r"(?:^|/)(?:next|nuxt|astro|svelte|remix)\.config\.\w+$|"
-    r"(?:^|/)(?:vercel\.json|netlify\.toml|_redirects|_headers|middleware\.(?:t|j)s)$",
+    r"(?:^|/)(?:vercel\.json|netlify\.toml|_redirects|_headers|(?:src/)?(?:middleware|proxy)\.(?:t|j)s)$",
 )
 BAD_HREFLANG_MAP = {
     "en-uk": "Use 'en-GB' instead of non-standard BCP 47 tag 'en-UK'",
@@ -515,14 +517,42 @@ def _audit_crawl_and_index(
         st = ctx.repo.read(sr) or ""
         if not re.search(r"\bnoindex\b|\bindex\s*:\s*false\b", st, re.I):
             res.finding("SEO-CRAWL-004", sr, 1, "Internal /search route lacks explicit noindex directive (crawl trap/thin index risk)", "medium")
+    if search_routes:
+        for cf in cfg_sitemap_files:
+            ct = ctx.repo.read(cf) or ""
+            if "sitemap(" in ct and "search" not in ct.lower():
+                res.finding("SEO-CRAWL-004", cf, 1, "Sitemap generator config does not exclude internal /search route", "medium")
     for pf in [p for p in all_pages if not PRIVATE_ROUTE_SEG_RE.search(route_subpath(p))]:
         pt = ctx.repo.read(pf) or ""
         m_fac = re.search(r"<(?:a|Link)\b[^>]*\bhref\s*=\s*\{?\s*[`'\"][^`'\"]*\?(?=[^`'\"]*(?:sort|order|filter|color|size|price|tag)=)(?=[^`'\"]*&)[^`'\"]+[`'\"]", pt)
         if m_fac:
             res.finding("SEO-CRAWL-004", pf, pt.count("\n", 0, m_fac.start()) + 1, "Crawlable <a/Link> builds multi-parameter filter URLs; verify canonical/robots/noindex policy", "low")
 
-    # SEO-INDEX-001: Private routes exposure + streaming SSR Suspense notFound() HTTP 200 hazard
+    # SEO-INDEX-001: Private routes exposure, 404/not-found hygiene, and streaming SSR Suspense notFound()
     cfg_blobs = [(f, ctx.repo.read(f) or "") for f in header_cfgs]
+    for f_404 in [f for f in files if is_error_template(f) and f.endswith((".astro", ".tsx", ".jsx", ".vue", ".svelte"))]:
+        t404 = ctx.repo.read(f_404) or ""
+        if f_404.endswith(".astro") and not _has_robots_meta_noindex(t404) and not re.search(r"\bnoindex\b", t404, re.I):
+            res.finding("SEO-INDEX-001", f_404, 1, f"Custom 404 template '{f_404}' omits explicit noindex directive (inherits layout canonical if soft-200 occurs)", "low")
+    if any(re.search(r"(?:^|/)(?:src/)?app/.+layout\.(?:t|j)sx?$", lf) for lf in layouts):
+        has_not_found = any(re.search(r"(?:^|/)(?:src/)?app/(?:.*/)?not-found\.(?:t|j)sx?$", f) for f in files)
+        if not has_not_found:
+            res.finding("SEO-INDEX-001", layouts[0], 1, "Next.js App Router lacks custom not-found.tsx (unknown routes render unbranded default 404 without recovery navigation)", "low")
+
+    # SEO-AI-001: WAF / Bot-protection middleware (e.g. Arcjet detectBot) vs AI search crawlers
+    for cf, ct in cfg_blobs:
+        m_aj = re.search(r"\bdetectBot\s*\(\s*\{", ct)
+        if m_aj:
+            aj_blk = extract_brace_block(ct, m_aj.end() - 1)
+            if re.search(r"\bmode\s*:\s*['\"]LIVE['\"]", aj_blk) and "CATEGORY:SEARCH_ENGINE" in aj_blk:
+                ln = ct.count("\n", 0, m_aj.start()) + 1
+                res.finding(
+                    "SEO-AI-001",
+                    cf,
+                    ln,
+                    "Arcjet detectBot runs in LIVE mode allowing only broad categories (may return 403 to AI search crawlers like OAI-SearchBot, Claude-SearchBot, or PerplexityBot unless verified)",
+                    "medium",
+                )
     dir_set = {f.rsplit("/", 1)[0] for f in files if "/" in f}
     for pf in all_pages:
         sub = route_subpath(pf)
@@ -836,6 +866,34 @@ def _audit_meta_canon_url_redir(
             )
         else:
             res.observe("SEO-CANON-001", f"Canonical URLs configured across {len(canon_files)} template/layout file(s)", canon_files[0], 1)
+
+        # Broken static icon/asset references against public/ directory
+        pub_prefixes = sorted({f[:f.find("public/") + len("public/")] for f in ctx.repo.files if "public/" in f})
+        if pub_prefixes:
+            for lf in layouts:
+                lt = ctx.repo.read(lf) or ""
+                for am in re.finditer(r"""<link\b[^>]*rel\s*=\s*['"](?:icon|shortcut icon|apple-touch-icon)['"][^>]*href\s*=\s*(?:\{\s*getAssetPath\(\s*['"]([^'"]+)['"]\s*\)\s*\}|['"](/[^'"${}]+)['"])""", lt, re.I):
+                    rel_asset = (am.group(1) or am.group(2) or "").lstrip("/")
+                    if rel_asset and not any(ctx.repo.exists(pfx + rel_asset) for pfx in pub_prefixes):
+                        res.finding("SEO-META-001", lf, lt.count("\n", 0, am.start()) + 1, f"Head icon link references '/{rel_asset}' which does not exist under public/", "medium")
+
+        # Republished / syndicated markdown content missing canonicalURL override
+        for mf in ctx.repo.files:
+            if not mf.endswith((".md", ".mdx")) or "/content/" not in ("/" + mf):
+                continue
+            mt = ctx.repo.read(mf) or ""
+            fm_m = re.match(r"^---\s*\n([\s\S]*?)\n---\s*\n([\s\S]*)", mt)
+            if not fm_m:
+                continue
+            fm_txt, body_txt = fm_m.group(1), fm_m.group(2)
+            if re.search(r"^\s*draft\s*:\s*true\b", fm_txt, re.M | re.I):
+                continue
+            if re.search(r"^\s*(?:canonicalURL|canonical)\s*:", fm_txt, re.M | re.I):
+                continue
+            m_rep = re.search(r"(?:originally\s+(?:from|published)|republished\s+from|cross-?posted\s+from)[^\n]{0,160}https?://[^\s)>'\"]+", body_txt, re.I)
+            if m_rep:
+                ln = mt.count("\n", 0, fm_m.start(2) + m_rep.start()) + 1
+                res.finding("SEO-CANON-001", mf, ln, "Republished/syndicated content credits an external original URL without setting canonicalURL in frontmatter", "medium")
     else:
         meta = canon = None
         for f in [x for x in files if x.endswith(UI_EXT + JS_EXT + PY_EXT)]:
@@ -1013,6 +1071,7 @@ def _audit_render_nav_onpage_links(
     files: List[str],
     public_pages: List[str],
     html_pages: List[str],
+    layouts: List[str],
     public_ui: List[str],
 ) -> None:
     in_csr_only = ctx.strong("csr_spa") and ctx.strong("content_site")
@@ -1024,7 +1083,17 @@ def _audit_render_nav_onpage_links(
     navbar_rx = re.compile(r"(?:^|/)(?:navbar|header|topbar|logo)\.(?:t|j)sx?$", re.I)
     non_nav_ui_h1: Set[str] = set()
     navbar_h1_hits: List[Tuple[str, int]] = []
+    layout_h1_hits: List[Tuple[str, int]] = []
     main_landmark_seen = False
+
+    non_nav_candidates = [u for u in public_ui if not navbar_rx.search(u) and not PRIVATE_ROUTE_SEG_RE.search(route_subpath(u))]
+    layout_imported_ui: Set[str] = set()
+    for lf in layouts:
+        lt_clean = _strip_comments_for_seo(ctx.repo.read(lf) or "")
+        if re.search(r"<h1(?:\s|>)", lt_clean, re.I):
+            layout_h1_hits.append((lf, 1))
+        for imp in _resolve_imported_ui_files(ctx, lf, lt_clean, public_ui):
+            layout_imported_ui.add(imp)
 
     for uf in public_ui:
         if PRIVATE_ROUTE_SEG_RE.search(route_subpath(uf)):
@@ -1033,33 +1102,45 @@ def _audit_render_nav_onpage_links(
         ut_clean = _strip_comments_for_seo(ut)
         m_h1 = re.search(r"<h1(?:\s|>)", ut_clean, re.I)
         if m_h1:
+            ln_h1 = ut.count("\n", 0, m_h1.start()) + 1
             if navbar_rx.search(uf):
-                navbar_h1_hits.append((uf, ut.count("\n", 0, m_h1.start()) + 1))
+                navbar_h1_hits.append((uf, ln_h1))
+            elif uf in layout_imported_ui and re.search(r"<header\b", ut_clean, re.I):
+                layout_h1_hits.append((uf, ln_h1))
             else:
                 non_nav_ui_h1.add(uf)
         if "<main" in ut_clean.lower():
             main_landmark_seen = True
 
-        # SEO-NAV-001: <div/span/li onClick={router.push}> or href="#" / javascript:
+        # SEO-NAV-001: <div/span/li onClick={router.push}> or href="#" / javascript: (ignore "#" + dynamic suffix)
         for m in re.finditer(r"<(?:div|span|li|p|td)\b[^>]*?\bonClick\s*=\s*\{[^}]*(?:router\.push|navigate\(|window\.location)[^}]*\}", ut, re.S):
             res.finding("SEO-NAV-001", uf, ut.count("\n", 0, m.start()) + 1, "Navigable non-anchor element uses router/location click handler instead of <a href>/<Link>", "medium")
-        for m in re.finditer(r"""\bhref\s*=\s*['"](?:#|javascript:[^'"]*)['"]""", ut, re.I):
+        for m in re.finditer(r"""\bhref\s*=\s*(['"])(#|javascript:[^'"]*)\1(?!\s*\+)""", ut, re.I):
             res.finding("SEO-NAV-001", uf, ut.count("\n", 0, m.start()) + 1, f"Non-crawlable anchor target ({m.group(0)})", "medium")
+        for m in re.finditer(r"""createElement\(\s*['"]a['"]\s*\)[\s\S]{0,420}?href\s*=\s*['"]#['"]\s*\+""", ut):
+            after_blk = ut[m.start():m.start() + 520]
+            if ("ariaHidden" in after_blk or "aria-hidden" in after_blk) and "aria-label" not in after_blk and "ariaLabel" not in after_blk:
+                res.finding("SEO-NAV-001", uf, ut.count("\n", 0, m.start()) + 1, "Generated '#' heading anchor sets aria-hidden on icon without aria-label on the <a> link", "medium")
 
-        # SEO-LINK-001: Generic anchors without aria-label/sr-only & UGC/affiliate links missing rel
+        # SEO-LINK-001: Generic anchors without aria-label/sr-only & UGC/paid outbound links missing rel
         for m in re.finditer(r"<(?:a|Link)\b([^>]*)>\s*(click here|read more|learn more|more info)\s*</(?:a|Link)>", ut, re.I | re.S):
             attrs = m.group(1)
             if not re.search(r"aria-label|title=|sr-only", attrs, re.I):
                 res.finding("SEO-LINK-001", uf, ut.count("\n", 0, m.start()) + 1, f"Generic internal anchor text '{m.group(2)}' lacks descriptive text or aria-label", "low")
-        if re.search(r"(?:^|/)(?:comment|ugc|forum|post|review|affiliate)", uf, re.I):
-            for m in re.finditer(r"<a\b[^>]*\bhref\s*=\s*\{[^}]+\}[^>]*>", ut):
-                tag = m.group(0)
+        for m in re.finditer(r"<a\b[^>]*\bhref\s*=\s*['\"][^'\"]*utm_medium=(?:sponsorship|paid|affiliate|partner)[^'\"]*['\"][^>]*>", ut, re.I):
+            if not re.search(r"\brel\s*=\s*['\"][^'\"]*(?:sponsored|nofollow)", m.group(0), re.I):
+                res.finding("SEO-LINK-001", uf, ut.count("\n", 0, m.start()) + 1, "Paid/sponsored outbound <a> link omits rel='sponsored' or rel='nofollow'", "medium")
+        if re.search(r"(?:^|/)(?:comment|ugc|forum|review|affiliate)", uf, re.I):
+            for m in re.finditer(r"<a\b[^>]*\bhref\s*=\s*\{([^}]+)\}[^>]*>", ut):
+                expr, tag = m.group(1), m.group(0)
+                if expr.strip().startswith(("`#", "'#", '"#', "`/", "'/", '"/')) or re.search(r"\b(?:getPostUrl|getPath|pathname)\b", expr):
+                    continue
                 if not re.search(r"\brel\s*=", tag, re.I):
                     res.finding("SEO-LINK-001", uf, ut.count("\n", 0, m.start()) + 1, "Dynamic/UGC outbound <a> link omits rel='ugc nofollow' or rel='sponsored'", "medium")
 
     pages_missing_h1: List[str] = []
     pages_with_h1: List[str] = []
-    non_nav_candidates = [u for u in public_ui if not navbar_rx.search(u) and not PRIVATE_ROUTE_SEG_RE.search(route_subpath(u))]
+    has_shared_wrapper_h1 = bool(navbar_h1_hits or (layout_h1_hits and len(public_pages) > 1))
 
     for pf in public_pages:
         pt = ctx.repo.read(pf) or ""
@@ -1119,13 +1200,24 @@ def _audit_render_nav_onpage_links(
                 f"Page template defines {len(direct_h1_hits)} unconditional <h1> elements (prefer one primary H1)",
                 "low",
             )
-        if direct_h1_hits or imported_with_h1:
+        if has_shared_wrapper_h1 and direct_h1_hits:
+            _add_seo_finding(
+                res,
+                "SEO-ONPAGE-001",
+                pf,
+                pt.count("\n", 0, direct_h1_hits[0].start()) + 1,
+                "Page defines an <h1> alongside shared layout/header <h1> (causes duplicate <h1> elements)",
+                "medium",
+            )
+        if direct_h1_hits or imported_with_h1 or has_shared_wrapper_h1:
             pages_with_h1.append(pf)
         else:
             pages_missing_h1.append(pf)
 
     if navbar_h1_hits:
         res.finding("SEO-ONPAGE-001", navbar_h1_hits[0][0], navbar_h1_hits[0][1], "<h1> used inside shared Header/Navbar component (reserves H1 away from unique page headlines)", "medium")
+    elif layout_h1_hits and len(public_pages) > 1:
+        res.finding("SEO-ONPAGE-001", layout_h1_hits[0][0], layout_h1_hits[0][1], "Shared layout/header template renders <h1> across multiple routes (reserves H1 away from unique page headlines)", "medium")
     for mp in pages_missing_h1[:5]:
         _add_seo_finding(
             res,
@@ -1135,7 +1227,7 @@ def _audit_render_nav_onpage_links(
             f"Public page template '{mp}' defines no <h1> heading (inline or in imported components)",
             "medium",
         )
-    if pages_with_h1 and not navbar_h1_hits and not pages_missing_h1:
+    if pages_with_h1 and not navbar_h1_hits and not (layout_h1_hits and len(public_pages) > 1) and not pages_missing_h1:
         res.observe("SEO-ONPAGE-001", f"<h1> semantic headings present across {len(pages_with_h1)} public page(s) (main landmark: {'yes' if main_landmark_seen else 'unconfirmed'})", pages_with_h1[0], 1)
 
 
@@ -1240,6 +1332,16 @@ def _audit_schema_and_https(
         elif "application/ld+json" in text and not any(x["check"] == "SEO-SD-002" and x["file"] == f for x in res.findings):
             res.observe("SEO-SD-002", "JSON-LD markup present with safe serialization/escaping", f, 1)
 
+        # Cross-check BlogPosting/Article JSON-LD author against content schema
+        if re.search(r"BlogPosting|NewsArticle", clean_sd) and re.search(r"\bsite\.author\b|\bconfig\.author\b", clean_sd):
+            props_blk = ""
+            m_props = re.search(r"\btype\s+Props\s*=\s*\{", clean_sd)
+            if m_props:
+                props_blk = extract_brace_block(clean_sd, m_props.end() - 1)
+            schema_files = [cf for cf in ctx.repo.files if cf.endswith(("content.config.ts", "content/config.ts"))]
+            if not re.search(r"\bauthor\b", props_blk) and any("author:" in (ctx.repo.read(cf) or "") for cf in schema_files):
+                res.finding("SEO-SD-002", f, 1, "Article/BlogPosting JSON-LD hardcodes global site author instead of accepting per-post frontmatter author", "medium")
+
     # SEO-SEC-001: http:// canonicals, sitemaps, OG tags, and active/passive mixed content
     http_hits: List[Tuple[str, int, str, str]] = []
     for f in list(dict.fromkeys(sitemap_files + robots + layouts + public_ui)):
@@ -1307,9 +1409,19 @@ def _audit_media_i18n_mob_cwv(
     public_pages: List[str],
     layouts: List[str],
     public_ui: List[str],
+    sitemap_files: List[str],
     header_cfgs: List[str],
 ) -> None:
     has_next_font = any("next/font" in (ctx.repo.read(f) or "") for f in layouts + public_pages[:5])
+    for cf in header_cfgs:
+        ct = ctx.repo.read(cf) or ""
+        if cf.endswith(("astro.config.ts", "astro.config.mjs", "astro.config.js")) and re.search(r"\bfonts\s*:\s*\[", ct):
+            m_fonts = re.search(r"\bfonts\s*:\s*\[", ct)
+            font_blk = ct[m_fonts.start():m_fonts.start() + 600]
+            m_fmt = re.search(r"\bformats\s*:\s*\[([^\]]+)\]", font_blk)
+            if m_fmt and "woff2" not in m_fmt.group(1).lower():
+                res.finding("SEO-CWV-001", cf, ct.count("\n", 0, m_fonts.start() + m_fmt.start()) + 1, "Web font config specifies explicit formats without woff2 (larger font payload / slower LCP)", "low")
+
     # SEO-MEDIA-001 & SEO-MOB-001 & SEO-CWV-001
     for f in list(dict.fromkeys(public_pages + public_ui + layouts)):
         if PRIVATE_ROUTE_SEG_RE.search(route_subpath(f)):
@@ -1340,13 +1452,18 @@ def _audit_media_i18n_mob_cwv(
             ln = text.count("\n", 0, max(0, text.find("isMobile"))) + 1
             res.finding("SEO-MOB-001", f, ln, "JavaScript mobile viewport guard conditionally omits primary content, heading, or JSON-LD", "medium")
 
-        # SEO-CWV-001: external render-blocking script in layout/head & Google Fonts without display=swap
+        # SEO-CWV-001: external render-blocking script in layout/head, inline non-passive scroll listeners, & Google Fonts without display=swap
         for m in re.finditer(r"<head\b[^>]*>.*?</head>", text, re.S | re.I):
             head_html = m.group(0)
             for sm in re.finditer(r"<script\b[^>]*\bsrc\s*=\s*['\"](https?://[^'\"]+)['\"][^>]*>", head_html, re.I):
                 if not re.search(r"\basync\b|\bdefer\b", sm.group(0), re.I):
                     ln = text.count("\n", 0, m.start() + sm.start()) + 1
                     res.finding("SEO-CWV-001", f, ln, f"Synchronous external <script src='{sm.group(1)}'> inside <head>", "medium")
+        for m in re.finditer(r"<script\b[^>]*is:inline[^>]*>([\s\S]*?)</script>", text, re.I):
+            sbody = m.group(1)
+            sm_scr = re.search(r"addEventListener\(\s*['\"]scroll['\"][^)]+\)", sbody)
+            if sm_scr and "passive" not in sm_scr.group(0):
+                res.finding("SEO-CWV-001", f, text.count("\n", 0, m.start(1) + sm_scr.start()) + 1, "Inline script registers scroll listener without { passive: true } (hurts INP/scroll responsiveness)", "low")
         if not has_next_font:
             for fm in re.finditer(r"https://fonts\.googleapis\.com/css[^\s'\"`<>]+", text):
                 if "display=swap" not in fm.group(0):
@@ -1363,7 +1480,7 @@ def _audit_media_i18n_mob_cwv(
         ) or any(
             re.search(r"\bi18n\s*:|\blocales\s*:|@nuxtjs/i18n", ctx.repo.read(cf) or "") for cf in header_cfgs
         )
-        i18n_blobs = [(f, ctx.repo.read(f) or "") for f in layouts + public_pages]
+        i18n_blobs = [(f, ctx.repo.read(f) or "") for f in layouts + public_pages + sitemap_files]
         has_hreflang = any(re.search(r"hreflang|hrefLang|alternates\s*:\s*\{[^}]*languages", t, re.S) for _, t in i18n_blobs)
         if not has_locale_routing:
             res.finding("SEO-I18N-001", layouts[0] if layouts else "(repository root)", 1, "i18n dependencies active without distinct locale URL routing (cookie-only localization prevents crawler indexing)", "medium")
@@ -1373,6 +1490,23 @@ def _audit_media_i18n_mob_cwv(
             has_x_default = any("x-default" in t for _, t in i18n_blobs)
             if not has_x_default:
                 _add_seo_finding(res, "SEO-I18N-001", layouts[0] if layouts else public_pages[0], 1, "hreflang alternates omit x-default fallback entry", "low")
+            for sf in sitemap_files:
+                st = ctx.repo.read(sf) or ""
+                if "alternates" in st and re.search(r"\.filter\([^)]*!==\s*[^)]*defaultLocale", st):
+                    _add_seo_finding(res, "SEO-I18N-001", sf, 1, "Sitemap filters out defaultLocale from alternates.languages (breaks self-referencing hreflang and omits non-default <url> rows)", "high")
+            for pf in public_pages:
+                if not re.search(r"\[(?:locale|lang)\]/", pf):
+                    continue
+                pt = ctx.repo.read(pf) or ""
+                if not re.search(r"\b(?:getTranslations|useTranslations)\b", pt):
+                    continue
+                jsx_m = re.search(r"\breturn\s*\(\s*(?:<>|<[A-Za-z])([\s\S]+)$", pt)
+                if jsx_m:
+                    body_jsx = re.sub(r"\{[^{}]*\}", " ", jsx_m.group(1))
+                    body_jsx = re.sub(r"<[^>]+>", " ", body_jsx)
+                    plain_words = re.findall(r"\b[A-Za-z]{3,}\b", body_jsx)
+                    if len(plain_words) >= 60:
+                        _add_seo_finding(res, "SEO-I18N-001", pf, 1, f"Localized [locale] page contains ~{len(plain_words)} words of hardcoded literal prose outside translation calls (broken non-default locale parity)", "high")
             for f, t in i18n_blobs:
                 tag_hits: List[Tuple[int, str]] = []
                 for hm in re.finditer(r"""href[Ll]ang\s*=\s*(['"][a-zA-Z]{2,3}(?:[-_][a-zA-Z0-9]{2,4})?['"])""", t):
@@ -1391,6 +1525,281 @@ def _audit_media_i18n_mob_cwv(
                     mc = re.search(r"""canonical\s*:\s*['"](?:/|https?://[^/'"]+/en/?)['"]""", t)
                     if mc:
                         _add_seo_finding(res, "SEO-I18N-001", f, t.count("\n", 0, mc.start()) + 1, "Localized [locale] template sets canonical to default root/English URL instead of per-locale URL", "high")
+
+
+_CORPUS_DIR_RE = re.compile(r"^(?:src/)?(?:content|docs|posts|blog|guides|pages)/", re.I)
+_LOREM_RE = re.compile(r"\b(?:lorem\s+ipsum|dolor\s+sit\s+amet|consectetur\s+adipiscing|quisque\s+non|vestibulum\s+ante|felis\s+donec|habitant\s+morbi)\b", re.I)
+_FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n?", re.S)
+_FENCED_CODE_RE = re.compile(r"```.*?```|~~~.*?~~~", re.S)
+_INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+
+
+def _mdx_route_from_path(rel: str) -> str:
+    low = rel.replace("\\", "/")
+    low = re.sub(r"^(?:src/)?content/", "", low, flags=re.I)
+    low = re.sub(r"\.mdx?$", "", low, flags=re.I)
+    low = re.sub(r"/index$", "", low, flags=re.I)
+    if low == "index":
+        return "/"
+    return "/" + low.strip("/")
+
+
+def _app_static_routes(public_pages: List[str]) -> Set[str]:
+    routes: Set[str] = {"/"}
+    for p in public_pages:
+        sub = route_subpath(p)
+        if "[" in sub:
+            continue
+        segs = [s for s in sub.strip("/").split("/") if s and not (s.startswith("(") and s.endswith(")"))]
+        routes.add("/" + "/".join(segs) if segs else "/")
+    return routes
+
+
+def _audit_corpus_ecommerce_and_arch(
+    ctx,
+    res,
+    files: List[str],
+    public_pages: List[str],
+    layouts: List[str],
+    public_ui: List[str],
+) -> None:
+    """Detect MDX corpus duplication/placeholders/broken doc links, retired API dates, AggregateOffer gaps, OG duplicates, and sidebar heading skips."""
+    # 1. MDX / Markdown Content Corpus Inspection (use repo.files because app_files filters /docs/)
+    mdx_files = [
+        f for f in ctx.repo.files
+        if f.lower().endswith((".md", ".mdx"))
+        and _CORPUS_DIR_RE.search(f.replace("\\", "/"))
+        and not is_test_path(f) and not is_fixture_path(f)
+        and not is_generated_or_doc_html(f)
+        and is_path_in_public_seo_scope(f, ctx.d)
+    ]
+    if mdx_files:
+        valid_routes: Set[str] = _app_static_routes(public_pages)
+        collection_prefixes: Set[str] = set()
+        for f in mdx_files:
+            r = _mdx_route_from_path(f)
+            valid_routes.add(r)
+            # Support frontmatter slug overrides and Astro underscore-prefixed subfolders (e.g. _color-schemes/foo.mdx -> /posts/foo)
+            norm_no_underscore = re.sub(r"/_[^/]+/", "/", r)
+            valid_routes.add(norm_no_underscore)
+            raw_hdr = ctx.repo.read(f) or ""
+            m_fm_h = _FRONTMATTER_RE.match(raw_hdr)
+            parts = [p for p in r.strip("/").split("/") if p]
+            if parts:
+                collection_prefixes.add("/" + parts[0])
+                leaf = parts[-1]
+                if len(parts) >= 3 and any(seg.startswith("_") for seg in parts[1:-1]):
+                    valid_routes.add("/" + parts[0] + "/" + leaf)
+                if m_fm_h:
+                    m_slug = re.search(r"(?m)^slug\s*:\s*(.+)$", m_fm_h.group(1))
+                    if m_slug:
+                        s_val = m_slug.group(1).strip().strip("'\"").strip("/")
+                        if s_val:
+                            valid_routes.add("/" + s_val)
+                            valid_routes.add("/" + parts[0] + "/" + s_val)
+                # content/pages/privacy.mdx maps to /privacy cleanly too
+                if parts[0] == "pages" and len(parts) > 1:
+                    valid_routes.add("/" + "/".join(parts[1:]))
+
+        body_clusters: Dict[str, List[Tuple[str, int]]] = {}
+        title_groups: Dict[Tuple[str, str], List[str]] = {}
+        locale_dirs = {"en", "fr", "es", "de", "ja", "zh", "pt", "it", "ko", "nl"}
+
+        for f in sorted(mdx_files):
+            raw = ctx.repo.read(f) or ""
+            fm = ""
+            body = raw
+            m_fm = _FRONTMATTER_RE.match(raw)
+            if m_fm:
+                fm = m_fm.group(1)
+                body = raw[m_fm.end():]
+            if re.search(r"(?m)^(?:draft\s*:\s*true|published\s*:\s*false)\b", fm):
+                continue
+
+            # Title uniqueness check per top-level collection
+            m_title = re.search(r"(?m)^title\s*:\s*(.+)$", fm)
+            if m_title:
+                raw_t = m_title.group(1).strip().strip("'\"").strip()
+                norm_t = re.sub(r"\s+", " ", raw_t).lower()
+                if len(norm_t) >= 4:
+                    norm_path = f.replace("\\", "/")
+                    parts = [p for p in re.sub(r"^(?:src/)?content/", "", norm_path, flags=re.I).split("/") if p]
+                    coll = parts[0].lower() if parts else "root"
+                    if not any(seg.lower() in locale_dirs for seg in parts[:-1]):
+                        title_groups.setdefault((coll, norm_t), []).append(f)
+
+            # Strip fenced/inline code blocks and HTML/JSX tags before prose checks
+            prose = _FENCED_CODE_RE.sub(" ", body)
+            prose_no_code = _INLINE_CODE_RE.sub(" ", prose)
+            plain_prose = re.sub(r"<[^>]+>", " ", prose_no_code)
+            norm_prose = re.sub(r"\s+", " ", plain_prose).strip()
+            word_count = len(norm_prose.split())
+
+            # B) Lorem Ipsum placeholder content
+            lorem_hits = _LOREM_RE.findall(plain_prose)
+            if lorem_hits and ("lorem ipsum" in norm_prose.lower() or len(lorem_hits) >= 2):
+                _add_seo_finding(
+                    res, "SEO-CONTENT-001", f, 1,
+                    f"Published content page contains placeholder Lorem Ipsum text ({word_count} words)",
+                    "high",
+                )
+
+            # A) Normalized body SHA-256 clustering (>= 80 words)
+            if word_count >= 80:
+                digest = hashlib.sha256(norm_prose.encode("utf-8")).hexdigest()
+                body_clusters.setdefault(digest, []).append((f, word_count))
+
+            # D) Internal doc/collection links & disabled <Card> targets
+            for m_card in re.finditer(r"<Card\b([^>]+)>", prose, re.S):
+                attrs = m_card.group(1)
+                m_href = re.search(r"\bhref\s*=\s*['\"](/[^'\"#?]+)['\"]", attrs)
+                if m_href:
+                    tgt = "/" + m_href.group(1).strip("/")
+                    ln = raw.count("\n", 0, (m_fm.end() if m_fm else 0) + m_card.start()) + 1
+                    has_disabled = bool(re.search(r"\bdisabled\b", attrs))
+                    if tgt not in valid_routes:
+                        note = " (marked disabled)" if has_disabled else ""
+                        _add_seo_finding(
+                            res, "SEO-ARCH-001", f, ln,
+                            f"MDX <Card href={tgt!r}> points to non-existent internal route{note}",
+                            "medium",
+                        )
+            for m_lnk in re.finditer(r"(?<!!)\[[^\]\n]+\]\((/[^)\s#?]+)\)", prose_no_code):
+                tgt = "/" + m_lnk.group(1).strip("/")
+                if any(tgt == pfx or tgt.startswith(pfx + "/") for pfx in collection_prefixes) and tgt not in valid_routes:
+                    ln = raw.count("\n", 0, (m_fm.end() if m_fm else 0) + m_lnk.start()) + 1
+                    _add_seo_finding(
+                        res, "SEO-ARCH-001", f, ln,
+                        f"Internal Markdown link targets unresolved content route {tgt!r}",
+                        "medium",
+                    )
+
+        for _, cluster in body_clusters.items():
+            if len(cluster) >= 2:
+                lead_file, wc = cluster[0]
+                peers = ", ".join(p for p, _ in cluster[1:4])
+                _add_seo_finding(
+                    res, "SEO-CONTENT-001", lead_file, 1,
+                    f"Duplicate normalized MDX/Markdown body content ({wc} words) shared verbatim across {len(cluster)} files (peers: {peers})",
+                    "high",
+                )
+
+        for (coll, norm_t), grp in title_groups.items():
+            if len(grp) >= 2:
+                _add_seo_finding(
+                    res, "SEO-CONTENT-001", grp[1], 1,
+                    f"Duplicate frontmatter title {norm_t!r} in '{coll}' collection (also used in {grp[0]})",
+                    "medium",
+                )
+
+    # Disabled DocsPager / flattened sidebar links without disabled filter
+    nav_cfgs = [
+        f for f in files
+        if f.lower().endswith(JS_EXT)
+        and re.search(r"(?:^|/)(?:config/[^/]+|(?:config|nav|sidebar|docs)[^/]*)\.(?:t|j)s$", f.lower())
+    ]
+    has_disabled_nav = any(
+        re.search(r"disabled\s*:\s*true", ctx.repo.read(nf) or "") and re.search(r"sidebarNav", ctx.repo.read(nf) or "")
+        for nf in nav_cfgs
+    )
+    if has_disabled_nav:
+        for f in public_ui:
+            if not re.search(r"pager", f, re.I):
+                continue
+            txt = ctx.repo.read(f) or ""
+            if "flatten(" in txt and "sidebarNav" in txt and not re.search(r"filter\s*\([^)]*disabled", txt):
+                _add_seo_finding(
+                    res, "SEO-ARCH-001", f, 1,
+                    "DocsPager flattens sidebarNav entries without filtering disabled: true items (risks broken prev/next pagination links)",
+                    "medium",
+                )
+
+    # 2. Hardcoded retired/dated third-party API endpoint paths (> 18 months old)
+    now_utc = datetime.now(timezone.utc)
+    for f in files:
+        if not f.endswith(JS_EXT) or is_generated_or_doc_html(f):
+            continue
+        low = f.lower()
+        if not re.search(r"(?:constants|config|shopify|stripe|client|api|env)", low):
+            continue
+        txt = ctx.repo.read(f) or ""
+        for m in re.finditer(r"(?:/api/|apiVersion\s*[:=]\s*['\"])(20\d\d)-(0[1-9]|1[0-2])(?:/graphql\.json|/['\"]|['\"])", txt):
+            yr, mo = int(m.group(1)), int(m.group(2))
+            age_months = (now_utc.year - yr) * 12 + (now_utc.month - mo)
+            if age_months >= 18:
+                ln = txt.count("\n", 0, m.start()) + 1
+                _add_seo_finding(
+                    res, "SEO-RENDER-001", f, ln,
+                    f"Hardcoded API version {yr}-{mo:02d} is {age_months} months old (likely retired/unsupported), risking SSR/ISR rendering failures",
+                    "high",
+                )
+
+    # 3. E-commerce Product AggregateOffer & maxVariantPrice UI parity
+    agg_files: List[Tuple[str, int, str]] = []
+    has_max_variant_ui = False
+    for f in files:
+        if not f.endswith(UI_EXT):
+            continue
+        txt = ctx.repo.read(f) or ""
+        if "AggregateOffer" in txt and "application/ld+json" in txt:
+            idx = txt.find("AggregateOffer")
+            win = txt[max(0, idx - 60):min(len(txt), idx + 450)]
+            ln = txt.count("\n", 0, idx) + 1
+            agg_files.append((f, ln, win))
+            if "offerCount" not in win:
+                _add_seo_finding(
+                    res, "SEO-SD-002", f, ln,
+                    "Product AggregateOffer JSON-LD omits offerCount required for complete merchant Offer range validation",
+                    "medium",
+                )
+        if re.search(r"<Price\b[^>]*maxVariantPrice", txt) and "minVariantPrice" not in txt:
+            has_max_variant_ui = True
+    if has_max_variant_ui:
+        for f, ln, win in agg_files:
+            if "maxVariantPrice" in win and "minVariantPrice" in win:
+                _add_seo_finding(
+                    res, "SEO-SD-002", f, ln,
+                    "Product UI renders maxVariantPrice by default while SSR Product JSON-LD exposes minVariantPrice..maxVariantPrice AggregateOffer without syncing initial variant pricing",
+                    "medium",
+                )
+
+    # 4. Byte-identical Open Graph image duplication across routes / public/
+    og_hashes: Dict[str, List[str]] = {}
+    for f in ctx.repo.files:
+        low = f.lower().replace("\\", "/")
+        if is_test_path(low) or is_fixture_path(low):
+            continue
+        if not low.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif")):
+            continue
+        if re.search(r"(?:^|/)(?:opengraph-image|twitter-image)\.\w+$|^(?:src/)?public/(?:og|og-image|opengraph[^/]*)\.\w+$", low):
+            full_p = os.path.join(ctx.repo.root, f)
+            try:
+                with open(full_p, "rb") as bf:
+                    dig = hashlib.sha256(bf.read()).hexdigest()
+                og_hashes.setdefault(dig, []).append(f)
+            except OSError:  # Skip unreadable or broken-symlink image files safely.
+                pass
+    for _, same_imgs in og_hashes.items():
+        if len(same_imgs) >= 2:
+            _add_seo_finding(
+                res, "SEO-OG-001", same_imgs[0], 1,
+                f"Identical Open Graph social image bytes duplicated across multiple files ({', '.join(same_imgs[:4])})",
+                "medium",
+            )
+
+    # 5. Sidebar / navigation component heading level skips (<h4 without <h2/<h3)
+    for f in public_ui:
+        if not re.search(r"sidebar", f, re.I):
+            continue
+        txt = ctx.repo.read(f) or ""
+        mh4 = re.search(r"<h4\b", txt)
+        if mh4 and not re.search(r"<h[123]\b", txt):
+            ln = txt.count("\n", 0, mh4.start()) + 1
+            _add_seo_finding(
+                res, "SEO-ONPAGE-001", f, ln,
+                "Sidebar navigation component renders <h4> without preceding <h2>/<h3> heading levels, breaking document outline hierarchy",
+                "low",
+            )
 
 
 def run_seo_detectors(ctx, res) -> None:
@@ -1441,9 +1850,10 @@ def run_seo_detectors(ctx, res) -> None:
 
     _audit_crawl_and_index(ctx, res, files, robots, sitemap_files, cfg_sitemap_files, all_pages, layouts, header_cfgs)
     _audit_meta_canon_url_redir(ctx, res, files, public_pages, html_pages, layouts, sitemap_files, header_cfgs)
-    _audit_render_nav_onpage_links(ctx, res, files, public_pages, html_pages, public_ui)
+    _audit_render_nav_onpage_links(ctx, res, files, public_pages, html_pages, layouts, public_ui)
     _audit_schema_and_https(ctx, res, files, public_ui, layouts, sitemap_files, robots)
-    _audit_media_i18n_mob_cwv(ctx, res, files, public_pages, layouts, public_ui, header_cfgs)
+    _audit_media_i18n_mob_cwv(ctx, res, files, public_pages, layouts, public_ui, sitemap_files, header_cfgs)
+    _audit_corpus_ecommerce_and_arch(ctx, res, files, public_pages, layouts, public_ui)
 
     res.coverage = (
         f"robots ({len(robots)}), sitemap ({len(sitemap_files) + len(cfg_sitemap_files)}), "

@@ -716,8 +716,18 @@ def render(ledger: Dict) -> str:
     by_state = Counter(c["final"]["state"] for c in checks)
     sev_counts = Counter((c["final"]["state"], c["final"].get("severity") or c.get("suspected_severity") or c["catalog_severity"]) for c in checks)
     git = a["git"]
+    rs = a.get("research_summary") or {}
+    rs_line = None
+    if rs:
+        if rs.get("status") == "unresearched":
+            rs_line = f"- Research coverage: **unresearched** (0 external research entries recorded; {len(rs.get('kb_patterns') or [])} local RAG patterns applied)"
+        else:
+            rs_line = f"- Research coverage: {rs.get('entries_count', 0)} recorded research entries + {len(rs.get('kb_patterns') or [])} local RAG patterns"
     L = ["# Igotchu Production-Readiness Audit", "",
-         f"- Target: `{a['target']}`" + (f" @ `{(git.get('commit') or '')[:12]}`{' (uncommitted changes present)' if git.get('dirty') else ''}" if git.get("is_git") else " (not a git repository)"),
+         f"- Target: `{a['target']}`" + (f" @ `{(git.get('commit') or '')[:12]}`{' (uncommitted changes present)' if git.get('dirty') else ''}" if git.get("is_git") else " (not a git repository)"),]
+    if rs_line:
+        L.append(rs_line)
+    L += [
          f"- Audit id: {a['id']} · scope: focus=`{a['focus']}`, depth=`{a['depth']}` · tool v{a['tool_version']}",
          f"- Online advisory lookup: {'yes' if a['online'] else 'no'} · tests executed by audit: {'yes' if a['run_tests'] else 'no'}",
          f"- Mode: {a['mode']}", "",

@@ -47,6 +47,9 @@ plan adding refunds") and the skill routes to the matching workflow.
 | `report <ledger> [--format both\|md\|html] [--out FILE] [--html-out FILE] [--print]` | `report.md` + interactive `report.html` (syncs `.igotchu/report.html` when `--out`/`--html-out` are omitted) |
 | `dashboard [repo] [--ledger L] [--open] [--serve] [--port N]` | refresh and open/serve the interactive HTML audit dashboard |
 | `probe headers\|auth\|seo\|browser --base-url http://localhost:PORT [--paths /,/app] [--ledger L] [--allow-host H]` | safe Part B evidence (with per-hop SSRF validation for `seo`; Playwright `browser` DOM parity/overflow stays `BLOCKED` when unavailable) |
+| `kb-retrieve <repo> [--focus all\|seo\|D] [--query Q] [--json]` | retrieve matching local RAG pattern cards, framework guides, and dated standards under `skills/igotchu/kb/` |
+| `research-plan <repo> [--focus all\|security\|release\|seo] [--depth standard\|hard] [--init-audit-dir DIR]` | generate architecture inventory, targeted search queries, cross-layer probes, and initialize `research/` workspace |
+| `research-verify <audit_dir> <repo> [--json]` | verify research completeness, pillar coverage, source URLs, and freshness before deterministic auditing |
 | `validate [--catalog] [--ledger L]` | schema and consistency validation |
 
 ## Project files (`.igotchu/`)

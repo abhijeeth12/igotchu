@@ -513,7 +513,8 @@ class AuditQueueAndOutOfCatalogTests(unittest.TestCase):
                 finding_status="external-recommendation",
             )
         rp = os.path.join(pub, ".igotchu", "research.json")
-        rdata = json.load(open(rp, encoding="utf-8"))
+        with open(rp, encoding="utf-8") as fh:
+            rdata = json.load(fh)
         rdata["entries"][0].pop("recorded_at", None)
         write_json(rp, rdata)
         fresh = evaluate_freshness(pub)

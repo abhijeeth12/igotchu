@@ -1662,17 +1662,77 @@ def d_frontend(ctx: Ctx, res: Result) -> None:
         asset_list = [f for f in asset_list if is_path_in_public_seo_scope(f, ctx.d)]
 
     shells, boundary, viewport_ref = [], None, None
-    for f in ui + code_list:
+    has_dynamic_alt = False
+    mdx_ui = [
+        f for f in ctx.repo.files
+        if f.lower().endswith((".md", ".mdx")) and f.replace("\\", "/").startswith(("content/", "src/content/", "docs/", "posts/", "blog/", "guides/", "pages/"))
+        and not is_test_path(f) and not is_fixture_path(f)
+        and (ctx.options.get("focus") != "seo" or is_path_in_public_seo_scope(f, ctx.d))
+    ]
+    _PLACEHOLDER_ALT_RE = re.compile(
+        r"\balt\s*=\s*(['\"])\s*(?:image|img|photo|picture|pic|avatar|thumbnail|thumb|banner|hero|icon|logo|placeholder)\s*\1",
+        re.I,
+    )
+    _FILENAME_ALT_RE = re.compile(
+        r"\balt\s*=\s*\{[^}]*(?:\.(?:url|src|filename|fileName)\b|\.split\s*\(\s*['\"]/['\"]\s*\))",
+    )
+    for f in ui + code_list + mdx_ui:
         text = ctx.repo.read(f) or ""
+        if f in mdx_ui:
+            for m in re.finditer(r"<(?:img|Image)\b[^>]*?/?>", text, re.S):
+                tag = m.group(0)
+                if _PLACEHOLDER_ALT_RE.search(tag):
+                    res.finding("FE-A11Y-001", f, text.count("\n", 0, m.start()) + 1, "MDX image uses generic placeholder alt text", "medium", tag.split("\n")[0])
+            continue
         if f in ui:
             is_og_route = "/og/" in f or "ImageResponse" in text
-            for m in re.finditer(r"<(?:img|Image)\b[^>]*?/?>", text, re.S):
+            for m in re.finditer(r"<(?:img|Image|AvatarImage)\b[^>]*?/?>", text, re.S):
                 tag = m.group(0)
                 if not re.search(r"\balt\s*=", tag) and "{...props}" not in tag and "{...rest}" not in tag:
                     res.finding("FE-A11Y-001", f, text.count("\n", 0, m.start()) + 1, "Image without alt attribute", "high", tag.split("\n")[0])
+                elif _PLACEHOLDER_ALT_RE.search(tag):
+                    res.finding("FE-A11Y-001", f, text.count("\n", 0, m.start()) + 1, "Image uses generic placeholder alt text instead of descriptive text", "medium", tag.split("\n")[0])
+                elif _FILENAME_ALT_RE.search(tag):
+                    res.finding("FE-A11Y-001", f, text.count("\n", 0, m.start()) + 1, "Image alt falls back to raw URL or filename expression", "medium", tag.split("\n")[0])
+                if re.search(r"\balt\s*=\s*\{", tag):
+                    has_dynamic_alt = True
                 if _in_next(f) and not is_og_route and tag.startswith("<img") and not re.search(r"\.svg\b|src\s*=\s*['\"](?:data|blob):", tag, re.I) and "{...props}" not in tag and "{...rest}" not in tag:
                     if not (re.search(r"\bwidth\s*=", tag) and re.search(r"\bheight\s*=", tag)):
                         res.finding("FE-PERF-001", f, text.count("\n", 0, m.start()) + 1, "Unoptimized raw <img> in Next.js app (prefer next/image or explicit dimensions)", "low", tag.split("\n")[0])
+            # Repeated static aria-label inside .map() loops for gallery/thumbnail/item controls
+            for m_map in re.finditer(r"\.map\s*\((?:\([^)]{0,120}\)|[A-Za-z_$][\w$]*)\s*=>\s*[\({]", text):
+                blk_end = min(len(text), m_map.end() + 1200)
+                blk = text[m_map.end():blk_end]
+                for m_aria in re.finditer(r"<(?:button|a|Link)\b(?:[^>{}]|\{[^}]*\})*?\baria-label\s*=\s*(['\"])([^'\"${}]+)\1", blk, re.S):
+                    lbl = m_aria.group(2).strip()
+                    if re.search(r"\b(?:image|photo|slide|thumb|variant|product|item|page)\b", lbl, re.I):
+                        pos = m_map.end() + m_aria.start()
+                        res.finding("FE-A11Y-003", f, text.count("\n", 0, pos) + 1, f"Repeated static aria-label={lbl!r} inside .map() loop makes sibling controls indistinguishable", "medium", m_aria.group(0).split("\n")[0])
+                        break
+            # Unlabeled <input> controls relying only on placeholder without <label>/aria-label
+            for m_in in re.finditer(r"<input\b(?:[^>{}]|\{[^}]*\})*?/?>", text, re.S):
+                itag = m_in.group(0)
+                if "{...props}" in itag or "{...rest}" in itag or "{...field}" in itag or "{...register" in itag:
+                    continue
+                if re.search(r"\btype\s*=\s*['\"]?(?:hidden|submit|button|reset|image|checkbox|radio)['\"]?", itag, re.I):
+                    continue
+                if re.search(r"\b(?:aria-label|aria-labelledby|title)\s*=", itag):
+                    continue
+                mid = re.search(r"\bid\s*=\s*['\"]([^'\"{}]+)['\"]", itag)
+                if mid and re.search(rf"\b(?:htmlFor|for)\s*=\s*['\"]{re.escape(mid.group(1))}['\"]", text):
+                    continue
+                pre_ctx = text[max(0, m_in.start() - 160):m_in.start()]
+                if "<label" in pre_ctx.lower() and "</label>" not in pre_ctx.lower():
+                    continue
+                res.finding("FE-A11Y-003", f, text.count("\n", 0, m_in.start()) + 1, "Form <input> lacks <label> or aria-label (placeholder text alone is not an accessible label)", "medium", itag.split("\n")[0])
+            # Disclosure / mobile drawer toggle buttons omitting aria-expanded
+            for m_btn in re.finditer(r"<button\b(?:[^>{}]|\{[^}]*\})*>", text, re.S):
+                btag = m_btn.group(0)
+                if "{...props}" in btag or "aria-expanded" in btag:
+                    continue
+                if re.search(r"\bonClick\s*=\s*\{[^}]*(?:open|toggle|setIsOpen|setOpen)[^}]*\}", btag, re.I) and re.search(r"\b(?:menu|drawer|mobile|nav|sidebar|accordion|dropdown)\b", btag, re.I):
+                    if not re.search(r"\bclose\b", btag, re.I):
+                        res.finding("FE-A11Y-003", f, text.count("\n", 0, m_btn.start()) + 1, "Interactive menu/disclosure <button> omits aria-expanded state", "medium", btag.split("\n")[0])
             for m in re.finditer(r"<(div|span|li|td|tr|p|section|article)\b[^>]*?(?:onClick|@click|on:click|v-on:click)\s*=[^>]*>", text, re.S):
                 tag = m.group(0)
                 if not re.search(r"\brole\s*=", tag) or not re.search(r"onKey(?:Down|Up|Press)|@key|on:key|tabIndex|tabindex", tag):
@@ -1724,6 +1784,10 @@ def d_frontend(ctx: Ctx, res: Result) -> None:
         res.observe("FE-ERR-001", "Error boundary / error route present", boundary, 1, satisfies=True)
     else:
         res.finding("FE-ERR-001", "(repository root)", 1, "No error boundary or framework error route found", "medium")
+    if has_dynamic_alt and not any(f["check"] == "FE-A11Y-001" for f in res.findings):
+        res.inconclusive["FE-A11Y-001"] = (
+            "UI components compute alt attributes dynamically (alt={...}); verify runtime fallbacks against generic placeholders or filenames before passing."
+        )
     res.coverage = f"{len(ui)} UI files"
 
 

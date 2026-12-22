@@ -17,7 +17,13 @@ Now follow this workflow and SEO domain guide together:
 @${CLAUDE_PLUGIN_ROOT}/skills/igotchu/references/workflows/audit.md
 @${CLAUDE_PLUGIN_ROOT}/skills/igotchu/references/domains/content-seo.md
 
-Audit variant for this command: **focus=seo (pass `--focus seo` to `igc.py research-plan` and `igc.py audit`)**.
-Orchestrate public/private discovery, multi-pillar SEO research (and out-of-catalog discoveries), static detection, optional `igc.py probe seo` / Playwright `igc.py probe browser` DOM parity checks (keeping missing Playwright/Chromium/Lighthouse tools `BLOCKED`), blind `igc-verifier` challenge (or a fresh-session / disciplined source-first second pass in non-Claude hosts), and non-scored reporting with explicit Part B/C limitations.
+Audit variant for this command: **focus=seo, depth=standard** (`--focus seo`).
+
+## One-Command Autonomous Execution
+
+When the user invokes `/seo-audit`, execute the full pipeline automatically in an isolated sub-agent (when supported) without skipping research or verification:
+1. Run `igc.py init <repo>` if `.igotchu/` is missing, then run `igc.py kb-retrieve <repo> --focus seo` and `igc.py research-plan <repo> --focus seo --init-audit-dir <out_dir>`.
+2. Run targeted `search_web` queries from `research-plan.md` (and `kb-context.md`) plus cross-layer probes; record findings via `igc.py research` and pass `igc.py research-verify <out_dir> <repo>`.
+3. Run `igc.py audit <repo> --focus seo --online`, optional `probe seo` / `probe browser` when `--base-url` is provided (keeping missing runtime tools `BLOCKED`), `record`, `verify`, blind `igc-verifier` challenge, `coverage`, and `report`.
 
 Request: $ARGUMENTS

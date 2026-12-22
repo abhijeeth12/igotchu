@@ -1,0 +1,62 @@
+{
+  "schema_version": "1",
+  "updated_at": "2026-12-22",
+  "rules": [
+    {
+      "id": "CWV-INP-REPLACES-FID",
+      "status": "current",
+      "effective_date": "2024-03-12",
+      "summary": "Interaction to Next Paint (INP <= 200ms) replaced First Input Delay (FID). FID was removed from CrUX and PageSpeed Insights on 2024-09-09. Never cite FID.",
+      "checks": ["SEO-CWV-001", "FE-PERF-002"],
+      "source": "https://web.dev/articles/vitals"
+    },
+    {
+      "id": "SCHEMA-RETIRED-RICH-RESULTS",
+      "status": "retired",
+      "effective_date": "2026-05-07",
+      "summary": "Google retired rich results for HowTo (2023-09), Sitelinks Searchbox (2024-11), CourseInfo/EstimatedSalary/LearningVideo/VehicleListing/ClaimReview Search rich results (2025-06), Practice Problem (2026-01), and FAQPage (2026-05-07). Deprecated schemas carry no penalty; never recommend adding them for SERP rich results.",
+      "checks": ["SEO-SD-001", "SEO-SD-002"],
+      "source": "https://developers.google.com/search/docs/appearance/structured-data/search-gallery"
+    },
+    {
+      "id": "JS-SEO-2025-CLARIFICATIONS",
+      "status": "current",
+      "effective_date": "2025-12-10",
+      "summary": "Google JS SEO update: conflicting raw vs JS-injected canonicals may cause Google to pick either; pre-hydration noindex in raw HTML may still be honored even if removed by JS; non-200 pages do not run JS; time-sensitive Product/Offer schema should be in initial HTML.",
+      "checks": ["SEO-RENDER-001", "SEO-CANON-001", "SEO-INDEX-001", "SEO-SD-001"],
+      "source": "https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics"
+    },
+    {
+      "id": "AI-SEARCH-VS-TRAINING-BOTS",
+      "status": "current",
+      "effective_date": "2026-06-01",
+      "summary": "Separate model training bots (GPTBot, ClaudeBot, Google-Extended, CCBot, Applebot-Extended) from live search/citation bots (OAI-SearchBot, Claude-SearchBot, PerplexityBot, Googlebot, Applebot). User-triggered fetchers like Google-Agent often ignore robots.txt; protect private routes with auth, not robots.txt.",
+      "checks": ["SEO-AI-001", "SEO-CRAWL-001", "SEO-INDEX-001"],
+      "source": "https://platform.openai.com/docs/bots"
+    },
+    {
+      "id": "LLMS-TXT-NO-RANKING-WEIGHT",
+      "status": "current",
+      "effective_date": "2026-06-01",
+      "summary": "Google Search and AI Overviews do not require or rank on /llms.txt. Never flag missing llms.txt as a defect; treat at most as an optional info tip on developer documentation.",
+      "checks": ["SEO-AI-001"],
+      "source": "https://developers.google.com/search/docs"
+    },
+    {
+      "id": "GOOGLEBOT-FETCH-CAP-AND-CRAWL-RATE",
+      "status": "current",
+      "effective_date": "2025-11-20",
+      "summary": "Googlebot fetches the first 2 MB of HTML (keep critical content/JSON-LD early, avoid giant inline base64 blobs). Manual GSC crawl-rate control was retired in Jan 2024. Rel=next/prev was retired in 2019; each paginated page needs a self-referencing canonical.",
+      "checks": ["SEO-CRAWL-001", "SEO-CANON-001", "SEO-RENDER-001"],
+      "source": "https://developers.google.com/search/docs/crawling-indexing"
+    },
+    {
+      "id": "BACK-BUTTON-HIJACKING-SPAM",
+      "status": "current",
+      "effective_date": "2026-06-15",
+      "summary": "Abusive history.pushState/replaceState traps blocking browser Back navigation violate Google Search Essentials spam policies (enforced June 2026). Do not confuse benign URL query sync (e.g. search ?q= replaceState) with back-button trapping.",
+      "checks": ["SEO-NAV-001", "FE-ROUTE-001"],
+      "source": "https://developers.google.com/search/docs/essentials/spam-policies"
+    }
+  ]
+}

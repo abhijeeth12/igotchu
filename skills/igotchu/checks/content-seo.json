@@ -392,39 +392,41 @@
       },
       "requirement": "recommended",
       "evidence_category": "A",
-      "evidence": "Navbar/footer/hub link templates, breadcrumb components, and public route tree.",
-      "method": "agent",
-      "acceptance": "Every indexable public route section is linked from navigation hubs, category pages, or breadcrumbs within shallow crawl depth.",
+      "evidence": "Navbar/footer/hub link templates, breadcrumb components, MDX doc links, pager configs, and public route tree.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Every indexable public route section is linked from navigation hubs, category pages, or breadcrumbs within shallow crawl depth, without broken internal doc links or disabled pager destinations.",
       "severity": "minor",
       "references": [
         "https://developers.google.com/search/docs/fundamentals/seo-starter-guide"
       ],
       "limitations": "Dynamic database/CMS-driven link graphs ([slug] records) cannot be fully enumerated from source code alone and require a live crawl.",
-      "status": "agent-guided"
+      "status": "implemented"
     },
     {
       "id": "SEO-CONTENT-001",
       "title": "Programmatic, UGC, and dynamic templates guard against thin, empty, or doorway pages",
       "category": "seo",
-      "description": "Programmatic [slug]/[city] routes, empty tag/filter pages, or expired listings returning indexable HTTP 200 templates without unique value risk scaled content abuse and doorway issues under Google Spam Policies.",
+      "description": "Programmatic [slug]/[city] routes, empty tag/filter pages, copy-pasted MDX collections, Lorem Ipsum placeholder pages, or expired listings returning indexable HTTP 200 templates without unique value risk scaled content abuse and doorway issues under Google Spam Policies.",
       "applies": {
         "signals": ["content_site"],
         "exclude_signals": ["noindex_app"],
-        "when": "Public site generating programmatic landing pages, directory profiles, tag archives, or UGC listings.",
+        "when": "Public site generating programmatic landing pages, directory profiles, MDX content collections, tag archives, or UGC listings.",
         "na_policy": "auto"
       },
       "requirement": "conditional",
       "evidence_category": "A",
-      "evidence": "Dynamic route query handlers, empty-result notFound()/noindex guards, expired-item handling, and template differentiation logic.",
-      "method": "agent",
-      "acceptance": "Empty dynamic/filter/tag states trigger 404/noindex rather than thin 200 pages, expired entities update cleanly, and programmatic pages render substantive unique data.",
+      "evidence": "Dynamic route query handlers, MDX/markdown corpus bodies and titles, empty-result notFound()/noindex guards, expired-item handling, and template differentiation logic.",
+      "method": "detector+agent",
+      "detector": "seo",
+      "acceptance": "Empty dynamic/filter/tag states trigger 404/noindex rather than thin 200 pages, expired entities update cleanly, and published pages contain unique, non-placeholder content.",
       "severity": "minor",
       "escalation": "Major when bulk template/doorway routes generate large numbers of thin or duplicated indexable pages.",
       "references": [
         "https://developers.google.com/search/docs/essentials/spam-policies"
       ],
       "limitations": "Editorial quality and unique market differentiation stored in external databases require content-team/runtime inspection.",
-      "status": "agent-guided"
+      "status": "implemented"
     },
     {
       "id": "SEO-EEAT-001",

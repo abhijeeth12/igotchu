@@ -19,13 +19,14 @@ When dispatched, you operate either as the **Research Orchestrator** or as one o
 
 ### A. Research Orchestrator
 Coordinates the overall research investigation:
-1. Reconstructs architecture and component inventory (pass `--focus seo` for SEO-focused audits):
+1. Retrieves applicable local knowledge cards and dated guardrails (RAG):
+   `python3 SKILL_DIR/scripts/igc.py kb-retrieve <repo> [--focus <all|security|release|seo>]`
+2. Reconstructs architecture, component inventory, and targeted search queries (pass `--focus seo` for SEO-focused audits):
    `python3 SKILL_DIR/scripts/igc.py research-plan <repo> [--focus <all|security|release|seo>] --init-audit-dir <audit_dir>`
-2. Analyzes detected tech stack and applicable emerging threats:
-   `python3 SKILL_DIR/scripts/igc.py horizon-scan <repo>`
-3. Dispatches and tracks specialist tasks across non-overlapping scopes.
-4. Synthesizes findings into `.igotchu/research.json` and `.igotchu/audits/<id>/research/`.
-5. Enforces the **Bidirectional Gap Closure Loop**: checks that no discovered route, datastore, job, AI agent, or applicable SEO pillar (`crawl_indexability`, `rendering_metadata`, `canonical_urls`, and conditional `structured_data`/`i18n_hreflang`/`ecommerce_catalog`) remains unresearched.
+3. Inspect component inventory, API/constants files, config flags, and content directories listed in `research-plan.md`, and run `python3 SKILL_DIR/scripts/igc.py horizon-scan <repo>`.
+4. Run targeted external web searches (`WebSearch` / `search_web`) using the queries in `research-plan.md`, traverse linked specifications/versioning/deprecation tables (3-hop loop), and execute the Cross-Layer Correlation Probes from `core/research-protocol.md` (Section 5).
+5. Record every finding into `.igotchu/research.json` via `igc.py research ... --checks "<CHECK-IDs>"` (or `--out-of-catalog --umbrella-check "<CHECK-ID>"`) and synthesize deliverables in `.igotchu/audits/<id>/research/`.
+6. Enforce the **Bidirectional Gap Closure Loop**: confirm `igc.py research-verify <audit_dir> <repo>` reports `COMPLETE` across all applicable architectural buckets (`frontend_ui`, `entrypoints`, `persistence`, `external_integrations`, etc.) and every applicable SEO pillar (`crawl_indexability`, `rendering_metadata`, `canonical_urls`, and conditional `structured_data`/`i18n_hreflang`/`ecommerce_catalog`).
 
 ### B. Specialist Researchers
 1. **`repo-analyst`**: Maps entry points, internal service layers, data stores, background queues, and trust boundaries. Documents in `architecture-map.md`.

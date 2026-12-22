@@ -4,7 +4,7 @@ description: Senior-engineering guardian for AI coding work. Use whenever the us
 license: MIT
 compatibility: Agent Skills hosts (Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI/Antigravity, OpenCode). Deterministic tools need Python 3.9+ (standard library only); no network required.
 metadata:
-  version: "0.1.0"
+  version: "1.0.1"
 ---
 
 # Igotchu
