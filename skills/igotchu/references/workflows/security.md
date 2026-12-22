@@ -8,10 +8,8 @@ assessment use workflows/audit.md with `--focus security`).
 1. **Threat-model briefly** (5–10 lines): assets (data, money, credentials, compute), actors (anonymous,
    user, other tenant, admin, insider, compromised dependency), entry points (routes, webhooks, file
    uploads, queues, LLM inputs, CLI args), trust boundaries, and the worst plausible outcome.
-2. **Mechanical pass.** `igc.py triage` (for a change) or `igc.py scan <repo> --focus security` (area/repo).
-   Secrets, injection sinks, CI/CD weaknesses, container/IaC misconfigurations come from detectors.
-   Recommend established tools for depth when appropriate (gitleaks history scan, osv-scanner, semgrep,
-   zizmor, trivy/checkov) — see references/topics/security.md; never claim they ran if they did not.
+2. **Mechanical pass & local RAG.** Run `igc.py triage` (for a change) or `igc.py scan <repo> --focus security` (area/repo) plus `igc.py kb-retrieve <repo> --focus security [--files ...]`.
+   Apply retrieved pattern guards (centralized auth middleware, server-controlled SSRF exclusions, external-contributor CI threat models) and recommend established deep scanners (`gitleaks`, `osv-scanner`, `semgrep`, `zizmor`, `trivy`) when appropriate (see references/topics/security.md; never claim they ran if not executed).
 3. **Manual pass by boundary** (references/topics/security.md has the checklist per area):
    authentication → session/token lifecycle → function-level authz → object-level authz/tenant
    isolation → input validation/mass assignment → output encoding → injection (SQL/NoSQL/command/

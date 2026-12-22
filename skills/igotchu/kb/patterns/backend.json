@@ -1,0 +1,120 @@
+{
+  "schema_version": "1",
+  "patterns": [
+    {
+      "id": "PAT-BE-ASYNC-EVENT-LOOP-BLOCK",
+      "title": "Synchronous I/O and CPU-heavy calls blocking async FastAPI/Node event loops",
+      "domains": ["backend", "operations"],
+      "checks": ["BE-ASYNC-001", "BE-TIMEOUT-001"],
+      "stacks": ["fastapi", "starlette", "aiohttp", "litestar", "express", "fastify", "hono"],
+      "signals": ["http_server", "service"],
+      "file_triggers": ["routes", "api/", "services/", "handlers", "main.py", "app.py"],
+      "require_any": {"signals": ["http_server", "service"]},
+      "severity": "major",
+      "symptom": "Calling `requests.get`, `time.sleep`, sync `boto3`/`psycopg2`/SQLAlchemy Session, `fs.*Sync`, or synchronous password hashing/compression inside `async def` routes or Node request handlers freezes all concurrent connections on the worker loop.",
+      "probe_steps": [
+        "Inspect `async def` routes/services for sync libraries (`requests`, `urllib.request`, `time.sleep`, `boto3` blocking calls, sync DB drivers) without `asyncio.to_thread` / `run_in_threadpool` or async clients (`httpx.AsyncClient`).",
+        "Check Node/TS route handlers for `*Sync` filesystem, crypto, or child_process calls outside startup initialization."
+      ],
+      "search_queries": [
+        "site:fastapi.tiangolo.com async def blocking calls event loop run_in_threadpool",
+        "site:nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop"
+      ],
+      "false_positive_guard": "In FastAPI/Starlette, synchronous `def` endpoints (without `async`) automatically run in AnyIO's threadpool; only flag blocking calls inside `async def` functions or Node request paths.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://fastapi.tiangolo.com/async/", "https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop"]
+    },
+    {
+      "id": "PAT-BE-OUTBOUND-TIMEOUTS-RESILIENCE",
+      "title": "Unbounded outbound HTTP/SDK calls and retries amplifying upstream outages",
+      "domains": ["backend", "operations"],
+      "checks": ["BE-TIMEOUT-001", "BE-RETRY-001", "OPS-BRK-001"],
+      "stacks": ["requests", "httpx", "axios", "node-fetch", "got", "ky", "undici"],
+      "signals": ["http_server", "service"],
+      "file_triggers": ["client", "http", "service", "integration", "api"],
+      "require_any": {"signals": ["http_server", "service", "llm"]},
+      "severity": "major",
+      "symptom": "Python `requests.*`, Node `axios`/`fetch` without `AbortSignal.timeout`, and Go `http.DefaultClient` wait indefinitely when upstream providers stall; retrying non-idempotent POSTs or retrying immediately without exponential backoff + jitter triggers thundering-herd cascades.",
+      "probe_steps": [
+        "Trace all outbound HTTP clients, cloud SDKs, payment SDKs, and LLM SDKs for connect + read timeouts.",
+        "Check retry loops for bounded attempt counts, jittered backoff, safe HTTP/operation idempotency keys, and graceful fallback/circuit breaking."
+      ],
+      "search_queries": [
+        "site:requests.readthedocs.io timeouts default none python",
+        "AWS Builders Library timeouts retries and backoff with jitter"
+      ],
+      "false_positive_guard": "Verify global wrapper instances (`axios.create({ timeout })`, `httpx.AsyncClient(timeout=...)`, AbortController helper wrappers) before flagging individual call sites.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/"]
+    },
+    {
+      "id": "PAT-BE-WEBHOOK-RAWBODY-FAILOPEN",
+      "title": "Webhook signature checks broken by pre-parsed JSON body or conditional platform skips",
+      "domains": ["backend", "security", "payments"],
+      "checks": ["BE-WEBHOOK-001", "BE-WEBHOOK-002", "PAY-TIME-001"],
+      "stacks": ["stripe", "svix", "express", "fastify", "next"],
+      "signals": ["webhooks", "payments"],
+      "file_triggers": ["webhook", "hooks/", "stripe"],
+      "require_any": {"signals": ["webhooks"]},
+      "severity": "blocker",
+      "symptom": "Mounting `express.json()` globally before a webhook route alters JSON whitespace/key ordering so HMAC/Stripe verification fails (or developers disable verification to 'fix' it); elsewhere, conditional guards like `process.env.VERCEL !== '1'` skip verification in self-hosted/Docker deployments, or missing `event.id` persistence processes duplicate deliveries twice.",
+      "probe_steps": [
+        "Check webhook router ordering vs `express.json()` / `req.text()` raw body capture before verification.",
+        "Inspect signature check conditionals for fail-open env skips, missing timestamp tolerance enforcement, and persisted event-id deduplication table/unique constraint."
+      ],
+      "search_queries": [
+        "site:docs.stripe.com/webhooks signature raw body express.raw replay timestamp tolerance",
+        "webhook idempotency event_id deduplication out of order delivery"
+      ],
+      "false_positive_guard": "Next.js App Router (`await req.text()`) gives raw body natively; only flag raw-body issues where middleware parses/re-serializes JSON before signature verification.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://docs.stripe.com/webhooks/signature"]
+    },
+    {
+      "id": "PAT-BE-SHARED-STATE-SCALING",
+      "title": "Process-local mutable state (rate limits, sessions, module globals, local disk) breaking horizontal scaling and concurrency",
+      "domains": ["backend", "frontend", "operations"],
+      "checks": ["BE-SCALE-001", "BE-CACHE-001", "BE-CACHE-002"],
+      "stacks": ["express", "express-session", "express-rate-limit", "next", "fastapi"],
+      "signals": ["http_server", "cookies_session", "file_upload"],
+      "file_triggers": ["middleware", "rate", "session", "cache", "upload", "store"],
+      "require_any": {"signals": ["http_server", "cookies_session"]},
+      "severity": "major",
+      "symptom": "In-memory `Map` rate limiters, default MemoryStore `express-session`, local filesystem uploads (`./uploads`), or module-level mutable user variables during concurrent SSR/API awaits either break behind multi-instance load balancers or leak request A's user context into request B.",
+      "probe_steps": [
+        "Inspect session stores, rate limiters, and upload storage destinations for single-node MemoryStore or local disk defaults in multi-replica services.",
+        "Check module-top `let`/`global` bindings mutated during request handling (especially in Next.js RSC/SSR or async Python globals) for cross-request contamination."
+      ],
+      "search_queries": [
+        "Next.js React Server Components shared module state concurrent request leak",
+        "express-session MemoryStore production express-rate-limit RedisStore horizontal scaling"
+      ],
+      "false_positive_guard": "Single-node SQLite/local tools explicitly designed for local CLI/self-hosted single-process deployment should note single-instance assumptions as scalability limits rather than blocker bugs.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://expressjs.com/en/resources/middleware/session.html"]
+    },
+    {
+      "id": "PAT-BE-SHUTDOWN-AND-JOBS",
+      "title": "Missing SIGTERM connection draining and un-idempotent background workers/outbox",
+      "domains": ["backend", "operations"],
+      "checks": ["BE-SHUT-001", "BE-JOB-001", "BE-JOB-002", "BE-IDEMP-001"],
+      "stacks": ["bullmq", "bull", "celery", "inngest", "pg-boss", "express", "fastify", "uvicorn"],
+      "signals": ["background_jobs", "http_server"],
+      "file_triggers": ["worker", "queue", "job", "cron", "server.", "main."],
+      "require_any": {"signals": ["background_jobs", "http_server"]},
+      "severity": "major",
+      "symptom": "Rolling deploys send SIGTERM, immediately killing in-flight HTTP requests, DB transactions, and worker jobs when no signal listener closes HTTP servers and flushes pools/queues. Meanwhile non-idempotent background handlers duplicate side effects (emails, charges, webhooks) on at-least-once retries or silently swallow failed payloads without DLQs.",
+      "probe_steps": [
+        "Search entrypoints (`server.ts`, `index.ts`, `main.py`, `worker.*`) for `SIGTERM`/`SIGINT` handlers closing listeners and DB/Redis clients cleanly.",
+        "Check queue/cron handlers for deduplication/idempotency keys, exponential backoff retry limits, and dead-letter queue visibility."
+      ],
+      "search_queries": [
+        "Kubernetes Pod graceful shutdown SIGTERM preStop Node.js server.close",
+        "Celery BullMQ idempotent background job dead letter queue retry configuration"
+      ],
+      "false_positive_guard": "Serverless platforms (AWS Lambda, Vercel Functions) manage container lifecycle differently than long-lived servers; tailor shutdown expectations to deployment topology.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination"]
+    }
+  ]
+}

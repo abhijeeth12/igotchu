@@ -1,11 +1,11 @@
 {
   "name": "igotchu",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Unified, research-driven engineering assurance & evidence-gated production auditing for AI-built software.",
   "main": "bin/igotchu.js",
   "bin": {
-    "igotchu": "./bin/igotchu.js",
-    "igc": "./bin/igotchu.js"
+    "igotchu": "bin/igotchu.js",
+    "igc": "bin/igotchu.js"
   },
   "keywords": [
     "ai",
@@ -30,7 +30,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/abhijeeth12/igotchu#main"
+    "url": "git+https://github.com/abhijeeth12/igotchu.git#main"
   },
   "bugs": {
     "url": "https://github.com/abhijeeth12/igotchu/issues"

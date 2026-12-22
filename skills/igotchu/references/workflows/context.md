@@ -10,7 +10,7 @@ requirement changes explicitly, or an incident revealed a missing safeguard.
    `profile.json`, prints added/removed/strengthened signals, new technologies and newly applicable
    checks, then refreshes profile.json (use `--dry-run` to only look).
 2. For each change, decide what it means for the baseline:
-   - New domain (e.g. `payments` now strong) → load that domain file; add its mandatory standards to
+   - New domain (e.g. `payments` now strong) → load that domain file and run `igc.py kb-retrieve <repo> --focus <domain>`; add its mandatory standards to
      BASELINE.md; record an ADR if a design choice was made (provider, state model, tenancy).
    - Removed technology → remove stale rules; do not delete decision history.
    - Weak → strong signal → the feature is now real; confirm applicability items.

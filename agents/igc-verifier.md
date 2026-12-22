@@ -25,22 +25,15 @@ For each check ID:
    overrides, database constraints, migrations, background workers, tests). The original reviewer may
    have looked in the wrong place, stopped at a wrapper, or missed a bypassing code path.
 4. **Answer the adversarial questions**:
-   - For **PASS**: Could another route or method bypass this middleware? Is the protection effective in
-     production or only in test? Strictly local `NODE_ENV === "development"` convenience guards do not count
-     as production bypasses, whereas platform guards (such as `VERCEL !== "1"`) skip verification in
-     self-hosted production. Does it enforce tenancy? If any doubt remains, demote to UNVERIFIED.
-   - For **NOT APPLICABLE**: Is there an indirect implementation, a renamed utility, a cloud gateway,
-     or an alternative mechanism fulfilling this function? Conversely, for apps configured with global
-     `X-Robots-Tag: noindex` or root `robots: { index: false }`, confirm public SEO checks are N/A
-     rather than inflating SEO scores. Provide positive absence evidence.
-   - For **ISSUE FOUND**: Confirm whether the finding hits active production entry points (exclude
-     unimported example/demo files), what the blast radius is, and whether framework defaults mitigate it.
-     For SEO findings and out-of-catalog project discoveries surfaced in `review-queue.md`:
-     1. Confirm the route is genuinely public (not `/dashboard`, `/admin`, `/app`, or `noindex` via middleware/CDN config).
-     2. Check layout/parent inheritance and child components (`<Hero>` rendering `<h1>`, shared `<SEO>` wrappers) before confirming missing tags.
-     3. Verify whether configuration is environment-specific or intentional (e.g. preview `VERCEL_ENV` branches in `robots.ts`, default Vercel preview `noindex`, intentional AI training opt-out, XML namespaces `http://schema.org` / `sitemaps.org`).
-     4. Confirm runtime claims (redirects, 404 vs soft-200 status, post-JS DOM, CWV) rest on recorded Part B probe evidence rather than static assumptions; keep missing browser tools `BLOCKED`.
-     5. Reject overstated SEO claims and myths (canonicals are hints not strict directives; E-E-A-T is not an isolated ranking factor; `LocalBusiness` schema does not control Map Pack rankings; missing `llms.txt` or retired `HowTo`/`SearchAction` schema is never a defect).
+   - For **PASS**: Could another route or method bypass this middleware? Check global middleware order/matchers (`middleware.ts`/`proxy.ts`, Express `app.use`, DRF `DEFAULT_PERMISSION_CLASSES`, Django `TenantManager`) and confirm Server Actions (`"use server"`) check auth inside the action body itself. Strictly local `NODE_ENV === "development"` convenience guards do not count as production bypasses, whereas platform guards (such as `VERCEL !== "1"`) skip verification in self-hosted production. Does it enforce object ownership/tenancy? For database pools/RLS/webhooks, confirm real safeguards rather than empty config wrappers. If any doubt remains, demote to UNVERIFIED.
+   - For **NOT APPLICABLE**: Is there an indirect implementation, a renamed utility, a cloud gateway, or an alternative mechanism fulfilling this function? Conversely, for apps configured with global `X-Robots-Tag: noindex` or root `robots: { index: false }`, confirm public SEO checks are N/A rather than inflating SEO scores. Provide positive absence evidence.
+   - For **ISSUE FOUND**: Confirm whether the finding hits active production entry points (exclude unimported example/demo/test files), restate the source-to-sink data flow and threat model, and reject known false positives before confirming:
+     1. *Server-controlled / framework-mitigated exclusions*: Never flag SSRF on URLs strictly read from server config (`settings.*`, `process.env.*`, compile-time constants), parameterized ORM `.filter()` queries, or React/Django auto-escaped template expressions.
+     2. *Centralized auth & tenant boundaries*: Trace global middleware, base controllers, and ORM tenant managers before reporting missing `BE-AUTH-001` / `BE-AUTHZ-001`.
+     3. *CI/CD & supply-chain threat model*: External-contributor attacks (`pull_request_target`, `issue_comment`, fork `env:` intermediaries) are exploitable without write access; do NOT flag `workflow_dispatch` inputs or protected-branch `push`-only steps unless fork artifacts cross trust boundaries.
+     4. *Data, Payments & AI/MCP*: Confirm RLS `(select auth.uid())` vs single-row tables, check Stripe raw-body middleware ordering (`express.raw` vs global `express.json`) and `async_payment_succeeded` vs delayed methods, verify MCP/tool path canonicalization (`resolve().is_relative_to`), and respect version timelines (`PyTorch 2.6 weights_only=True`, `FlashList v2`, `Next.js 15/16` uncached GET defaults).
+     5. *Secret Serialization*: Check both sides (holder `repr=False` AND `exclude=True` / `SecretStr`, plus repository-wide `model_dump`/`asdict`/OTel span/logger sinks); ignore `BaseSettings` unless serialized to a sink.
+     6. *SEO findings and out-of-catalog discoveries*: Confirm the route is public (not `/dashboard`, `/admin`, `/app`, or `noindex`), check layout/component inheritance (`<Hero>` `<h1>`, `<SEO>` wrappers), respect intentional preview/AI-training branches (`VERCEL_ENV`, XML namespaces), require recorded Part B evidence for runtime/browser/CWV claims (keeping missing browser tools `BLOCKED`), and reject SEO myths (`llms.txt`, retired `HowTo`/`SearchAction` rich results).
 5. **Record your independently derived verdict**:
    - Write `--reasoning` in clear, developer-facing language explaining what fails or holds in production
      and its practical impact. Never prefix reasoning with internal debate jargon (`Refuted PASS:`,

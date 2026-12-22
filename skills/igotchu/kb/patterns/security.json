@@ -1,0 +1,164 @@
+{
+  "schema_version": "1",
+  "patterns": [
+    {
+      "id": "PAT-SEC-SERVER-ACTION-AUTH",
+      "title": "Next.js Server Actions relying on layout/page UI guards instead of handler auth and validation",
+      "domains": ["security", "backend", "frontend"],
+      "checks": ["BE-ACT-001", "FS-AUTH-001", "BE-AUTHZ-001"],
+      "stacks": ["next", "react", "react-dom"],
+      "signals": ["frontend_web", "http_server"],
+      "file_triggers": ["actions.ts", "actions.tsx", "actions/", "use server"],
+      "require_any": {"stacks": ["next", "react"], "triggers": ["actions.ts", "actions/", "use server"]},
+      "severity": "blocker",
+      "symptom": "Functions marked 'use server' are exposed as directly callable public POST endpoints. Checking auth only in parent layouts, modal visibility, or middleware without matcher coverage leaves mutations open to unauthenticated calls or cross-tenant IDOR.",
+      "probe_steps": [
+        "Grep for 'use server' across app/, src/, and lib/ and list every exported async function performing DB/payment/storage writes.",
+        "Confirm session verification and object-level ownership (userId/tenantId) happen inside the action body itself, plus Zod/Valibot runtime input parsing (TypeScript types strip at compile time)."
+      ],
+      "search_queries": [
+        "site:nextjs.org/docs/app/guides/authentication server actions verifySession authorization",
+        "Next.js Server Actions direct POST invocation security authorization Zod validation"
+      ],
+      "false_positive_guard": "Only flag 'use server' functions that mutate state or return sensitive data without an internal auth helper call; public waitlist/contact forms may be intentionally anonymous (still validate & rate-limit).",
+      "verified_at": "2026-12-22",
+      "sources": ["https://nextjs.org/docs/app/guides/authentication"]
+    },
+    {
+      "id": "PAT-SEC-SECRET-SERIALIZATION",
+      "title": "Credentials leaked indirectly through dataclass/Pydantic repr, model_dump, or JSON.stringify telemetry sinks",
+      "domains": ["security", "operations"],
+      "checks": ["OPS-LOG-002", "SEC-SECRETS-001", "SEC-ERR-001"],
+      "stacks": ["pydantic", "pydantic-settings", "pino", "winston", "@sentry/node", "sentry-sdk", "@opentelemetry/api", "opentelemetry-api"],
+      "signals": ["auth", "http_server"],
+      "file_triggers": ["logger", "logging", "telemetry", "config.py", "settings.py", "models.py", "tracer"],
+      "require_any": {"signals": ["auth", "payments", "llm"], "triggers": ["config.py", "settings.py", "logger", "telemetry"]},
+      "severity": "major",
+      "symptom": "Two halves written separately combine into a credential leak: a dataclass/attrs/Pydantic model or JS config object holds token/password/dsn fields without complete exclusion, while logging, Sentry extras, or OpenTelemetry spans stringify whole objects or kwargs.",
+      "probe_steps": [
+        "Audit credential-bearing holders for repr=False (only hides repr/str, NOT asdict!), Pydantic Field(repr=False) vs exclude=True, or SecretStr vs raw vars()/obj.__dict__/pickle.",
+        "Search the repository for str(obj), vars(obj), span.set_data/set_attribute(key, obj), JSON.stringify(req/config/args), or logger calls passed whole objects."
+      ],
+      "search_queries": [
+        "site:docs.pydantic.dev SecretStr repr=False exclude=True model_dump secret serialization",
+        "opentelemetry span set_attribute logger whole object secret leak python javascript"
+      ],
+      "false_positive_guard": "Skip fully excluded fields (both repr=False and exclude=True in Pydantic, JS #private fields, or SecretStr) unless a raw attribute sink (vars, __dict__, pickle, default=vars) reaches them.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://docs.pydantic.dev/latest/concepts/types/#secret-types"]
+    },
+    {
+      "id": "PAT-SEC-JWT-ALG-CONFUSION",
+      "title": "JWT verification omitting explicit algorithm pin or permitting alg=none / key confusion",
+      "domains": ["security", "backend"],
+      "checks": ["SEC-JWT-002", "SEC-AUTH-001"],
+      "stacks": ["jsonwebtoken", "jose", "pyjwt", "python-jose", "authlib"],
+      "signals": ["jwt", "auth"],
+      "file_triggers": ["jwt", "token", "auth.ts", "auth.py"],
+      "require_any": {"stacks": ["jsonwebtoken", "jose", "pyjwt", "python-jose"], "signals": ["jwt"]},
+      "severity": "blocker",
+      "symptom": "Calling jwt.verify/jwt.decode without an explicit algorithms allowlist (for example algorithms=['RS256']) allows attackers to swap RS256 for HS256 signed with the public PEM certificate, submit alg='none', or read unverified claims via jwt.decode.",
+      "probe_steps": [
+        "Inspect every jwt.verify / jwtVerify / jwt.decode call for an explicit algorithms allowlist array, issuer/audience validation, and ignoreExpiration: false.",
+        "Verify whether jwt.decode is strictly read-only metadata preview before signature verification vs trusted auth identity."
+      ],
+      "search_queries": [
+        "site:owasp.org/www-project-api-security JWT algorithm confusion RS256 HS256 none",
+        "site:pyjwt.readthedocs.io jwt.decode algorithms verify_signature"
+      ],
+      "false_positive_guard": "Do not flag jwt.decode inside tests/fixtures or when preceded immediately by verified token validation on the same token string.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://portswigger.net/web-security/jwt/algorithm-confusion", "https://owasp.org/www-project-application-security-verification-standard/"]
+    },
+    {
+      "id": "PAT-SEC-CENTRAL-AUTHZ-AND-IDOR",
+      "title": "Authentication enforced centrally without object-level tenant/owner authorization (BOLA/IDOR)",
+      "domains": ["security", "backend"],
+      "checks": ["BE-AUTHZ-001", "BE-AUTH-001", "SEC-MT-001"],
+      "signals": ["http_server", "auth", "multitenant"],
+      "file_triggers": ["routes", "controllers", "views.py", "viewsets", "handlers", "middleware."],
+      "require_any": {"signals": ["http_server", "auth", "multitenant"]},
+      "severity": "blocker",
+      "symptom": "Centralized middleware (middleware.ts, Express app.use, DRF permission_classes, FastAPI Depends) confirms the caller is logged in, while individual detail/update/delete handlers query by req.params.id without filtering by ownerId or organizationId.",
+      "probe_steps": [
+        "Map the global auth boundary first (middleware matchers, router.use, BaseView, DRF DEFAULT_PERMISSION_CLASSES) so protected routes are not falsely flagged as missing auth.",
+        "Trace every route accepting an :id/[id]/{id} parameter to verify its DB query/serializer constrains owner_id == session.user.id or org_id == tenant.id (including nested parent/child relations and mass-assignable userId fields in request bodies)."
+      ],
+      "search_queries": [
+        "site:owasp.org/API-Security API1:2023 Broken Object Level Authorization IDOR mitigation",
+        "multi-tenant object level authorization centralized middleware matcher bypass"
+      ],
+      "false_positive_guard": "Check global middleware, router groups, and custom ORM managers (TenantManager) before flagging a route as missing BE-AUTH-001 or BE-AUTHZ-001.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/"]
+    },
+    {
+      "id": "PAT-SEC-SSRF-DNS-REDIRECT-IMDS",
+      "title": "URL fetchers checking string prefix alone remain vulnerable to DNS rebinding, redirects, and cloud IMDSv1",
+      "domains": ["security", "backend", "infrastructure"],
+      "checks": ["SEC-SSRF-001", "INF-IMDS-001"],
+      "stacks": ["axios", "node-fetch", "undici", "got", "requests", "httpx"],
+      "signals": ["http_server", "file_upload"],
+      "file_triggers": ["proxy", "fetch", "webhook", "import", "avatar", "preview", "url"],
+      "require_any": {"signals": ["http_server", "webhooks", "file_upload"]},
+      "severity": "major",
+      "symptom": "Validating user-supplied URLs via string parsing or resolving DNS once before calling fetch/requests leaves TOCTOU DNS rebinding, HTTP 30x redirects to 169.254.169.254 / 127.0.0.1, or alternate IP notation (0x7f000001, IPv6-mapped ::ffff:127.0.0.1) open.",
+      "probe_steps": [
+        "Locate outbound HTTP calls accepting URLs or webhook callback targets from request payloads/query/DB rows.",
+        "Verify host allowlist, scheme pinning (http/https only), disabled or re-validated redirects, and IP filtering inside the connect dialer/lookup hook rather than pre-flight regexes."
+      ],
+      "search_queries": [
+        "site:cheatsheetseries.owasp.org Server Side Request Forgery Prevention DNS rebinding redirects",
+        "Node.js python httpx SSRF private IP block custom lookup dialer"
+      ],
+      "false_positive_guard": "Do NOT flag outbound HTTP calls whose base URL comes solely from server configuration, constants, or env vars (e.g. settings.STRIPE_API_URL) rather than user-controlled input.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html"]
+    },
+    {
+      "id": "PAT-SEC-SHARP-EDGES-ZERO-TIMING",
+      "title": "Security sharp edges: zero values disabling checks, timing-unsafe equality, and primitive crypto choices",
+      "domains": ["security", "backend"],
+      "checks": ["SEC-TIME-001", "SEC-CRYPTO-001", "SEC-AUTH-001"],
+      "signals": ["auth", "cookies_session", "webhooks"],
+      "file_triggers": ["auth", "token", "otp", "hmac", "signature", "verify", "crypto"],
+      "require_any": {"signals": ["auth", "webhooks", "password_auth"]},
+      "severity": "major",
+      "symptom": "API footguns fail open via sentinel values (timeout=0, max_attempts=0, empty string key/secret), allow callers to pass hash/cipher algorithm names, or compare API keys/HMAC digests/reset OTPs with == / === instead of constant-time functions.",
+      "probe_steps": [
+        "Search secret, webhook signature, API key, and OTP comparisons for ==, ===, !=, or !== instead of crypto.timingSafeEqual / hmac.compare_digest.",
+        "Inspect timeout/expiry/retry limit checks for `if ttl:` or `timeout == 0` bypassing expiry validation, and fallback secret defaults like `os.environ.get('SECRET') or 'dev'`."
+      ],
+      "search_queries": [
+        "site:nodejs.org/api/crypto.html timingSafeEqual buffer length check constant time",
+        "constant-time HMAC webhook signature comparison hmac.compare_digest"
+      ],
+      "false_positive_guard": "Skip timingSafeEqual checks on public non-secret identifiers (usernames, request IDs) or hashed digests where salt/KDF timing dominates, unless an HMAC/API secret is directly compared.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"]
+    },
+    {
+      "id": "PAT-SEC-UPLOAD-ARCHIVE-XXE",
+      "title": "File upload validation by extension/MIME only, archive zip-slip extraction, and XML XXE",
+      "domains": ["security", "backend"],
+      "checks": ["SEC-UPLOAD-001", "SEC-PATH-001", "SEC-INJ-001", "SEC-DESER-001"],
+      "stacks": ["multer", "formidable", "busboy", "python-multipart", "uploadthing"],
+      "signals": ["file_upload"],
+      "file_triggers": ["upload", "import", "extract", "zip", "tar", "xml"],
+      "require_any": {"signals": ["file_upload"], "triggers": ["upload", "tarfile", "zipfile", "extractall"]},
+      "severity": "major",
+      "symptom": "Trusting client filenames or Content-Type headers permits polyglot/SVG/HTML XSS payloads, while tarfile.extractall / zipfile / unzipper calls without canonicalized realpath containment allow overwriting arbitrary files via '../' entries.",
+      "probe_steps": [
+        "Verify upload handlers enforce file size caps, magic-byte inspection, randomized storage keys, and non-executable Content-Disposition/CORS/domain isolation.",
+        "Verify path joins and archive extraction check Path.resolve().is_relative_to(base_dir) or path.resolve(dest).startsWith(base + path.sep)."
+      ],
+      "search_queries": [
+        "site:cheatsheetseries.owasp.org File Upload Cheat Sheet magic bytes SVG storage isolation",
+        "python tarfile extractall zip slip traversal filter data PEP 706"
+      ],
+      "false_positive_guard": "On Python 3.12+ check whether `filter='data'` is passed to tarfile.extractall, and do not flag SVG uploads if sanitized/served from a separate content domain with attachment headers.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html"]
+    }
+  ]
+}

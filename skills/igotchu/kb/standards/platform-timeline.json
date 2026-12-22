@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "updated_at": "2026-12-22",
+  "rules": [
+    {
+      "id": "NEXTJS-15-16-ASYNC-AND-PROXY",
+      "status": "current",
+      "effective_date": "2025-10-01",
+      "summary": "Next.js 15+ made GET Route Handlers and `fetch` uncached by default and made `cookies()`/`headers()`/`params` async; Next.js 16 introduced `proxy.ts` alongside/replacing `middleware.ts`. Do not report Next 14 caching defaults as bugs in Next 15/16+.",
+      "checks": ["FE-CACHE-001", "BE-AUTH-001", "FS-AUTH-001"],
+      "source": "https://nextjs.org/docs/app/guides/upgrading"
+    },
+    {
+      "id": "REACT-19-NO-FORWARDREF",
+      "status": "current",
+      "effective_date": "2024-12-05",
+      "summary": "React 19 passes `ref` directly as a prop to function components and supports Server Actions; evaluate Server Actions strictly as public POST endpoints requiring internal authz and schema validation.",
+      "checks": ["BE-ACT-001", "FS-AUTH-001"],
+      "source": "https://react.dev/blog/2024/12/05/react-19"
+    },
+    {
+      "id": "POSTGRES-15-NULLS-NOT-DISTINCT-AND-RLS",
+      "status": "current",
+      "effective_date": "2023-09-01",
+      "summary": "PostgreSQL 15+ supports `UNIQUE NULLS NOT DISTINCT` to prevent duplicate NULL rows; Supabase/Postgres RLS policies must wrap `auth.uid()`/`current_setting()` in `(select ...)` to avoid per-row initPlan re-evaluation.",
+      "checks": ["DATA-SCHEMA-001", "DATA-IDX-001", "SEC-MT-001"],
+      "source": "https://www.postgresql.org/docs/current/sql-createtable.html"
+    },
+    {
+      "id": "WCAG-22-TARGET-AND-FOCUS",
+      "status": "current",
+      "effective_date": "2023-10-05",
+      "summary": "WCAG 2.2 AA is the active W3C recommendation adding Focus Not Obscured, Dragging Movements, Target Size (Minimum 24x24 CSS px), and Accessible Authentication criteria.",
+      "checks": ["FE-A11Y-003", "FE-A11Y-004", "FE-UX-002"],
+      "source": "https://www.w3.org/TR/WCAG22/"
+    },
+    {
+      "id": "FLASHLIST-V2-NO-ESTIMATED-SIZE",
+      "status": "current",
+      "effective_date": "2025-05-01",
+      "summary": "React Native FlashList v2 deprecated `estimatedItemSize`; check installed major version before flagging missing `estimatedItemSize` on list views.",
+      "checks": ["FE-PERF-001"],
+      "source": "https://shopify.github.io/flashlist/"
+    }
+  ]
+}

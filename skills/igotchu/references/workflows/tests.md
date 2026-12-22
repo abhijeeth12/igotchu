@@ -4,8 +4,7 @@ Goal: tests that would fail if the important behaviour broke — not coverage in
 
 ## Steps
 
-1. **Learn the existing test setup.** From discovery/profile: frameworks, test command, where tests live,
-   fixtures/factories, how the DB/HTTP/time are handled. Match it. Do not introduce a second framework.
+1. **Learn the existing test setup & risk patterns.** From discovery/profile: frameworks, test command, where tests live, fixtures/factories, how the DB/HTTP/time are handled, plus `igc.py kb-retrieve <repo> --focus all --query "testing negative failure paths"` for stack-specific race/webhook/auth failure scenarios. Match it and do not introduce a second framework.
 2. **List the behaviours that matter** for the target (feature, module or critical journey from
    PROFILE.md). For each, the failure modes (references/topics/testing.md §Failure-mode matrix):
    invalid/missing input, boundaries, unauthenticated, wrong user/tenant (authz), duplicates/retries,

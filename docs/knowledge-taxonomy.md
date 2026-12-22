@@ -28,6 +28,12 @@ Cross-cutting topics: `topics/security.md`, `topics/testing.md`, `topics/operati
 `topics/architecture-decisions.md`. Technology footguns: `tech/` (Node/TypeScript, Python,
 Next.js/React, PostgreSQL) plus `core/research-protocol.md` for technologies without a file.
 
+**Layer C: local RAG knowledge base (`skills/igotchu/kb/`)** - structured domain Pattern Cards
+(`kb/patterns/*.json`), focused Framework Guides (`kb/frameworks/*.md`), and Dated Standards &
+Deprecation Timelines (`kb/standards/*.json`) covering security, supply chain, data/Postgres, backend,
+frontend, AI/LLM/MCP, payments, infrastructure, mobile, operations, and SEO, retrieved selectively via
+`igc.py kb-retrieve` and `igc.py triage` using stack, signal, file-trigger, and domain gating.
+
 ## Domain file contract
 
 Every domain file has the same sections, in order (enforced by `tests/test_skill_package.py`):

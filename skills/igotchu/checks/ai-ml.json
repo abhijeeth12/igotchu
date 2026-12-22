@@ -312,7 +312,8 @@
       "requirement": "mandatory",
       "evidence_category": "A",
       "evidence": "Agent loop construction, recursion depth limits, turn counter checks, and execution timeout parameters.",
-      "method": "agent",
+      "method": "detector+agent",
+      "detector": "llm",
       "acceptance": "Agent execution loops enforce explicit maximum turn counts, wall-clock execution timeouts, and cycle/loop detection before executing side-effecting operations.",
       "severity": "blocker",
       "escalation": "Blocker when the agent can call external APIs, spend real money, or modify persistent databases.",
@@ -321,7 +322,7 @@
         "https://owasp.org/www-project-top-10-for-large-language-model-applications/"
       ],
       "limitations": "Static inspection verifies hardcoded iteration guards; dynamic agent runtime behavior requires trace review.",
-      "status": "agent-guided"
+      "status": "implemented"
     },
     {
       "id": "AI-TOOL-002",
@@ -339,7 +340,8 @@
       "requirement": "mandatory",
       "evidence_category": "A",
       "evidence": "Tool definitions, execution handlers, confirmation prompts, and permission checks gating tool invocation.",
-      "method": "agent",
+      "method": "detector+agent",
+      "detector": "llm",
       "acceptance": "Irreversible actions (delete, financial transfers, permissions changes, external emails) require affirmative human confirmation or strict scope-constrained tokens, not autonomous LLM invocation.",
       "severity": "blocker",
       "escalation": "Blocker whenever the agent can delete records, modify access permissions, or communicate externally.",
@@ -347,7 +349,7 @@
         "https://genai.owasp.org/llmrisk/llm08-excessive-agency/"
       ],
       "limitations": "Depends on accurate classification of destructive vs read-only tool capabilities.",
-      "status": "agent-guided"
+      "status": "implemented"
     },
     {
       "id": "AI-RAG-002",
@@ -365,7 +367,8 @@
       "requirement": "mandatory",
       "evidence_category": "A",
       "evidence": "Vector database query filters, tenant isolation checks, and prompt context formatting delimiters.",
-      "method": "agent",
+      "method": "detector+agent",
+      "detector": "llm",
       "acceptance": "Retrieved chunks are filtered by the requesting user's tenant/ACL permissions before inclusion in prompts, and context boundaries are clearly delimited to mitigate indirect injection.",
       "severity": "major",
       "escalation": "Blocker when the knowledge base contains multi-tenant or confidential business documents.",
@@ -373,7 +376,7 @@
         "https://genai.owasp.org/llmrisk/llm01-prompt-injection/"
       ],
       "limitations": "Vector store metadata filtering must be implemented on every retrieval route.",
-      "status": "agent-guided"
+      "status": "implemented"
     }
   ]
 }

@@ -1,0 +1,73 @@
+{
+  "schema_version": "1",
+  "patterns": [
+    {
+      "id": "PAT-PAY-WEBHOOK-ASYNC-AND-RAWBODY",
+      "title": "Stripe/checkout webhooks fulfilling only on success page, ignoring async_payment_succeeded, or breaking raw-body HMAC",
+      "domains": ["payments", "backend", "security"],
+      "checks": ["PAY-STATE-001", "BE-WEBHOOK-001", "BE-WEBHOOK-002", "PAY-TIME-001"],
+      "stacks": ["stripe", "@stripe/stripe-js"],
+      "signals": ["payments", "webhooks"],
+      "file_triggers": ["stripe", "webhook", "checkout", "billing", "payment"],
+      "require_any": {"signals": ["payments"]},
+      "severity": "blocker",
+      "symptom": "Granting access solely from the `/success` redirect page drops paid orders when users close tabs early; fulfilling on `checkout.session.completed` without gating `payment_status !== 'unpaid'` or handling `checkout.session.async_payment_succeeded` grants unpaid delayed-method orders or misses delayed confirmations; parsing JSON globally breaks `constructEvent` signature + 300s timestamp verification.",
+      "probe_steps": [
+        "Trace checkout fulfillment end-to-end: confirm fulfillment runs inside verified webhook handlers (never solely on return URL) checking both `checkout.session.completed` (with `payment_status === 'paid'`) and `checkout.session.async_payment_succeeded` / `async_payment_failed`.",
+        "Confirm raw request bytes reach `constructEvent(rawBody, sig, webhookSecret)` with persisted event-id idempotency before granting entitlements or updating order state."
+      ],
+      "search_queries": [
+        "site:docs.stripe.com/checkout/fulfillment checkout.session.completed async_payment_succeeded payment_status",
+        "site:docs.stripe.com/webhooks signature constructEvent raw body timestamp tolerance"
+      ],
+      "false_positive_guard": "If checkout flows strictly use non-delayed payment methods and still check `session.payment_status === 'paid'` inside `checkout.session.completed`, flag missing `async_payment_succeeded` only as a conditional safeguard.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://docs.stripe.com/checkout/fulfillment", "https://docs.stripe.com/webhooks"]
+    },
+    {
+      "id": "PAT-PAY-CLIENT-API-KEYS-AND-DEPRECATED",
+      "title": "Deprecated Stripe global api_key state, legacy payment_method_types lock-in, and full-access sk_ recommendations",
+      "domains": ["payments", "security"],
+      "checks": ["PAY-SEC-001", "PAY-AMOUNT-001"],
+      "stacks": ["stripe"],
+      "signals": ["payments"],
+      "file_triggers": ["stripe", "checkout", "billing", "payment"],
+      "require_any": {"stacks": ["stripe"]},
+      "severity": "minor",
+      "symptom": "Using deprecated global/module-level `stripe.api_key = ...` mutates process-wide SDK config (instead of `new StripeClient(key)`); hardcoding `payment_method_types: ['card']` disables Stripe dynamic payment methods and lowers conversion; client-supplied price/quantity/discount fields bypass server catalog pricing.",
+      "probe_steps": [
+        "Check Stripe client initialization (`new Stripe` / `StripeClient` vs global `stripe.api_key =`) and ensure client code only receives `pk_` publishable keys or ephemeral keys.",
+        "Confirm `unit_amount`, `price`, tax/coupon discounts, and subscription tier IDs come strictly from server-side catalog lookups rather than request payloads."
+      ],
+      "search_queries": [
+        "site:docs.stripe.com/payments/payment-methods/dynamic-payment-methods payment_method_types deprecated",
+        "site:docs.stripe.com/keys best practices restricted API key rk_ vs sk_"
+      ],
+      "false_positive_guard": "Terminal (`card_present`) integrations legitimately require `payment_method_types: ['card_present']`; never flag Terminal configs or dynamic payment method overrides (`allowed_payment_method_types`).",
+      "verified_at": "2026-12-22",
+      "sources": ["https://docs.stripe.com/payments/payment-methods/dynamic-payment-methods"]
+    },
+    {
+      "id": "PAT-PAY-IDEMPOTENCY-AND-MINOR-UNITS",
+      "title": "Per-retry UUID idempotency keys and IEEE-754 float money arithmetic causing double charges and penny drift",
+      "domains": ["payments", "data"],
+      "checks": ["PAY-IDEMP-001", "PAY-PREC-001", "PAY-MONEY-001", "DATA-SCHEMA-002"],
+      "signals": ["payments"],
+      "file_triggers": ["payment", "checkout", "billing", "refund", "invoice", "ledger", "schema", "models"],
+      "require_any": {"signals": ["payments"]},
+      "severity": "blocker",
+      "symptom": "Generating a fresh `uuid()`/`randomUUID()` directly inside the retryable `stripe.paymentIntents.create(..., { idempotencyKey: randomUUID() })` creates a new key per retry attempt and causes double charges. Computing subtotals, taxes, refunds, or DB columns with JS `parseFloat`/SQL `FLOAT`/Prisma `Float` introduces rounding errors (`0.1 + 0.2 !== 0.3`).",
+      "probe_steps": [
+        "Verify idempotency keys are persisted/derived deterministically per business operation (`orderId:attemptKey`) BEFORE calling the payment gateway, never freshly generated per network retry.",
+        "Confirm all money DB columns and arithmetic use integer minor units (`amount_cents: BIGINT`) or fixed-decimal types (`NUMERIC(p,s)`, Python `Decimal`, `decimal.js`)."
+      ],
+      "search_queries": [
+        "site:docs.stripe.com/api/idempotent_requests deterministic idempotency key retries",
+        "site:docs.stripe.com/currencies zero-decimal currencies integer minor units"
+      ],
+      "false_positive_guard": "Integer minor units (`cents`) multiplied/divided safely with explicit rounding rules for tax/proration pass PAY-PREC-001.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://docs.stripe.com/api/idempotent_requests"]
+    }
+  ]
+}

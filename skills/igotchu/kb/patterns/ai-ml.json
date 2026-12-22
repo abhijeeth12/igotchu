@@ -1,0 +1,97 @@
+{
+  "schema_version": "1",
+  "patterns": [
+    {
+      "id": "PAT-AI-MCP-TOOL-BOUNDARY",
+      "title": "MCP server tools and LLM tool-calling exposing unsandboxed shell, filesystem, or arbitrary HTTP execution",
+      "domains": ["ai-ml", "security"],
+      "checks": ["AI-TOOL-001", "AI-TOOL-002"],
+      "stacks": ["@modelcontextprotocol/sdk", "mcp", "langchain", "openai", "anthropic", "@google/genai"],
+      "signals": ["llm", "llm_tools"],
+      "file_triggers": ["mcp", "tool", "agent", "functions"],
+      "require_any": {"signals": ["llm_tools", "llm"]},
+      "severity": "blocker",
+      "symptom": "AI agent tools and MCP handlers receiving model-generated JSON arguments often execute `subprocess`/`exec`, read/write arbitrary paths (`Path(arg)` without `resolve().is_relative_to(BASE)`), or hit arbitrary internal URLs without least-privilege allowlists, parameter schema enforcement, or human confirmation on destructive state changes.",
+      "probe_steps": [
+        "Inventory every `@mcp.tool`, `server.tool(...)`, LangChain `@tool`, and OpenAI/Anthropic/Gemini function-calling schema in the codebase.",
+        "Verify argument validation (Zod/Pydantic), path canonicalization against an allowlisted workspace directory, read-only separation vs destructive actions, and explicit approval gates for shell/DB/payment mutations."
+      ],
+      "search_queries": [
+        "site:modelcontextprotocol.io/specification security tool permissions path traversal consent",
+        "site:genai.owasp.org OWASP Agentic AI ASI excessive agency tool misuse mitigation"
+      ],
+      "false_positive_guard": "Read-only lookup tools backed by parameterized queries or canonicalized subpath checks inside a confined directory should pass once argument schemas and auth context propagation are verified.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://genai.owasp.org/llmrisk/llm062025-excessive-agency/"]
+    },
+    {
+      "id": "PAT-AI-RAG-TENANT-AND-INJECTION",
+      "title": "RAG pipelines trusting retrieved document text as system instructions and missing tenant metadata filters",
+      "domains": ["ai-ml", "security"],
+      "checks": ["AI-RAG-001", "AI-RAG-002", "AI-PI-001", "SEC-MT-001"],
+      "stacks": ["pgvector", "chromadb", "pinecone", "@pinecone-database/pinecone", "qdrant-client", "weaviate-client", "langchain", "llama-index"],
+      "signals": ["rag", "llm"],
+      "file_triggers": ["rag", "vector", "embed", "retriev", "ingest", "chunk"],
+      "require_any": {"signals": ["rag"]},
+      "severity": "blocker",
+      "symptom": "Vector search queries omitted a mandatory `where: { tenant_id: session.orgId }` / ACL filter return other tenants' private chunks in retrieved context. Simultaneously concatenating raw PDF/web chunks into the system message rather than user-delimited untrusted data lets adversarial documents hijack agent instructions (indirect prompt injection).",
+      "probe_steps": [
+        "Inspect every vector DB query (`similarity_search`, `query`, `search`) and confirm tenant/user ACL metadata filters are enforced from authenticated server session context (never model arguments).",
+        "Check prompt construction to confirm retrieved documents and user text never interpolate into `role: 'system'` and tool outputs pass schema/boundary validation."
+      ],
+      "search_queries": [
+        "site:genai.owasp.org LLM08 vector and embedding weaknesses RAG tenant ACL indirect prompt injection",
+        "pgvector pinecone chroma multi-tenant metadata filtering row level security"
+      ],
+      "false_positive_guard": "Single-tenant public documentation search corpora without private/user-scoped documents do not require per-tenant vector ACL filtering (still isolate retrieved text from system prompts).",
+      "verified_at": "2026-12-22",
+      "sources": ["https://genai.owasp.org/llmrisk/llm012025-prompt-injection/"]
+    },
+    {
+      "id": "PAT-AI-UNBOUNDED-LOOP-AND-OUTPUT",
+      "title": "Autonomous agent loops without iteration/budget circuit breakers and unsanitized model outputs reaching code/HTML/SQL sinks",
+      "domains": ["ai-ml", "operations", "security"],
+      "checks": ["AI-LOOP-001", "AI-COST-001", "AI-OUT-001", "AI-REL-001"],
+      "stacks": ["openai", "anthropic", "@google/genai", "google-genai", "langchain", "langgraph", "ai"],
+      "signals": ["llm"],
+      "file_triggers": ["agent", "chat", "llm", "completion", "workflow", "graph"],
+      "require_any": {"signals": ["llm"]},
+      "severity": "blocker",
+      "symptom": "Tool-calling `while True` loops or LangGraph graphs lacking `recursion_limit` / `maxSteps` / token spend budgets run infinitely on repeated tool errors; meanwhile passing `response.text` into `dangerouslySetInnerHTML`, SQL templates, or shell/eval creates XSS/SQLi/RCE.",
+      "probe_steps": [
+        "Trace every agent loop and multi-step tool workflow for maximum step count (`maxSteps`, `max_iterations`, `recursion_limit`), total timeout, per-user rate limits, and `max_tokens`/`max_output_tokens`.",
+        "Follow LLM response strings forward to ensure HTML encoding, parameterized queries, and strict schema parsing before any state mutation or rendering."
+      ],
+      "search_queries": [
+        "site:genai.owasp.org LLM10 unbounded consumption agentic recursion loop circuit breaker",
+        "site:sdk.vercel.ai generateText maxSteps abortSignal streamText error handling"
+      ],
+      "false_positive_guard": "Single-turn completions with explicit `max_tokens` and `timeout` (no tool-calling loop) do not need recursion counters (`AI-LOOP-001` targets multi-turn agent loops).",
+      "verified_at": "2026-12-22",
+      "sources": ["https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/"]
+    },
+    {
+      "id": "PAT-AI-MODEL-DESER-AND-EVALS",
+      "title": "Unsafe PyTorch/pickle artifact loading and missing prompt/RAG regression evaluations",
+      "domains": ["ai-ml", "security"],
+      "checks": ["AI-EVAL-001", "SEC-DESER-001", "AI-VER-001", "AI-ML-002"],
+      "stacks": ["torch", "transformers", "langchain", "openai", "anthropic", "google-genai"],
+      "signals": ["ml", "llm"],
+      "file_triggers": ["eval", "train", "model", "checkpoint", "weights", "prompt"],
+      "require_any": {"signals": ["ml", "llm"]},
+      "severity": "major",
+      "symptom": "Loading model checkpoints via `pickle.loads`, `joblib.load`, or `torch.load(...)` without `weights_only=True` (or `safetensors`) executes arbitrary Python bytecode from compromised model hubs; production LLM workflows lacking automated eval suites (`promptfoo`, `ragas`, `deepeval`, golden test assertions) silently regress on prompt or model upgrades.",
+      "probe_steps": [
+        "Search `.py` ML/AI code for `torch.load`, `pickle.load`, `cloudpickle`, `joblib`, and HF `trust_remote_code=True` (require `weights_only=True` or `safetensors`).",
+        "Check whether prompts/models have pinned versions and reproducible evaluation datasets or CI eval gates."
+      ],
+      "search_queries": [
+        "site:pytorch.org/docs/stable/generated/torch.load.html weights_only True pickle security",
+        "OWASP ML Security Top 10 promptfoo ragas LLM evaluation regression suite"
+      ],
+      "false_positive_guard": "Only flag `torch.load` without `weights_only=True` when loading external, user-supplied, or unverified downloaded checkpoints; note PyTorch 2.6 changed the default to True, while older pinned versions default to False.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://pytorch.org/docs/stable/generated/torch.load.html"]
+    }
+  ]
+}

@@ -27,8 +27,7 @@ nobody has to rediscover the stack or re-argue settled decisions.
 4. **Make the baseline project-specific.** In BASELINE.md §1 write concrete rules derived from the
    repo ("Validate request bodies with the zod schemas in `src/schemas/`; never pass `req.body` to Prisma
    directly"; "All routes are protected by `app.use(requireAuth)` in `server.ts:14`; public routes are
-   registered before it and listed in `PUBLIC_ROUTES`"). Load the matching domain files to decide what
-   belongs there. Adjust the generated requirement levels (§2) when project facts justify it, and move
+   registered before it and listed in `PUBLIC_ROUTES`"). Run `igc.py kb-retrieve <repo> --focus all` and load matching domain files to seed critical stack-specific rules there. Adjust the generated requirement levels (§2) when project facts justify it, and move
    §3 "Applicability to confirm" items once confirmed.
 5. **Record significant existing decisions** as ADRs only when they constrain future work (e.g.
    "Single Postgres, no queue: background work via pg-boss", "Auth delegated to Clerk"). Skip trivia.

@@ -64,14 +64,15 @@
       "requirement": "mandatory",
       "evidence_category": "A",
       "evidence": "Order/payment status fields and transition logic driven by verified provider events.",
-      "method": "agent",
+      "method": "detector+agent",
+      "detector": "webhooks",
       "acceptance": "Fulfilment happens only on verified success events; transitions are validated and idempotent.",
       "severity": "blocker",
       "references": [
         "https://docs.stripe.com/payments/paymentintents/lifecycle"
       ],
       "limitations": "Judgement-based.",
-      "status": "agent-guided"
+      "status": "implemented"
     },
     {
       "id": "PAY-RECON-001",

@@ -388,7 +388,8 @@ def cmd_export(a):
 
 def cmd_kb_retrieve(a):
     repo = a.repo or "."
-    data = kb_mod.retrieve_kb(repo, focus=a.focus, query=a.query or "", top_k=a.top_k)
+    files = [f.strip() for f in (getattr(a, "files", "") or "").split(",") if f.strip()]
+    data = kb_mod.retrieve_kb(repo, focus=a.focus, query=a.query or "", top_k=a.top_k, files=files or None)
     if a.json:
         print(json.dumps(data, indent=2))
     else:
@@ -618,8 +619,9 @@ def main(argv=None):
 
     s = sub.add_parser("kb-retrieve", help="retrieve applicable local RAG patterns, framework guides, and dated standards")
     s.add_argument("repo", nargs="?", default=".")
-    s.add_argument("--focus", default="seo", help="all | seo | <domain>")
+    s.add_argument("--focus", default="seo", help="all | security | release | seo | <domain>")
     s.add_argument("--query", default="", help="optional keyword query")
+    s.add_argument("--files", default="", help="optional comma-separated changed file paths for targeted retrieval")
     s.add_argument("--top-k", dest="top_k", type=int, default=8)
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_kb_retrieve)

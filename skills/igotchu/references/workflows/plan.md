@@ -8,8 +8,7 @@ change, and agree how it will be verified. Output is a short plan, not an essay.
 1. **Restate the task** in one or two sentences and name what is changing: modules/services, public
    contracts (API, events, DB schema, UI routes), data read or written, trust boundaries crossed.
 2. **Rate risk** (core/risk-model.md). Low → skip to step 6 with a 3-line plan.
-3. **Load context**: PROFILE/BASELINE, relevant decisions, and only the domain files for the areas
-   touched. Skim the existing code paths you will extend — the plan must fit the current architecture.
+3. **Load context & local RAG**: PROFILE/BASELINE, relevant decisions, only the domain files for touched areas, and run `python3 SKILL_DIR/scripts/igc.py kb-retrieve <repo> --focus <domain|all> --query "<task keywords>"` to pull matching pattern cards, framework guides, and dated standards timelines before designing. Skim existing code paths you will extend so the plan fits the current architecture.
 4. **Find what is missing.** From each domain file's "Commonly overlooked — by task", keep only items
    that apply here. Typical high-yield questions:
    - Who may do this, to which objects? (authn, function- and object-level authz, tenant scoping)

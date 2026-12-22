@@ -5,7 +5,7 @@ Everything below was actually executed; numbers reflect actual command outputs.
 
 ## 1. Deterministic suite (`python -m unittest discover -s tests`)
 
-**241 tests across 19 test modules** (run with `PYTHONWARNINGS=error::DeprecationWarning`, zero errors, 1 environment-conditional skip when Playwright/Chromium runtime is checked). Coverage by file:
+**246 tests across 20 test modules** (run with `PYTHONWARNINGS=error::DeprecationWarning`, zero errors, 1 environment-conditional skip when Playwright/Chromium runtime is checked). Coverage by file:
 
 | File | What it proves |
 |---|---|
@@ -17,6 +17,7 @@ Everything below was actually executed; numbers reflect actual command outputs.
 | test_export_sarif.py (7) | SARIF 2.1.0 schema/structure, effective state precedence, accepted/absorbed/downgraded/dismissed semantics, fingerprints, and metadata parity |
 | test_false_positives.py (13) | Regressions preventing string/doc/comment/agent-meta/sidecar false positives while keeping real sinks active |
 | test_hard_audit_evidence.py (3) | Adversarial challenge questions, 14-point attribute capture, and vague reasoning rejection |
+| test_multi_domain_rag_and_detectors.py (5) | Multi-domain local RAG isolation across all 12 domains, targeted research query generation, triage KB integration, and hardened false-positive regression tests |
 | test_release_hardening.py (49) | Production hardening regressions across auth, SSRF, caching, research completeness gates, monorepo isolation, and VitePress/framework detection |
 | test_research.py (4) | Research ledger initialization, source registry, freshness evaluation, and markdown summarization |
 | test_research_intelligence.py (9) | Research planning, component reconstruction, token filtering, horizon scan, contradictions, and completeness |

@@ -1,0 +1,93 @@
+{
+  "schema_version": "1",
+  "patterns": [
+    {
+      "id": "PAT-OPS-HEALTH-LIVENESS-READINESS",
+      "title": "Health endpoints masking broken dependencies or conflating liveness with downstream DB checks",
+      "domains": ["operations", "backend", "infrastructure"],
+      "checks": ["BE-HEALTH-001", "INF-K8S-003", "OPS-BRK-001"],
+      "signals": ["http_server", "kubernetes"],
+      "file_triggers": ["health", "ready", "live", "probe", "k8s"],
+      "require_any": {"signals": ["http_server", "kubernetes"]},
+      "severity": "major",
+      "symptom": "Returning hardcoded `{ ok: true }` on `/ready` routes traffic to pods with disconnected DB/Redis pools; conversely, putting deep DB pings inside `/livez` (Kubernetes `livenessProbe`) triggers cascading restart loops across the entire fleet when the database briefly blips.",
+      "probe_steps": [
+        "Separate `/healthz`/`livez` (process responsiveness, zero external dependencies) from `/readyz` (bounded timeout check of critical DB/queue connections).",
+        "Confirm readiness queries use short timeouts (`<= 2s`) so slow upstreams fail closed promptly without hanging health workers."
+      ],
+      "search_queries": [
+        "site:kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/ readiness vs liveness DB cascade",
+        "health check endpoint liveness readiness downstream dependency failure cascade"
+      ],
+      "false_positive_guard": "Stateless services with no external datastores or single-process scripts do not require deep dependency readiness probes.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"]
+    },
+    {
+      "id": "PAT-OPS-LIFECYCLE-MEMORY-LEAKS",
+      "title": "Uncleaned event listeners, timers, WebSockets, streams, and React/RN native subscriptions",
+      "domains": ["operations", "frontend", "mobile"],
+      "checks": ["OPS-LEAK-001", "FE-HYDR-001"],
+      "signals": ["frontend_web", "mobile", "background_jobs", "http_server"],
+      "file_triggers": ["socket", "stream", "subscribe", "interval", "timer", "worker"],
+      "require_any": {"signals": ["frontend_web", "mobile", "background_jobs", "http_server"]},
+      "severity": "major",
+      "symptom": "Attaching `.on(...)` EventEmitters, `setInterval`, database cursors, OpenAI/LLM streams, or React Native `Dimensions`/`AppState`/`BackHandler` listeners without symmetric `remove`/`off`/`clearInterval`/`AbortController` teardown causes progressive memory growth and duplicate callbacks after reconnects.",
+      "probe_steps": [
+        "Search long-lived services, workers, and UI effects for `addEventListener`, `.on(`, `setInterval`, `subscribe(`, and stream readers without matching cleanup on shutdown/unmount/error.",
+        "Confirm HTTP/LLM response streams consume or cancel/close bodies in `try/finally` blocks even on early return or timeout."
+      ],
+      "search_queries": [
+        "Node.js EventEmitter MaxListenersExceededWarning AbortController addEventListener cleanup",
+        "React Native removeEventListener AppState subscription memory leak cleanup"
+      ],
+      "false_positive_guard": "Module-level process lifecycle hooks (`process.on('SIGTERM', ...)`) registered once at boot are intentional singletons, not leaks.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://nodejs.org/api/events.html"]
+    },
+    {
+      "id": "PAT-MOB-STORAGE-ATS-AND-DEEPLINKS",
+      "title": "Mobile plaintext token persistence, cleartext ATS exceptions, debuggable release configs, and unvalidated deep links",
+      "domains": ["mobile", "security"],
+      "checks": ["MOB-SEC-001", "MOB-NET-001", "MOB-CFG-001", "MOB-DEEP-001", "MOB-PERM-001"],
+      "stacks": ["react-native", "expo", "@react-native-async-storage/async-storage", "flutter", "shared_preferences"],
+      "signals": ["mobile"],
+      "file_triggers": ["AndroidManifest.xml", "Info.plist", "app.json", "app.config", "eas.json"],
+      "require_any": {"signals": ["mobile"], "stacks": ["react-native", "expo", "flutter"]},
+      "severity": "blocker",
+      "symptom": "Storing JWTs/API tokens in React Native `AsyncStorage`, `SharedPreferences`, or `UserDefaults` leaves credentials unencrypted in app backups/rooted devices instead of `expo-secure-store` or `react-native-keychain`; setting `usesCleartextTraffic=true`, `NSAllowsArbitraryLoads=true`, or `allowBackup=true` exposes traffic/secrets; deep-link URL schemes (`Linking` / `expo-router`) without parameter allowlists allow open redirects and auth token leakage.",
+      "probe_steps": [
+        "Check credential storage implementations against `expo-secure-store` / `Keychain` / `EncryptedSharedPreferences` / `flutter_secure_storage`.",
+        "Inspect `AndroidManifest.xml`, `Info.plist`, and Expo `app.json`/`app.config.*` plugins for cleartext exceptions, `allowBackup`, debug flags, dangerous permissions, and deep-link origin/route parameter validation."
+      ],
+      "search_queries": [
+        "site:mas.owasp.org MASTG mobile credential storage Keychain Keystore AsyncStorage cleartext deep links",
+        "site:docs.expo.dev/guides/authentication/ expo-secure-store deep linking universal links security"
+      ],
+      "false_positive_guard": "Do not flag `usesCleartextTraffic=true` inside debug-only manifests (`src/debug/AndroidManifest.xml`) used solely to reach local Metro bundler during development.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://mas.owasp.org/MASVS/", "https://docs.expo.dev/versions/latest/sdk/securestore/"]
+    },
+    {
+      "id": "PAT-TEST-MOCKS-AND-FAILURE-PATHS",
+      "title": "Tests asserting mock behavior alone or omitting negative auth, tenant-isolation, and failure-path cases",
+      "domains": ["universal", "backend"],
+      "checks": ["TEST-004", "TEST-005", "PAY-TEST-001"],
+      "signals": ["has_tests", "http_server", "payments", "database"],
+      "file_triggers": ["test", "__tests__", "spec.", "tests/"],
+      "require_any": {"signals": ["http_server", "payments", "database"]},
+      "severity": "major",
+      "symptom": "Test suites achieve high line coverage by mocking the DB/auth/payment client cleanly for happy paths (`200 OK`) while never asserting 401/403 authorization failures, cross-tenant denial, duplicate webhook delivery, timeout/rollback recovery, or invalid boundary inputs.",
+      "probe_steps": [
+        "Inspect tests for critical money/auth/mutation flows to check whether real validation/authz middleware executes and whether negative paths (unauthorized, other-tenant ID, expired webhook, duplicate idempotency key, DB constraint error) are tested.",
+        "Confirm tests are not purely asserting `expect(mockFn).toHaveBeenCalled()` on mocked production code."
+      ],
+      "search_queries": [
+        "OWASP testing guide authorization bypass IDOR negative integration testing"
+      ],
+      "false_positive_guard": "Unit tests isolating external third-party HTTP SDKs at the client adapter are fine when integration tests verify the DB/middleware boundaries.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://owasp.org/www-project-web-security-testing-guide/"]
+    }
+  ]
+}

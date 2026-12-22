@@ -33,7 +33,11 @@ def _tokenize(text: str) -> List[str]:
     ]
 
 
-def _extract_repo_context(repo_root: str, discovery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def _extract_repo_context(
+    repo_root: str,
+    discovery: Optional[Dict[str, Any]] = None,
+    focus_files: Optional[List[str]] = None,
+) -> Dict[str, Any]:
     disc = discovery or discover(repo_root)
     stacks: Set[str] = set()
     signals: Set[str] = {
@@ -41,6 +45,18 @@ def _extract_repo_context(repo_root: str, discovery: Optional[Dict[str, Any]] = 
         if v == "strong" or (isinstance(v, dict) and v.get("strength") == "strong")
     }
     files: List[str] = list(Repo(repo_root).files[:2000])
+    focus_norm = [f.replace("\\", "/").lstrip("./") for f in (focus_files or []) if f]
+    for fn in focus_norm:
+        if fn not in files:
+            files.append(fn)
+
+    def _peek(rel_path: str, limit: int = 8192) -> str:
+        try:
+            with open(os.path.join(repo_root, rel_path), encoding="utf-8", errors="ignore") as fh:
+                return fh.read(limit)
+        except OSError:  # Skip unreadable or broken-symlink files safely.
+            return ""
+
     for rel in files:
         low = rel.lower().replace("\\", "/")
         if low.startswith(("content/", "src/content/", "docs/", "posts/", "blog/")) and low.endswith((".mdx", ".md")):
@@ -50,23 +66,46 @@ def _extract_repo_context(repo_root: str, discovery: Optional[Dict[str, Any]] = 
         if "lib/shopify" in low or "/shopify/" in low or low.startswith("shopify"):
             stacks.add("shopify")
         if low.endswith(("proxy.ts", "proxy.js", "middleware.ts", "middleware.js")):
-            try:
-                with open(os.path.join(repo_root, rel), encoding="utf-8", errors="ignore") as fh:
-                    mw = fh.read(8192).lower()
-                if "detectbot" in mw or "@arcjet/" in mw or "arcjet" in mw:
-                    stacks.add("@arcjet/next")
-                if "cloudflare" in mw:
-                    stacks.add("cloudflare")
-            except OSError:  # Skip unreadable or broken-symlink middleware files safely.
-                pass
+            mw = _peek(rel).lower()
+            if "detectbot" in mw or "@arcjet/" in mw or "arcjet" in mw:
+                stacks.add("@arcjet/next")
+            if "cloudflare" in mw:
+                stacks.add("cloudflare")
         if low.endswith((".ts", ".js")) and ("constants" in low or "shopify" in low):
-            try:
-                with open(os.path.join(repo_root, rel), encoding="utf-8", errors="ignore") as fh:
-                    cfg_txt = fh.read(8192).lower()
-                if "/api/20" in cfg_txt or "shopify" in cfg_txt:
-                    stacks.add("shopify")
-            except OSError:  # Skip unreadable or broken-symlink constant files safely.
-                pass
+            cfg_txt = _peek(rel).lower()
+            if "/api/20" in cfg_txt or "shopify" in cfg_txt:
+                stacks.add("shopify")
+        if low.endswith((".ts", ".tsx", ".js", ".jsx")):
+            head = _peek(rel, 4096)
+            if '"use server"' in head or "'use server'" in head:
+                stacks.add("use server")
+            if "unstable_cache" in head or '"use cache"' in head or "'use cache'" in head or "force-static" in head:
+                stacks.add("unstable_cache")
+            if "@mcp.tool" in head or "McpServer" in head or "server.tool(" in head or "@modelcontextprotocol" in head:
+                stacks.add("mcp")
+        if low.endswith(".py"):
+            head = _peek(rel, 4096)
+            if "FastMCP" in head or "@mcp.tool" in head or "mcp.server" in head:
+                stacks.add("mcp")
+            if "torch.load" in head or "pickle.loads" in head or "yaml.load" in head:
+                stacks.add("serialization")
+        if low.endswith(".sql") or "/supabase/" in low or "/migrations/" in low:
+            sql_txt = _peek(rel, 8192).lower()
+            if "create policy" in sql_txt or "enable row level security" in sql_txt:
+                stacks.update({"rls", "postgres"})
+            if "security definer" in sql_txt:
+                stacks.update({"rls", "postgres"})
+            if "auth.uid()" in sql_txt:
+                stacks.add("supabase")
+        if low.endswith(".tf"):
+            tf_txt = _peek(rel, 8192).lower()
+            if "aws_instance" in tf_txt or "aws_launch_template" in tf_txt or "metadata_options" in tf_txt:
+                stacks.update({"terraform", "aws"})
+        if low.startswith(".github/workflows/") and low.endswith((".yml", ".yaml")):
+            stacks.add("github-actions")
+            wf_txt = _peek(rel, 8192).lower()
+            if "pull_request_target" in wf_txt or "workflow_run" in wf_txt:
+                stacks.add("pull_request_target")
 
     for u in disc.get("units") or []:
         for a in ((u.get("seo_profile") or {}).get("seo_artifacts") or []):
@@ -92,7 +131,7 @@ def _extract_repo_context(repo_root: str, discovery: Optional[Dict[str, Any]] = 
                     for dep_name in deps:
                         stacks.add(str(dep_name).lower())
 
-    return {"discovery": disc, "stacks": stacks, "signals": signals, "files": files}
+    return {"discovery": disc, "stacks": stacks, "signals": signals, "files": files, "focus_files": focus_norm}
 
 
 def _bm25_like_score(query_tokens: List[str], doc_tokens: List[str], df_map: Dict[str, int], n_docs: int) -> float:
@@ -129,11 +168,15 @@ def _load_pattern_cards(kb_root: str) -> List[Dict[str, Any]]:
     for fn in sorted(os.listdir(pdir)):
         if not fn.endswith(".json"):
             continue
+        default_domain = "content-seo" if fn == "seo.json" else fn[:-5]
         data = read_json(os.path.join(pdir, fn))
         if isinstance(data, dict):
             for p in data.get("patterns") or []:
                 if isinstance(p, dict) and p.get("id"):
-                    cards.append(p)
+                    card = dict(p)
+                    card.setdefault("domains", [default_domain])
+                    card["_source_file"] = fn[:-5]
+                    cards.append(card)
     return cards
 
 
@@ -160,11 +203,49 @@ def _load_framework_guides(kb_root: str) -> List[Dict[str, Any]]:
 
 
 def _load_timeline_rules(kb_root: str) -> List[Dict[str, Any]]:
-    tpath = os.path.join(kb_root, "standards", "seo-timeline.json")
-    if not os.path.isfile(tpath):
-        return []
-    data = read_json(tpath)
-    return list(data.get("rules") or []) if isinstance(data, dict) else []
+    sdir = os.path.join(kb_root, "standards")
+    rules: List[Dict[str, Any]] = []
+    if not os.path.isdir(sdir):
+        return rules
+    for fn in sorted(os.listdir(sdir)):
+        if not fn.endswith(".json"):
+            continue
+        default_domain = "content-seo" if fn.startswith("seo") else ("security" if fn.startswith("security") else "platform")
+        data = read_json(os.path.join(sdir, fn))
+        if isinstance(data, dict):
+            for r in data.get("rules") or []:
+                if isinstance(r, dict) and r.get("id"):
+                    rule = dict(r)
+                    rule.setdefault("_standard_domain", default_domain)
+                    rules.append(rule)
+    return rules
+
+
+_SEC_CHECK_PREFIXES = (
+    "SEC-", "SC-", "AI-PI", "AI-TOOL", "AI-RAG", "AI-OUT", "BE-AUTH", "BE-ACT", "BE-WEBHOOK",
+    "FS-AUTH", "FE-SEC", "FE-XSS", "FE-CACHE", "INF-CTR", "INF-TF-", "INF-IAM", "INF-IMDS",
+    "INF-EGR", "MOB-SEC", "MOB-NET", "MOB-DEEP", "OPS-LOG-002", "PAY-SEC", "PAY-AMOUNT", "PAY-TIME",
+)
+_RELEASE_DOMAINS = frozenset({"operations", "infrastructure", "data", "backend", "payments", "ai-ml", "universal", "mobile", "supply-chain"})
+
+
+def _card_matches_focus(card: Dict[str, Any], focus: str, signals: Set[str]) -> bool:
+    f = (focus or "all").lower().strip()
+    doms = {str(d).lower() for d in (card.get("domains") or [])}
+    checks = [str(c).upper() for c in (card.get("checks") or [])]
+    if f == "seo":
+        return "content-seo" in doms and card.get("_source_file") == "seo"
+    if f == "all":
+        if "content-seo" in doms and card.get("_source_file") == "seo" and "content_site" not in signals and "noindex_app" in signals:
+            return False
+        return True
+    if f == "security":
+        return bool(doms & {"security", "supply-chain"}) or any(c.startswith(_SEC_CHECK_PREFIXES) for c in checks)
+    if f == "release":
+        return bool(doms & _RELEASE_DOMAINS) or "frontend" in doms and any(c.startswith(("FE-PERF", "FE-HYDR", "FE-CACHE")) for c in checks)
+    if f == "content-seo":
+        return "content-seo" in doms
+    return f in doms
 
 
 def retrieve_kb(
@@ -173,20 +254,23 @@ def retrieve_kb(
     discovery: Optional[Dict[str, Any]] = None,
     query: str = "",
     top_k: int = 8,
+    files: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """Retrieve the highest-signal pattern cards, framework guides, and dated standards for repo_root."""
     kb_root = _kb_root()
-    ctx = _extract_repo_context(repo_root, discovery)
+    ctx = _extract_repo_context(repo_root, discovery, focus_files=files)
     stacks: Set[str] = ctx["stacks"]
     signals: Set[str] = ctx["signals"]
-    files: List[str] = ctx["files"]
+    repo_files: List[str] = ctx["files"]
+    focus_files_norm: List[str] = [f.lower() for f in (ctx.get("focus_files") or [])]
 
     q_tokens = _tokenize(query)
     ctx_tokens = q_tokens + _tokenize(" ".join(sorted(stacks))) + _tokenize(" ".join(sorted(signals)))
-    file_blob = " ".join(f.lower().replace("\\", "/") for f in files[:2000])
+    file_blob = " ".join(f.lower().replace("\\", "/") for f in repo_files[:2000])
+    focus_blob = " ".join(focus_files_norm)
 
     # 1. Score Pattern Cards
-    cards = _load_pattern_cards(kb_root)
+    cards = [c for c in _load_pattern_cards(kb_root) if _card_matches_focus(c, focus, signals)]
     card_docs = [
         _tokenize(" ".join([
             c.get("title", ""),
@@ -225,9 +309,19 @@ def retrieve_kb(
             if not req_hit:
                 continue
 
+        # Enforce negative exclude gating when configured
+        excl = card.get("exclude_any")
+        if isinstance(excl, dict):
+            ex_stacks = {str(s).lower() for s in (excl.get("stacks") or [])}
+            ex_signals = {str(s).lower() for s in (excl.get("signals") or [])}
+            ex_trigs = [str(t).lower() for t in (excl.get("triggers") or [])]
+            if (ex_stacks & stacks) or (ex_signals & signals) or any(tr in file_blob for tr in ex_trigs):
+                continue
+
         stack_hits = sorted(c_stacks & stacks)
         sig_hits = sorted(c_signals & signals)
         trig_hits = [tr for tr in c_triggers if tr in file_blob]
+        focus_hits = [tr for tr in c_triggers if focus_blob and tr in focus_blob]
 
         # Suppress pure i18n cards unless repo actually has i18n_site
         if "i18n_site" in c_signals and "i18n_site" not in signals and not (q_set & {"i18n", "hreflang", "locale", "i18n_site"}):
@@ -240,6 +334,7 @@ def retrieve_kb(
         score += len(stack_hits) * 4.0
         score += len(sig_hits) * 2.5
         score += len(trig_hits) * 3.5
+        score += len(focus_hits) * 5.0
         score += _bm25_like_score(ctx_tokens, dtoks, df_map, max(1, len(cards)))
 
         if score > 0 or q_set:
@@ -253,20 +348,60 @@ def retrieve_kb(
             scored_patterns.append((score, item))
 
     scored_patterns.sort(key=lambda x: (-x[0], x[1].get("id", "")))
-    top_patterns = [item for _, item in scored_patterns[:top_k]]
+    if (focus or "").lower() == "all" and len(scored_patterns) > top_k:
+        # Round-robin diversify top cards across primary domains before filling remaining slots
+        selected: List[Dict[str, Any]] = []
+        seen_ids: Set[str] = set()
+        per_dom: Dict[str, int] = {}
+        for _, item in scored_patterns:
+            prim = (item.get("domains") or [item.get("_source_file") or "general"])[0]
+            if per_dom.get(prim, 0) < 2:
+                selected.append(item)
+                seen_ids.add(item["id"])
+                per_dom[prim] = per_dom.get(prim, 0) + 1
+                if len(selected) >= top_k:
+                    break
+        if len(selected) < top_k:
+            for _, item in scored_patterns:
+                if item["id"] not in seen_ids:
+                    selected.append(item)
+                    seen_ids.add(item["id"])
+                    if len(selected) >= top_k:
+                        break
+        top_patterns = selected
+    else:
+        top_patterns = [item for _, item in scored_patterns[:top_k]]
 
-    # 2. Score Framework Guides
+    # 2. Score Framework Guides (domain + focus + stack gated)
     guides = _load_framework_guides(kb_root)
-    guide_triggers = {
-        "nextjs-app-router": ("next",),
-        "astro": ("astro",),
-        "contentlayer-mdx": ("contentlayer", "contentlayer2", "next-contentlayer", "@next/mdx", "velite", "mdx", "content/docs/", "content/blog/"),
-        "waf-and-ai-crawlers": ("@arcjet/next", "cloudflare", "proxy.ts", "proxy.js", "middleware.ts", "middleware.js", "robots.ts", "robots.txt"),
-        "ecommerce-and-i18n": ("i18n_site", "ecommerce", "shopify", "@shopify/hydrogen", "next-intl", "i18next", "medusa"),
+    guide_specs: Dict[str, Tuple[Set[str], Tuple[str, ...]]] = {
+        "nextjs-app-router": ({"seo", "content-seo", "all"}, ("next",)),
+        "astro": ({"seo", "content-seo", "all"}, ("astro",)),
+        "contentlayer-mdx": ({"seo", "content-seo", "all"}, ("contentlayer", "contentlayer2", "next-contentlayer", "@next/mdx", "velite", "mdx", "content/docs/", "content/blog/")),
+        "waf-and-ai-crawlers": ({"seo", "content-seo", "security", "all"}, ("@arcjet/next", "cloudflare", "proxy.ts", "proxy.js", "middleware.ts", "middleware.js", "robots.ts", "robots.txt")),
+        "ecommerce-and-i18n": ({"seo", "content-seo", "all"}, ("i18n_site", "ecommerce", "shopify", "@shopify/hydrogen", "next-intl", "i18next", "medusa")),
+        "nextjs-server-actions-rsc": ({"all", "security", "frontend", "backend", "release"}, ("next", "react", "use server", "unstable_cache")),
+        "postgres-rls-and-locking": ({"all", "security", "data", "backend", "release"}, ("pg", "postgres", "psycopg2", "psycopg", "asyncpg", "prisma", "@prisma/client", "drizzle-orm", "sqlalchemy", "alembic", "rls", "supabase", "@supabase/supabase-js")),
+        "stripe-webhooks-and-checkout": ({"all", "security", "payments", "backend", "release"}, ("stripe", "@stripe/stripe-js", "payments")),
+        "github-actions-and-supply-chain": ({"all", "security", "supply-chain", "infrastructure", "release"}, ("github-actions", "pull_request_target", ".github/workflows/")),
+        "llm-rag-and-mcp": ({"all", "security", "ai-ml", "release"}, ("llm", "rag", "llm_tools", "mcp", "openai", "anthropic", "@google/genai", "google-genai", "langchain", "pgvector", "chromadb")),
+        "terraform-k8s-and-containers": ({"all", "security", "infrastructure", "release"}, ("terraform", "kubernetes", "docker", ".tf", "dockerfile")),
+        "python-async-and-django": ({"all", "security", "backend", "data", "operations", "release"}, ("fastapi", "starlette", "django", "djangorestframework", "flask", "aiohttp", "pydantic")),
+        "mobile-expo-react-native": ({"all", "security", "mobile", "frontend", "release"}, ("mobile", "react-native", "expo", "flutter")),
     }
+    focus_low = (focus or "all").lower().strip()
+    seo_allowed_in_all = "content_site" in signals or "ecommerce" in signals or "i18n_site" in signals or "noindex_app" not in signals
     selected_guides: List[Dict[str, Any]] = []
     for g in guides:
-        trigs = guide_triggers.get(g["slug"], ())
+        doms, trigs = guide_specs.get(g["slug"], ({"all"}, ()))
+        if focus_low == "seo" and "seo" not in doms:
+            continue
+        if focus_low not in ("all", "seo") and focus_low not in doms:
+            continue
+        if focus_low == "all" and doms <= {"seo", "content-seo", "all"} and not seo_allowed_in_all:
+            continue
+        if g["slug"] in ("nextjs-app-router", "astro", "contentlayer-mdx", "ecommerce-and-i18n") and focus_low != "seo" and "content_site" not in signals:
+            continue
         matched = [
             tr for tr in trigs
             if tr in stacks or tr in signals or tr in file_blob
@@ -279,10 +414,24 @@ def retrieve_kb(
     # 3. Relevant Dated Standards & Deprecation Guardrails
     timeline = _load_timeline_rules(kb_root)
     active_checks = {c for p in top_patterns for c in (p.get("checks") or [])}
-    selected_timeline = [
-        r for r in timeline
-        if not active_checks or (set(r.get("checks") or []) & active_checks) or r.get("id") in ("CWV-INP-REPLACES-FID", "SCHEMA-RETIRED-RICH-RESULTS", "LLMS-TXT-NO-RANKING-WEIGHT")
-    ]
+    selected_timeline: List[Dict[str, Any]] = []
+    for r in timeline:
+        r_dom = r.get("_standard_domain", "platform")
+        r_checks = set(r.get("checks") or [])
+        if focus_low == "seo" and r_dom != "content-seo":
+            continue
+        if focus_low == "security" and r_dom == "content-seo":
+            continue
+        evergreen = (
+            (r.get("id") in ("CWV-INP-REPLACES-FID", "SCHEMA-RETIRED-RICH-RESULTS", "LLMS-TXT-NO-RANKING-WEIGHT") and (focus_low == "seo" or "content_site" in signals))
+            or (r.get("id") == "OWASP-TOP10-2025" and focus_low in ("all", "security"))
+            or (r.get("id") == "OWASP-LLM-VERSIONING-2025-2026" and bool(signals & {"llm", "llm_tools", "rag"}))
+            or (r.get("id") == "STRIPE-GLOBAL-APIKEY-AND-PMT-DEPRECATED" and "payments" in signals)
+        )
+        if not active_checks and r_dom == "content-seo" and focus_low == "seo":
+            selected_timeline.append(r)
+        elif (r_checks & active_checks) or evergreen:
+            selected_timeline.append(r)
 
     return {
         "repo_root": repo_root,
@@ -300,8 +449,9 @@ def retrieve_kb(
 
 def format_kb_markdown(retrieved: Dict[str, Any]) -> str:
     """Render retrieved local KB slices into a compact markdown brief for audit agents."""
+    focus = retrieved.get("focus") or "all"
     lines = [
-        "# Retrieved Local SEO Knowledge Brief (RAG)",
+        f"# Retrieved Local Knowledge Brief (RAG: {focus})",
         "",
         f"Context signals: `{', '.join(retrieved['context']['signals']) or 'none'}` | "
         f"Matched packages/tech: `{', '.join(retrieved['context']['stacks'][:12]) or 'standard'}`",
@@ -358,14 +508,18 @@ def promote_pattern(
     false_positive_guard: str,
     sources: List[str],
     severity: str = "minor",
+    domain: str = "seo",
+    domains: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """Persist or update a distilled SEO pattern card in `kb/patterns/seo.json`."""
-    path = os.path.join(_kb_root(), "patterns", "seo.json")
+    """Persist or update a distilled domain pattern card in `kb/patterns/<domain>.json`."""
+    safe_domain = re.sub(r"[^a-z0-9-]+", "-", (domain or "seo").lower()).strip("-") or "seo"
+    path = os.path.join(_kb_root(), "patterns", f"{safe_domain}.json")
     data = read_json(path) if os.path.isfile(path) else {"schema_version": "1", "patterns": []}
     patterns = list(data.get("patterns") or [])
     entry = {
         "id": pattern_id,
         "title": title,
+        "domains": domains or (["content-seo"] if safe_domain == "seo" else [safe_domain]),
         "checks": checks,
         "stacks": stacks,
         "signals": signals,

@@ -297,6 +297,136 @@ SOURCE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "update_frequency": "continuous",
         "guidance": "Disclosure/menu aria-expanded state, accessible control naming, input labels, and logical heading hierarchy beyond basic img alt tags.",
     },
+    "POSTGRESQL-DOCS": {
+        "id": "POSTGRESQL-DOCS",
+        "name": "PostgreSQL Official Manual (Constraints, Concurrency, Locks & Indexes)",
+        "url": "https://www.postgresql.org/docs/current/",
+        "category": "data-and-storage",
+        "domains": ["data", "backend", "operations"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "continuous",
+        "guidance": "Lock-safe CONCURRENTLY/NOT VALID migrations, transaction isolation, SELECT FOR UPDATE, FK/partial/GIN indexing, and statement_timeout.",
+    },
+    "SUPABASE-RLS-DOCS": {
+        "id": "SUPABASE-RLS-DOCS",
+        "name": "Supabase Postgres Row-Level Security & Performance Guide",
+        "url": "https://supabase.com/docs/guides/database/postgres/row-level-security",
+        "category": "data-and-storage",
+        "domains": ["data", "security"],
+        "authority": "official-docs",
+        "update_frequency": "continuous",
+        "guidance": "Wrapping auth.uid()/current_setting() in (select ...), SECURITY DEFINER SET search_path = '', and PgBouncer transaction-pool settings.",
+    },
+    "PRISMA-DOCS": {
+        "id": "PRISMA-DOCS",
+        "name": "Prisma ORM Connection Pooling, Transactions & Raw Query Safety Docs",
+        "url": "https://www.prisma.io/docs/orm/prisma-client/queries/transactions",
+        "category": "data-and-storage",
+        "domains": ["data", "backend"],
+        "authority": "official-docs",
+        "update_frequency": "continuous",
+        "guidance": "Serverless connection_limit, $queryRawUnsafe risks, interactive transaction races, and FK @@index coverage.",
+    },
+    "STRIPE-DOCS": {
+        "id": "STRIPE-DOCS",
+        "name": "Stripe Payments, Webhooks, Idempotency & Security Documentation",
+        "url": "https://docs.stripe.com/payments-api/tour",
+        "category": "payments-compliance",
+        "domains": ["payments", "security", "backend"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "continuous",
+        "guidance": "constructEvent raw-body verification, async_payment_succeeded fulfillment, deterministic idempotency keys, StripeClient, and restricted rk_ keys.",
+    },
+    "MCP-SPEC": {
+        "id": "MCP-SPEC",
+        "name": "Model Context Protocol (MCP) Authorization & Tool Security Specification",
+        "url": "https://modelcontextprotocol.io/specification",
+        "category": "ai-security",
+        "domains": ["ai-ml", "security"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "continuous",
+        "guidance": "Tool input validation, consent/confirmation gates, canonical path isolation, and prompt/sampling boundary safety.",
+    },
+    "K8S-POD-SECURITY": {
+        "id": "K8S-POD-SECURITY",
+        "name": "Kubernetes Pod Security Standards & NetworkPolicy Documentation",
+        "url": "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
+        "category": "cloud-infra",
+        "domains": ["infrastructure", "security", "operations"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "continuous",
+        "guidance": "Restricted PodSecurity defaults (runAsNonRoot, allowPrivilegeEscalation: false, capabilities drop ALL), resource bounds, readiness vs liveness, and egress policies.",
+    },
+    "GHA-SECURITY": {
+        "id": "GHA-SECURITY",
+        "name": "GitHub Actions Security Hardening & Preventing Pwn Requests",
+        "url": "https://docs.github.com/en/actions/security-for-github-actions",
+        "category": "supply-chain",
+        "domains": ["supply-chain", "security", "infrastructure"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "continuous",
+        "guidance": "SHA commit pinning, pull_request_target fork traps, direct/env expression injection, least-privilege GITHUB_TOKEN permissions, and OIDC provenance.",
+    },
+    "TERRAFORM-DOCS": {
+        "id": "TERRAFORM-DOCS",
+        "name": "HashiCorp Terraform Language, State Backends & Security Guidance",
+        "url": "https://developer.hashicorp.com/terraform/language",
+        "category": "cloud-infra",
+        "domains": ["infrastructure", "security"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "continuous",
+        "guidance": "Remote locked state backends, IMDSv2 http_tokens=required, public bucket blocks, encrypted RDS/EBS, and narrow IAM policies.",
+    },
+    "OWASP-MASVS": {
+        "id": "OWASP-MASVS",
+        "name": "OWASP Mobile Application Security Verification Standard (MASVS / MASTG)",
+        "url": "https://mas.owasp.org/MASVS/",
+        "category": "standards",
+        "domains": ["mobile", "security"],
+        "authority": "tier-1-authoritative",
+        "update_frequency": "periodic",
+        "guidance": "Platform Keychain/Keystore secure storage (never AsyncStorage/UserDefaults), TLS/ATS enforcement, debuggable flags, and deep-link validation.",
+    },
+    "NEXTJS-DOCS": {
+        "id": "NEXTJS-DOCS",
+        "name": "Next.js App Router Security, Authentication, Caching & Bundling Docs",
+        "url": "https://nextjs.org/docs",
+        "category": "standards",
+        "domains": ["frontend", "backend", "security", "content-seo"],
+        "authority": "official-docs",
+        "update_frequency": "continuous",
+        "guidance": "Server Action auth & validation, proxy.ts vs middleware.ts, Next 15/16 async params & uncached GET defaults, RSC DTO serialization.",
+    },
+    "FASTAPI-DJANGO-DOCS": {
+        "id": "FASTAPI-DJANGO-DOCS",
+        "name": "FastAPI Async / Django Security & Query Optimization Documentation",
+        "url": "https://docs.djangoproject.com/en/stable/topics/security/",
+        "category": "standards",
+        "domains": ["backend", "data", "security"],
+        "authority": "official-docs",
+        "update_frequency": "continuous",
+        "guidance": "Async def event-loop non-blocking I/O, Django permissions/tenant queryset scoping, select_related N+1 fixes, and Pydantic SecretStr serialization.",
+    },
+    "PYTORCH-SECURITY": {
+        "id": "PYTORCH-SECURITY",
+        "name": "PyTorch Model Serialization & Checkpoint Weights-Only Security",
+        "url": "https://pytorch.org/docs/stable/generated/torch.load.html",
+        "category": "ai-security",
+        "domains": ["ai-ml", "security"],
+        "authority": "official-docs",
+        "update_frequency": "periodic",
+        "guidance": "Arbitrary pickle execution in torch.load without weights_only=True or safetensors when loading external checkpoints.",
+    },
+    "EXPO-SECURITY-DOCS": {
+        "id": "EXPO-SECURITY-DOCS",
+        "name": "Expo & React Native Authentication, SecureStore & Deep Linking Docs",
+        "url": "https://docs.expo.dev/guides/authentication/",
+        "category": "standards",
+        "domains": ["mobile", "security"],
+        "authority": "official-docs",
+        "update_frequency": "continuous",
+        "guidance": "expo-secure-store usage, Universal/App Links verification, Hermes bundles, and React Native FlashList/listener lifecycle.",
+    },
 }
 
 # Emerging Threat Intelligence Catalog (Horizon Scanning)
@@ -480,6 +610,60 @@ EMERGING_THREATS_CATALOG: List[Dict[str, Any]] = [
         "threat_class": "jsonld-xss-and-schema-drift",
         "scenario": "Raw `JSON.stringify(data)` inside `<script type=\"application/ld+json\">` allows `</script>` injection from untrusted CMS/product titles, while implementing retired rich-result schemas (HowTo, restricted FAQPage, Sitelinks Searchbox) wastes audit effort.",
         "mitigation": "Escape `<` as `\\u003c` in serialized JSON-LD and validate schemas against current Google Search Gallery supported types and Schema.org requirements.",
+    },
+    {
+        "id": "THREAT_SC_002",
+        "title": "Agentic CI Prompt & Command Injection via `pull_request_target` + `env:` Intermediaries",
+        "technologies": ["github-actions"],
+        "domains": ["supply-chain", "security", "infrastructure"],
+        "threat_class": "agentic-ci-env-intermediary",
+        "scenario": "Fork-triggerable workflows bind untrusted PR fields or load PR-branch `CLAUDE.md`/`AGENTS.md`/local actions, feeding attacker text through `env:` or AI agent flags (`--yolo`, `Bash(*)`) for repository secret exfiltration.",
+        "mitigation": "Never check out fork heads or PR instruction files inside `pull_request_target`, strip unquoted `$VAR`/prompt interpolation of event fields, pin third-party SHAs, and lock workflow permissions.",
+    },
+    {
+        "id": "THREAT_SEC_002",
+        "title": "Indirect Credential Leakage via Generated Object Serialization into Logs & Telemetry Spans",
+        "technologies": ["pydantic", "pydantic-settings", "opentelemetry", "sentry", "pino", "winston"],
+        "domains": ["security", "operations"],
+        "threat_class": "secret-serialization-leak",
+        "scenario": "Credentials stored on dataclass/Pydantic models (`repr=False` alone still exposes `model_dump`/`asdict`) or JS config objects leak silently when structured loggers, Sentry extras, or OTel spans serialize whole objects.",
+        "mitigation": "Wrap secrets in `SecretStr` (or exclude from both repr and model_dump) or JS `#private` fields, and enforce allowlisted attribute extraction at log/telemetry sinks.",
+    },
+    {
+        "id": "THREAT_DATA_002",
+        "title": "PostgreSQL RLS `auth.uid()` Per-Row Evaluation Cliff & `SECURITY DEFINER` Path Hijack",
+        "technologies": ["pg", "postgres", "psycopg2", "psycopg", "asyncpg", "supabase"],
+        "domains": ["data", "security", "performance"],
+        "threat_class": "rls-eval-and-search-path",
+        "scenario": "Direct `auth.uid()` in RLS policies evaluates once per row instead of via initPlan, starving CPU on large tables, while `SECURITY DEFINER` helpers without `SET search_path = ''` enable privilege escalation.",
+        "mitigation": "Wrap auth lookups as `(select auth.uid())`, index policy columns, and lock `SECURITY DEFINER` functions with `SET search_path = ''` and `REVOKE EXECUTE FROM PUBLIC`.",
+    },
+    {
+        "id": "THREAT_FE_003",
+        "title": "Concurrent SSR Request Data Leakage via Module-Scope Mutable Variables",
+        "technologies": ["next", "nuxt", "@remix-run/react", "@sveltejs/kit"],
+        "domains": ["frontend", "security", "backend"],
+        "threat_class": "ssr-shared-module-state",
+        "scenario": "Assigning authenticated user or tenant state to module-top `let currentUser` across concurrent SSR `await` points causes overlapping requests to read another user's context.",
+        "mitigation": "Keep request/session state strictly within per-request closures, props, React `cache()`, or AsyncLocalStorage rather than module-scope globals.",
+    },
+    {
+        "id": "THREAT_AI_004",
+        "title": "Arbitrary Code Execution via Unsafe Checkpoint Deserialization (`torch.load` / `pickle`)",
+        "technologies": ["torch", "transformers", "langchain", "llama-index"],
+        "domains": ["ai-ml", "security"],
+        "threat_class": "model-checkpoint-rce",
+        "scenario": "Loading external model weights with `torch.load(...)` omitting `weights_only=True` or `trust_remote_code=True` executes embedded pickle opcodes on the inference/training host.",
+        "mitigation": "Prefer `safetensors`, pass `weights_only=True` explicitly on `torch.load`, and never load untrusted model artifacts with `pickle` or `trust_remote_code=True`.",
+    },
+    {
+        "id": "THREAT_PAY_002",
+        "title": "Stripe Checkout Fulfillment Drop on Delayed Payment Methods & JSON Pre-Parsing",
+        "technologies": ["stripe"],
+        "domains": ["payments", "backend", "security"],
+        "threat_class": "async-fulfillment-and-rawbody",
+        "scenario": "Fulfilling orders on the client return page or on `checkout.session.completed` without `async_payment_succeeded` / `payment_status` checks drops or prematurely fulfills delayed payments, while global JSON parsing breaks webhook HMAC verification.",
+        "mitigation": "Mount raw-body middleware on webhook routes, handle both `checkout.session.completed` (`payment_status === 'paid'`) and `checkout.session.async_payment_succeeded`, and deduplicate `event.id`.",
     },
 ]
 
@@ -1220,22 +1404,21 @@ def _build_targeted_search_queries(
     repo_root: str,
     comp_data: Dict[str, Any],
     kb_data: Dict[str, Any],
+    focus: str = "all",
 ) -> Tuple[List[Dict[str, str]], List[str]]:
-    """Generate concrete vendor/version-specific search queries and repo-grounded cross-layer probes."""
+    """Generate concrete vendor/version-specific search queries and repo-grounded cross-layer probes across all active domains."""
     queries: List[Dict[str, str]] = []
     seen_q: set = set()
     repo_obj = Repo(repo_root)
     strong_sigs = set(comp_data.get("strong_signals") or [])
+    focus_low = (focus or "all").lower().strip()
+    seo_active = (focus_low == "seo") or (focus_low in ("all", "release", "content-seo") and _seo_applicable_from_sigs(strong_sigs))
 
     def _add_q(query: str, purpose: str, tier1_hint: str) -> None:
         qn = " ".join(query.split())
         if qn and qn.lower() not in seen_q:
             seen_q.add(qn.lower())
             queries.append({"query": qn, "purpose": purpose, "tier1_hint": tier1_hint})
-
-    for pat in kb_data.get("patterns") or []:
-        for sq in pat.get("search_queries") or []:
-            _add_q(sq, f"Verify pattern {pat['id']}: {pat['title']}", ", ".join(pat.get("sources") or [])[:120])
 
     pkg_deps: Dict[str, str] = {}
     pkg_path = os.path.join(repo_root, "package.json")
@@ -1247,7 +1430,9 @@ def _build_targeted_search_queries(
                 for k, v in d.items():
                     pkg_deps[str(k).lower()] = str(v)
 
-    # Scan constants, API clients, framework configs, content corpora, and UI components
+    tech_keys = set((comp_data.get("tech_stack") or {}).keys())
+
+    # Scan constants, API clients, framework configs, schemas, CI/IaC, payment/AI/mobile files, and content corpora
     api_ver_hits: List[Tuple[str, int, str]] = []
     cfg_hits: List[str] = []
     mw_files: List[str] = []
@@ -1255,6 +1440,13 @@ def _build_targeted_search_queries(
     product_files: List[str] = []
     og_files: List[str] = []
     mdx_dirs: Dict[str, int] = {}
+    use_server_files: List[str] = []
+    sql_rls_files: List[str] = []
+    tf_instance_files: List[str] = []
+    gha_pr_target_files: List[str] = []
+    mcp_tool_files: List[str] = []
+    stripe_webhook_files: List[str] = []
+    py_serial_files: List[str] = []
     has_contentlayer = any("contentlayer" in k for k in pkg_deps)
     has_next_image_svg_cfg = False
 
@@ -1281,73 +1473,156 @@ def _build_targeted_search_queries(
             og_files.append(rel)
         if re.search(r"(?:^|/)(?:product|products)/", low):
             product_files.append(rel)
+        if low.endswith((".ts", ".tsx", ".js", ".jsx")):
+            txt = (repo_obj.read(rel) or "")[:8192]
+            if '"use server"' in txt or "'use server'" in txt:
+                use_server_files.append(rel)
+            if "constructEvent" in txt or "checkout.session" in txt:
+                stripe_webhook_files.append(rel)
+            if "McpServer" in txt or "server.tool(" in txt or "@modelcontextprotocol" in txt:
+                mcp_tool_files.append(rel)
+        if low.endswith(".py"):
+            txt = (repo_obj.read(rel) or "")[:8192]
+            if "FastMCP" in txt or "@mcp.tool" in txt or "mcp.server" in txt:
+                mcp_tool_files.append(rel)
+            if "BaseModel" in txt or "@dataclass" in txt or "torch.load" in txt or "pickle.load" in txt:
+                py_serial_files.append(rel)
+            if "stripe.Webhook" in txt or "construct_event" in txt:
+                stripe_webhook_files.append(rel)
+        if low.endswith(".sql") or "/migrations/" in low or "/supabase/" in low:
+            txt = (repo_obj.read(rel) or "")[:8192]
+            if "CREATE POLICY" in txt.upper() or "SECURITY DEFINER" in txt.upper():
+                sql_rls_files.append(rel)
+        if low.endswith(".tf"):
+            txt = (repo_obj.read(rel) or "")[:8192]
+            if "aws_instance" in txt or "aws_launch_template" in txt or "metadata_options" in txt:
+                tf_instance_files.append(rel)
+        if low.startswith(".github/workflows/") and low.endswith((".yml", ".yaml")):
+            txt = (repo_obj.read(rel) or "")[:8192]
+            if "pull_request_target" in txt or "workflow_run" in txt or "issue_comment" in txt:
+                gha_pr_target_files.append(rel)
         if re.search(r"(?:constants|config|shopify|stripe|client|api)\.(?:t|j)s$", low):
             txt = repo_obj.read(rel) or ""
             for m in re.finditer(r"/api/(20\d\d-\d\d)/", txt):
                 ln = txt.count("\n", 0, m.start()) + 1
                 api_ver_hits.append((rel, ln, m.group(1)))
 
-    if "next" in pkg_deps:
-        ver_m = re.search(r"(\d+)", pkg_deps["next"])
+    # 1. Domain & Tech-Stack Targeted External Queries
+    if "next" in pkg_deps or "next" in tech_keys:
+        ver_m = re.search(r"(\d+)", pkg_deps.get("next", ""))
         maj = ver_m.group(1) if ver_m else ""
-        if maj:
+        if seo_active and maj:
             _add_q(f'site:nextjs.org/docs "Next.js {maj}" metadataBase sitemap robots proxy', f"Verify Next.js {maj} metadata/proxy behavior", "nextjs.org/docs")
-    if has_next_image_svg_cfg:
+        if focus_low != "seo" or use_server_files:
+            _add_q('site:nextjs.org/docs/app/guides/authentication server actions authorization Zod', "Verify Next.js Server Actions auth & RSC serialization safety", "nextjs.org/docs")
+    if has_next_image_svg_cfg and seo_active:
         _add_q('site:nextjs.org/docs/app/api-reference/next-config-js/images "dangerouslyAllowSVG" contentSecurityPolicy', "Verify SVG CSP requirements on next/image", "nextjs.org/docs")
-    if "next-intl" in pkg_deps:
+    if seo_active and ("next-intl" in pkg_deps or "i18n_site" in strong_sigs):
         _add_q('site:next-intl.dev "sitemap" OR "alternates" OR "localePrefix" SEO hreflang', "Verify next-intl routing and hreflang caveats", "next-intl.dev")
-    if "@arcjet/next" in pkg_deps or "arcjet" in pkg_deps:
+    if ("@arcjet/next" in pkg_deps or "arcjet" in pkg_deps) and seo_active:
         _add_q('site:docs.arcjet.com "detectBot" "CATEGORY:SEARCH_ENGINE" AI crawlers', "Verify which AI search bots Arcjet allows vs blocks", "docs.arcjet.com")
-    if "astro" in pkg_deps:
+    if seo_active and ("astro" in pkg_deps or "astro" in tech_keys):
         _add_q('site:docs.astro.build "@astrojs/sitemap" filter serialize lastmod trailingSlash', "Verify Astro sitemap exclusions, lastmod, and trailingSlash", "docs.astro.build")
         _add_q('site:docs.astro.build fonts formats woff2 image optimization', "Verify Astro font formats and image optimization", "docs.astro.build")
-    if "@shopify/hydrogen" in pkg_deps or any("shopify" in hit[0].lower() for hit in api_ver_hits) or "ecommerce" in strong_sigs:
+    if seo_active and ("@shopify/hydrogen" in pkg_deps or any("shopify" in hit[0].lower() for hit in api_ver_hits) or "ecommerce" in strong_sigs):
         _add_q('site:developers.google.com/search/docs/appearance/structured-data/product "AggregateOffer" offerCount lowPrice', "Verify current Google Merchant/Product JSON-LD specs", "developers.google.com/search/docs")
     for fpath, ln, ver in api_ver_hits[:2]:
         if "shopify" in fpath.lower():
             _add_q(f'site:shopify.dev/docs/api/usage/versioning "{ver}" storefront api supported schedule', f"Verify whether Shopify Storefront API {ver} in {fpath}:{ln} is deprecated/retired", "shopify.dev/docs")
-        else:
+        elif "stripe" not in fpath.lower():
             _add_q(f'"{ver}" api version deprecation lifecycle', f"Verify API version {ver} referenced in {fpath}:{ln}", "official-docs")
-    if has_contentlayer or mdx_dirs:
+    if seo_active and (has_contentlayer or mdx_dirs):
         _add_q('site:nextjs.org/docs/app/building-your-application/configuring/mdx', "Verify Next.js MDX/Contentlayer corpus rendering and metadata patterns", "nextjs.org/docs")
 
-    # Build stack- and file-grounded cross-layer correlation probes (no irrelevant i18n/Arcjet noise)
+    if focus_low != "seo":
+        if strong_sigs & {"auth", "jwt", "cookies_session"} or tech_keys & {"jsonwebtoken", "jose", "pyjwt", "python-jose"}:
+            _add_q('site:cheatsheetseries.owasp.org JWT algorithm confusion session fixation HttpOnly SameSite', "Verify JWT alg allowlist & cookie security flags", "cheatsheetseries.owasp.org")
+        if "fastapi" in tech_keys or "starlette" in tech_keys:
+            _add_q('site:fastapi.tiangolo.com async blocking calls requests httpx run_in_threadpool', "Verify FastAPI async event-loop non-blocking I/O & dependency auth", "fastapi.tiangolo.com")
+        if "django" in tech_keys or "djangorestframework" in tech_keys:
+            _add_q('site:docs.djangoproject.com/en/stable/topics/db/optimization/ select_related prefetch_related object permissions', "Verify Django/DRF tenant scoping & N+1 optimization", "docs.djangoproject.com")
+        if strong_sigs & {"database", "migrations"} or tech_keys & {"pg", "postgres", "prisma", "@prisma/client", "drizzle-orm", "sqlalchemy"}:
+            _add_q('site:postgresql.org/docs/current/ CONCURRENTLY NOT VALID lock_timeout SELECT FOR UPDATE statement_timeout', "Verify Postgres lock-safe migrations, pooling & concurrency locks", "postgresql.org/docs")
+        if sql_rls_files or "@supabase/supabase-js" in tech_keys or "@supabase/ssr" in tech_keys:
+            _add_q('site:supabase.com/docs/guides/database/postgres/row-level-security select auth.uid SECURITY DEFINER search_path', "Verify Supabase/Postgres RLS performance & SECURITY DEFINER safety", "supabase.com/docs")
+        if "payments" in strong_sigs or "stripe" in tech_keys or stripe_webhook_files:
+            _add_q('site:docs.stripe.com/checkout/fulfillment checkout.session.completed async_payment_succeeded constructEvent idempotency', "Verify Stripe raw-body signature, async checkout & idempotent retries", "docs.stripe.com")
+        if strong_sigs & {"llm", "rag", "llm_tools"} or mcp_tool_files:
+            _add_q('site:genai.owasp.org OWASP LLM Top 10 2025 2026 prompt injection excessive agency vector RAG', "Verify LLM/RAG/MCP tool permissions & tenant isolation", "genai.owasp.org")
+        if mcp_tool_files:
+            _add_q('site:modelcontextprotocol.io/specification tool permissions security path traversal user consent', "Verify MCP server tool schema validation & filesystem/shell confinement", "modelcontextprotocol.io")
+        if gha_pr_target_files or "github_actions" in strong_sigs:
+            _add_q('site:securitylab.github.com github actions pull_request_target env intermediary script injection SHA pinning', "Verify GitHub Actions fork threat model, expression injection & SHA pinning", "securitylab.github.com")
+        if tf_instance_files or "terraform" in strong_sigs:
+            _add_q('site:registry.terraform.io/providers/hashicorp/aws metadata_options http_tokens required IMDSv2', "Verify AWS Terraform IMDSv2 enforcement, state locking & IAM scope", "registry.terraform.io")
+        if "kubernetes" in strong_sigs:
+            _add_q('site:kubernetes.io/docs/concepts/security/pod-security-standards/ restricted runAsNonRoot allowPrivilegeEscalation NetworkPolicy egress', "Verify Kubernetes PodSecurity restricted profile & egress NetworkPolicy", "kubernetes.io/docs")
+        if "mobile" in strong_sigs:
+            _add_q('site:mas.owasp.org MASTG AsyncStorage SecureStore cleartext deep links AndroidManifest', "Verify mobile credential storage, ATS/cleartext & deep-link validation", "mas.owasp.org")
+
+    for pat in kb_data.get("patterns") or []:
+        for sq in (pat.get("search_queries") or [])[:1]:
+            _add_q(sq, f"Verify pattern {pat['id']}: {pat['title']}", ", ".join(pat.get("sources") or [])[:120])
+
+    # 2. Repo-Grounded Cross-Layer Correlation Probes (strictly scoped to active components/focus)
     cross_layer_probes: List[str] = []
-    if api_ver_hits:
+    if api_ver_hits and seo_active:
         refs = ", ".join(f"{f}:{ln} ({v})" for f, ln, v in api_ver_hits[:3])
         cross_layer_probes.append(f"API Constants & SDK Versioning ({refs}): verify dated API endpoints are still supported and not past deprecation/removal windows.")
-    if mdx_dirs:
+    if seo_active and mdx_dirs:
         corpus_desc = ", ".join(f"{d} ({n})" for d, n in sorted(mdx_dirs.items())[:4])
         cross_layer_probes.append(
             f"Content Corpus x Uniqueness & Links ({corpus_desc}): hash normalized markdown/MDX bodies for copy-pasted duplicates or Lorem Ipsum (including legal pages), check duplicate frontmatter titles, and verify internal <Card href> / Markdown links / DocsPager items resolve."
         )
-    if "ecommerce" in strong_sigs or product_files or og_files:
+    if seo_active and ("ecommerce" in strong_sigs or product_files or og_files):
         scope_files = ", ".join((product_files + og_files + cfg_hits)[:4]) or "product/ and opengraph-image files"
         cross_layer_probes.append(
             f"Product Schema x UI & Social Asset Parity ({scope_files}): check AggregateOffer for offerCount + lowPrice, confirm JSON-LD price matches initial rendered variant price (avoid maxVariantPrice mismatch), and hash opengraph-image.* across route groups for duplicates."
         )
-    if "i18n_site" in strong_sigs or "next-intl" in pkg_deps or "i18next" in pkg_deps or i18n_files:
+    if seo_active and ("i18n_site" in strong_sigs or "next-intl" in pkg_deps or "i18next" in pkg_deps or i18n_files):
         cross_layer_probes.append("i18n Config x Page JSX Body: check if [locale] pages hardcode literal English prose instead of calling t(...), and verify sitemap alternates include defaultLocale + x-default.")
-    if "@arcjet/next" in pkg_deps or "arcjet" in pkg_deps or mw_files:
+    if ("@arcjet/next" in pkg_deps or "arcjet" in pkg_deps or mw_files) and (seo_active or focus_low in ("security", "all")):
         mw_desc = ", ".join(mw_files[:3]) or "middleware/proxy"
-        cross_layer_probes.append(f"Middleware/WAF x Bot & Auth Boundaries ({mw_desc}): inspect detectBot, rate-limit, and matcher rules for unintended 403/429 blocks on search/AI crawlers or unguarded private routes.")
+        cross_layer_probes.append(f"Middleware/WAF x Bot & Auth Boundaries ({mw_desc}): inspect detectBot, matcher exclusions, and auth enforcement for unintended bot blocks or unguarded private/Server Action routes.")
 
-    # Always include universal high-signal code probes
-    cross_layer_probes.append(
-        "Accessibility Depth Beyond Tag Presence: inspect <Image alt> fallbacks for 'Image' placeholders or raw filenames, .map() loops for repeated static aria-label strings, search <input> elements for explicit label/aria-label, mobile drawer buttons for aria-expanded, and sidebar heading skips (<h1> -> <h3>/<h4>)."
-    )
-    cross_layer_probes.append(
-        "Config, Metadata & Error Routes: inspect next.config/astro.config image/trailingSlash settings, metadataBase localhost:3000 fallbacks, static public/ icon/OG asset paths, and streaming Suspense notFound() / custom 404/not-found.tsx status handling."
-    )
-    cross_layer_probes.append(
-        "SSR Rendering & Canonical Consistency: confirm critical route headings, metadata, and JSON-LD render in initial HTML rather than client-only effects, and align sitemap/robots/canonical trailing slashes."
-    )
-    if has_contentlayer:
+    if focus_low != "seo":
+        if comp_data["summary"].get("entrypoints", 0) > 0 or use_server_files:
+            sa_note = f" (including Server Actions: {', '.join(use_server_files[:3])})" if use_server_files else ""
+            cross_layer_probes.append(f"Auth Boundary x Entrypoints & IDOR{sa_note}: map global middleware/decorators/managers first, then verify object ownership & Zod/Pydantic parsing on every mutating or `:id` endpoint.")
+        if comp_data["summary"].get("persistence", 0) > 0 or sql_rls_files:
+            rls_note = f" & RLS policies in {', '.join(sql_rls_files[:2])}" if sql_rls_files else ""
+            cross_layer_probes.append(f"Schema/Migrations x ORM Pooling & Concurrency{rls_note}: correlate migration DDL locks (`CONCURRENTLY`, `NOT VALID`, `lock_timeout`), PgBouncer prepared-statement settings, N+1 relation traversal, and atomic balance/stock writes.")
+        if "payments" in strong_sigs or stripe_webhook_files:
+            cross_layer_probes.append("Payment Webhooks x Body Parser & Checkout State: confirm raw bytes reach constructEvent before JSON parsing, both `checkout.session.completed` (`payment_status`) and `async_payment_succeeded` run fulfillment, and retry idempotency keys are deterministic.")
+        if comp_data["summary"].get("ai_agent_infrastructure", 0) > 0 or mcp_tool_files:
+            mcp_note = f" (MCP tools: {', '.join(mcp_tool_files[:3])})" if mcp_tool_files else ""
+            cross_layer_probes.append(f"AI/Agent Tools x Tenant RAG & Output Sinks{mcp_note}: trace MCP/function arguments into FS/shell/HTTP sinks, verify tenant ACL filters on vector retrieval, check agent loop maxSteps/max_tokens, and confirm torch.load `weights_only=True`.")
+        if comp_data["summary"].get("infrastructure_cicd", 0) > 0:
+            cross_layer_probes.append("CI/CD & Cloud Boundaries x Threat Model: trace `pull_request_target`/`issue_comment` through `env:` into shells/AI prompts, verify third-party action SHA pinning, container `USER`/`.dockerignore`, K8s `NetworkPolicy`, and Terraform `IMDSv2`.")
+        if py_serial_files or strong_sigs & {"logging", "observability"}:
+            cross_layer_probes.append("Secret Holders x Logging/Telemetry Sinks: check Pydantic/dataclass/config credential fields (`repr=False` AND `exclude=True` or `SecretStr`) against whole-object logging, Sentry extras, and OpenTelemetry spans.")
+        if "mobile" in strong_sigs:
+            cross_layer_probes.append("Mobile Secure Storage, Transport & Deep Links: verify credentials use Keychain/Keystore/SecureStore (never AsyncStorage/UserDefaults), check ATS/cleartext/debuggable manifest flags, and confirm deep-link origin/parameter validation.")
+        if "data_pipeline" in strong_sigs:
+            cross_layer_probes.append("Data Pipeline Idempotency & Backfill Safety: verify reruns/backfills are partition-idempotent (MERGE/UPSERT/overwrite), schemas/expectations validate corrupt rows before writes, and memory/shuffle bounds prevent OOM.")
+
+    if seo_active or (focus_low in ("all", "frontend") and comp_data["summary"].get("frontend_ui", 0) > 0):
         cross_layer_probes.append(
-            "Content Schema & Deprecation Check (contentlayer.config.*): check unmaintained Contentlayer dependency risks and confirm frontmatter fields (author, date, description) flow into metadata/JSON-LD."
+            "Accessibility Depth Beyond Tag Presence: inspect <Image alt> fallbacks for 'Image' placeholders or raw filenames, .map() loops for repeated static aria-label strings, search <input> elements for explicit label/aria-label, mobile drawer buttons for aria-expanded, and sidebar heading skips (<h1> -> <h3>/<h4>)."
         )
+    if seo_active:
+        cross_layer_probes.append(
+            "Config, Metadata & Error Routes: inspect next.config/astro.config image/trailingSlash settings, metadataBase localhost:3000 fallbacks, static public/ icon/OG asset paths, and streaming Suspense notFound() / custom 404/not-found.tsx status handling."
+        )
+        cross_layer_probes.append(
+            "SSR Rendering & Canonical Consistency: confirm critical route headings, metadata, and JSON-LD render in initial HTML rather than client-only effects, and align sitemap/robots/canonical trailing slashes."
+        )
+        if has_contentlayer:
+            cross_layer_probes.append(
+                "Content Schema & Deprecation Check (contentlayer.config.*): check unmaintained Contentlayer dependency risks and confirm frontmatter fields (author, date, description) flow into metadata/JSON-LD."
+            )
 
-    return queries[:12], cross_layer_probes
+    return queries[:16], cross_layer_probes
 
 
 def generate_research_plan(
@@ -1572,20 +1847,34 @@ def generate_research_plan(
             ],
         })
 
-    dimension_guidance: Dict[str, List[str]] = {
-        "architecture_and_scalability": [
-            "Evaluate module separation between transport handlers, domain workflows, and persistence.",
-            "Identify stateless scaling blockers (in-memory sessions/rate limits/local disk uploads).",
-        ],
-        "performance": [
-            "Inspect async handlers for blocking synchronous calls, hot loops for N+1 queries, and caches for TTL/stampede bounds.",
-        ],
-    }
-    if comp_data["summary"].get("frontend_ui", 0) > 0 or strong_sigs & {"frontend_web", "spa"}:
-        dimension_guidance["frontend_and_ux"] = [
-            "Research SSR/hydration safety, error boundaries, bundle splitting, image optimization, and responsive viewport/accessibility standards.",
+    dimension_guidance: Dict[str, List[str]] = {}
+    if focus == "security":
+        dimension_guidance["security_and_supply_chain"] = [
+            "Map centralized auth middleware/decorators/managers BEFORE flagging routes; verify tenant/owner IDOR constraints on every :id/[id] handler and Server Action.",
+            "Trace untrusted inputs end-to-end (SQL/OS/HTML/SSRF/Archive/Deserialization/JWT alg confusion) and audit credential serialization across dataclass/Pydantic models into logs and OTel/Sentry spans.",
+            "Audit GitHub Actions workflows for pull_request_target fork checkouts, env-var intermediary injection into shells or AI prompts, unpinned actions, and Terraform IMDSv2 / K8s PodSecurity restricted + egress policies.",
         ]
-    if _seo_applicable_from_sigs(strong_sigs):
+    else:
+        dimension_guidance["architecture_and_scalability"] = [
+            "Evaluate module separation between transport handlers, domain workflows, and persistence.",
+            "Identify stateless scaling blockers (in-memory sessions/rate limits/local disk uploads/shared SSR module state).",
+        ]
+        dimension_guidance["performance"] = [
+            "Inspect async handlers for blocking synchronous calls, hot loops and ORM serializers for N+1 queries, RLS auth.uid() row evaluations, and caches/pools for bounds.",
+        ]
+        if comp_data["summary"].get("persistence", 0) > 0:
+            dimension_guidance["data_and_migrations"] = [
+                "Audit SQL/ORM migrations for lock-safe CONCURRENTLY/NOT VALID/lock_timeout practices, foreign-key indexes, connection pooling (PgBouncer prepared statements), and atomic read-modify-write transactions.",
+            ]
+        if comp_data["summary"].get("infrastructure_cicd", 0) > 0 or focus == "release":
+            dimension_guidance["infrastructure_and_operations"] = [
+                "Audit Dockerfiles (non-root USER, .dockerignore, layer secrets), Kubernetes (securityContext, readiness vs liveness separation, NetworkPolicy egress), Terraform (IMDSv2, remote state locking), and SIGTERM shutdown draining.",
+            ]
+    if (comp_data["summary"].get("frontend_ui", 0) > 0 or strong_sigs & {"frontend_web", "spa"}) and focus != "seo":
+        dimension_guidance["frontend_and_ux"] = [
+            "Research Server Action authz, RSC/SSR caching & DTO serialization, hydration mismatches, waterfall/bundle splitting, listener cleanup, and WCAG 2.2 AA accessibility beyond img alt tags.",
+        ]
+    if _seo_applicable_from_sigs(strong_sigs) and focus != "security":
         seo_guidance = [
             "Research SSR/CSR crawlability parity, unique titles/descriptions with layout inheritance, canonical URL normalization (metadataBase, trailingSlash), robots.txt/robots.ts rules, and XML/dynamic sitemaps via Google Search Central and Bing Webmaster docs.",
         ]
@@ -1606,7 +1895,7 @@ def generate_research_plan(
         dimension_guidance["seo_and_discoverability"] = seo_guidance
 
     kb_data = retrieve_kb(repo_root, focus=focus, discovery=comp_data.get("discovery"))
-    search_queries, cross_layer_probes = _build_targeted_search_queries(repo_root, comp_data, kb_data)
+    search_queries, cross_layer_probes = _build_targeted_search_queries(repo_root, comp_data, kb_data, focus=focus)
 
     return {
         "repo_root": repo_root,
@@ -1816,6 +2105,37 @@ def infer_candidate_checks(
         (("shopify", "/api/20", "woff2", "dangerouslyallowsvg", "scroll listener", "lcp", "cwv"), "SEO-CWV-001"),
         (("h1", "heading skip", "h3", "shared layout h1"), "SEO-ONPAGE-001"),
         (("hydration", "'use client'", "ssr parity"), "SEO-RENDER-001"),
+        (("server action", "use server"), "BE-ACT-001"),
+        (("jwt", "alg=none", "algorithm confusion", "hs256", "rs256"), "SEC-JWT-002"),
+        (("timingsafeequal", "compare_digest", "timing attack", "constant-time"), "SEC-TIME-001"),
+        (("prototype pollution", "__proto__", "constructor.prototype"), "SEC-PROTO-001"),
+        (("idor", "bola", "tenant isolation", "ownership", "row-level security", "rls"), "BE-AUTHZ-001"),
+        (("ssrf", "dns rebinding", "169.254.169.254", "metadata ip"), "SEC-SSRF-001"),
+        (("imds", "imdsv2", "http_tokens"), "INF-IMDS-001"),
+        (("secret serialization", "repr=false", "model_dump", "secretstr"), "OPS-LOG-002"),
+        (("pull_request_target", "pwn request"), "SC-CI-002"),
+        (("env intermediary", "expression injection", "github.event"), "SC-CI-004"),
+        (("commit sha", "pinned action"), "SC-CI-001"),
+        (("provenance", "slsa", "id-token"), "SC-PROV-002"),
+        (("networkpolicy", "egress filter"), "INF-EGR-001"),
+        (("runasnonroot", "allowprivilegeescalation", "securitycontext"), "INF-K8S-002"),
+        (("dockerignore", "non-root user", "docker history"), "INF-CTR-001"),
+        (("concurrently", "not valid", "lock_timeout"), "DATA-MIG-002"),
+        (("lost update", "read-modify-write", "for update"), "DATA-RACE-001"),
+        (("pgbouncer", "statement_timeout", "connection pool"), "DATA-VAC-001"),
+        (("n+1", "select_related", "prefetch_related"), "DATA-QUERY-001"),
+        (("blocking async", "event loop", "run_in_threadpool"), "BE-ASYNC-001"),
+        (("constructevent", "timestamp tolerance", "replay attack", "webhook signature"), "PAY-TIME-001"),
+        (("async_payment_succeeded", "checkout.session"), "PAY-STATE-001"),
+        (("idempotency key", "idempotencykey"), "PAY-IDEMP-001"),
+        (("minor unit", "floatfield", "floating-point"), "PAY-PREC-001"),
+        (("mcp tool", "excessive agency"), "AI-TOOL-002"),
+        (("vector acl", "indirect prompt injection", "rag"), "AI-RAG-002"),
+        (("recursion_limit", "maxsteps", "agent loop"), "AI-LOOP-001"),
+        (("weights_only", "torch.load", "pickle.loads"), "SEC-DESER-001"),
+        (("unstable_cache", "cache poisoning"), "FE-CACHE-001"),
+        (("asyncstorage", "securestore", "keychain"), "MOB-SEC-001"),
+        (("cleartexttraffic", "nsallowsarbitraryloads"), "MOB-NET-001"),
     )
     # Prefer header/component+topic matches first so multi-topic findings map tightly
     for text_scope in (head, full):
@@ -1854,19 +2174,21 @@ def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, An
     # Map stack-named components (e.g. "database-planetscale-prisma", "payments-stripe-webhooks") and candidate checks into canonical buckets.
     covered_buckets: set[str] = set()
     bucket_tokens = {
-        "entrypoints": ("entrypoint", "entrypoints", "route", "routes", "backend", "api", "trpc", "express", "fastapi", "hono", "auth", "middleware"),
-        "persistence": ("persistence", "database", "data", "db", "prisma", "drizzle", "postgres", "postgresql", "mysql", "sqlite", "sql", "redis", "clickhouse", "mongo", "migration", "performance", "scalability"),
+        "entrypoints": ("entrypoint", "entrypoints", "route", "routes", "backend", "api", "trpc", "express", "fastapi", "hono", "django", "auth", "middleware", "server-actions"),
+        "persistence": ("persistence", "database", "data", "db", "prisma", "drizzle", "postgres", "postgresql", "mysql", "sqlite", "sql", "redis", "clickhouse", "mongo", "migration", "migrations", "rls", "performance", "scalability"),
         "external_integrations": ("external_integrations", "external", "webhook", "webhooks", "payment", "payments", "stripe", "paypal", "billing", "checkout", "shopify", "integration"),
-        "ai_agent_infrastructure": ("ai_agent_infrastructure", "ai-ml", "ai", "llm", "agent", "rag", "prompt", "openai", "anthropic", "langchain", "mcp"),
+        "ai_agent_infrastructure": ("ai_agent_infrastructure", "ai-ml", "ai", "llm", "agent", "rag", "prompt", "openai", "anthropic", "gemini", "langchain", "mcp"),
         "frontend_ui": ("frontend_ui", "frontend", "ux", "ui", "react", "next", "nextjs", "vue", "svelte", "a11y", "accessibility", "hydration", "performance", "wcag", "aria"),
+        "infrastructure_cicd": ("infrastructure_cicd", "infrastructure", "infra", "ci", "cicd", "github-actions", "workflow", "workflows", "docker", "container", "k8s", "kubernetes", "terraform", "tf", "supply-chain", "imds", "iam"),
         "seo_surface": ("seo", "seo_surface", "content-seo", "content_site", "sitemap", "robots", "metadata", "canonical", "hreflang", "schema"),
     }
     check_prefixes = {
-        "entrypoints": ("BE-AUTH", "BE-AUTHZ", "BE-VAL", "BE-RATE", "FS-AUTH", "SEC-AUTH"),
-        "persistence": ("DATA-", "BE-TXN", "BE-CONC", "BE-PAGE"),
-        "external_integrations": ("BE-WEBHOOK", "PAY-", "OPS-BRK"),
+        "entrypoints": ("BE-AUTH", "BE-AUTHZ", "BE-VAL", "BE-RATE", "BE-ACT", "FS-AUTH", "SEC-AUTH", "SEC-JWT", "SEC-SSRF", "SEC-PROTO", "SEC-TIME", "SEC-INJ", "OPS-LOG-002"),
+        "persistence": ("DATA-", "BE-TXN", "BE-CONC", "BE-PAGE", "SEC-MT-001"),
+        "external_integrations": ("BE-WEBHOOK", "PAY-", "OPS-BRK", "BE-TIMEOUT"),
         "ai_agent_infrastructure": ("AI-",),
         "frontend_ui": ("FE-", "FS-"),
+        "infrastructure_cicd": ("INF-", "SC-"),
         "seo_surface": ("SEO-", "CONTENT-"),
     }
     quality_warnings: List[str] = []
@@ -1977,8 +2299,12 @@ def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, An
         if summary.get("ai_agent_infrastructure", 0) > 0 and "ai_agent_infrastructure" not in covered_buckets:
             gaps.append(f"{summary['ai_agent_infrastructure']} AI/agent files lack prompt injection / tool boundary research")
 
-    # Check frontend UI & UX/performance
-    if summary.get("frontend_ui", 0) > 0 and "frontend_ui" not in covered_buckets:
+        # Check Infrastructure & CI/CD
+        if summary.get("infrastructure_cicd", 0) > 0 and "infrastructure_cicd" not in covered_buckets:
+            gaps.append(f"{summary['infrastructure_cicd']} infrastructure/CI files lack workflow injection, container, or cloud IAM/IMDSv2 research")
+
+    # Check frontend UI & UX/performance (skip in security-only focus if zero frontend files or unrelated; include for all/frontend/release)
+    if summary.get("frontend_ui", 0) > 0 and plan_focus != "security" and "frontend_ui" not in covered_buckets:
         gaps.append(f"{summary['frontend_ui']} frontend UI files lack SSR hydration, bundle performance, accessibility, or responsive UX research")
 
     # Check applicable SEO pillars individually instead of accepting one broad seo_surface entry

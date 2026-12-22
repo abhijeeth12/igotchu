@@ -4,7 +4,7 @@ description: Senior-engineering guardian for AI coding work. Use whenever the us
 license: MIT
 compatibility: Agent Skills hosts (Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI/Antigravity, OpenCode). Deterministic tools need Python 3.9+ (standard library only); no network required.
 metadata:
-  version: "1.0.1"
+  version: "1.1.0"
 ---
 
 # Igotchu
@@ -46,7 +46,9 @@ except where noted. Prefer it over guessing whenever a fact can be established m
 | Command | Use |
 |---|---|
 | `discover <repo>` | Stack, units (monorepo), signals with strength, conventions, test/lint commands |
-| `triage <repo> [--base REF \| --staged \| --files a,b]` | Risk level of current changes + which references/checks apply + quick detector findings on changed files |
+| `triage <repo> [--base REF \| --staged \| --files a,b]` | Risk level of current changes + matched local RAG cards + references/checks + quick detector findings |
+| `kb-retrieve <repo> [--focus all\|security\|release\|seo\|<domain>]` | Retrieve stack-matched local RAG pattern cards, framework guides, and dated standards timelines |
+| `research-plan <repo> [--focus F] [--depth standard\|hard]` | Generate component inventory, targeted search queries, and cross-layer correlation probes |
 | `checks --applicable <repo>` / `checks --id ID` | Applicable check list / full definition with acceptance criteria |
 | `init <repo>` / `context <repo>` | Create `.igotchu/` profile + baseline (writes only there) / detect drift |
 | `audit` → `record` → `verify` → `report` | Evidence-gated audit pipeline: generates `report.md`, `report.html`, and `.igotchu/report.html` (see workflows/audit.md) |

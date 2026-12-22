@@ -174,12 +174,18 @@ RULES = [
     ("SEC-INJ-003", JS_EXT, r"\bnew\s+Function\s*\(", "medium", "new Function() call", None),
     ("SEC-INJ-003", JS_EXT, r"\bvm\.runIn\w*Context\s*\(", "low", "vm.runIn*Context (not a security sandbox)", None),
     ("SEC-INJ-003", PY_EXT, r"(?<![\w.])(?:eval|exec)\s*\(", "medium", "eval()/exec() call", r"^\s*#"),
-    # Deserialization
+    # Deserialization & XXE
     ("SEC-DESER-001", PY_EXT, r"\bpickle\.loads?\(|\bcPickle\.loads?\(|\bdill\.loads?\(|\bmarshal\.loads\(|\bjsonpickle\.decode\(", "medium", "Unsafe deserializer: confirm input is trusted", None),
     ("SEC-DESER-001", PY_EXT, r"\byaml\.load\((?![^)]*Loader\s*=\s*(?:yaml\.)?C?SafeLoader)", "high", "yaml.load without SafeLoader", None),
     ("SEC-DESER-001", PY_EXT, r"\byaml\.unsafe_load\(|\btorch\.load\((?![^)]*weights_only\s*=\s*True)", "medium", "Unsafe YAML/torch load of possibly untrusted data", None),
+    ("SEC-DESER-001", PY_EXT, r"\b(?:xml\.etree\.ElementTree|ElementTree|minidom)\.(?:parse|parseString|fromstring)\(|\blxml\.etree\.XMLParser\([^)]*resolve_entities\s*=\s*True", "medium", "XML parser may allow external entities (XXE; prefer defusedxml or disable entity expansion)", None),
     ("SEC-DESER-001", JS_EXT, r"\bunserialize\s*\(|node-serialize", "medium", "Unsafe JS deserialization", None),
+    ("SEC-DESER-001", JS_EXT, r"\blibxmljs\.parseXml\([^)]*noent\s*:\s*true", "high", "libxmljs external entity resolution enabled (XXE)", None),
     ("SEC-DESER-001", (".php",), r"\bunserialize\s*\(", "medium", "PHP unserialize", None),
+    # Prototype pollution
+    ("SEC-PROTO-001", JS_EXT, r"(?:_|\blodash)\.merge\([^)]*(?:req|request)\.(?:body|query)|Object\.assign\(\s*(?![\w.]+\s*,\s*\{\}|\{\})[\w.]+\s*,\s*(?:req|request)\.(?:body|query)\b", "medium", "Untrusted request properties merged directly into target object (prototype pollution risk)", None),
+    # Archive traversal (Zip-slip / symlink traversal)
+    ("SEC-PATH-001", PY_EXT, r"\.(?:extractall|extract)\((?![^)]*filter\s*=)", "medium", "Archive extraction without PEP 706 filter='data' or path containment guard", None),
     # TLS
     ("SEC-TLS-001", PY_EXT, r"\bverify\s*=\s*False\b|_create_unverified_context|\bCERT_NONE\b", "high", "TLS certificate verification disabled", None),
     ("SEC-TLS-001", JS_EXT, r"rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED['\"]?\s*\]?\s*=\s*['\"]?0", "high", "TLS certificate verification disabled", None),
@@ -285,6 +291,8 @@ def d_code_patterns(ctx: Ctx, res: Result) -> None:
                 if x["file"] == f and x["check"] == "SEC-CORS-001" and x["confidence"] == "low":
                     x["confidence"], x["message"] = "high", "CORS allows any origin while credentials are enabled"
         _cookie_checks(f, lines, res)
+        _jwt_and_timing_checks(f, lines, text, res)
+        _secret_serialization_checks(f, lines, text, res)
     if not ctx.has("database"):
         res.na["SEC-INJ-001"] = "No database usage was found (see discovery 'database' indicators)."
     res.observe("UNI-DEBT-001", f"{debt_total} TODO/FIXME/HACK markers in non-test source")
@@ -310,6 +318,80 @@ def _cookie_checks(f: str, lines: List[str], res: Result) -> None:
             res.finding("SEC-SESS-001", f, i + 1, f"Auth-like cookie '{name}' set without HttpOnly", "medium", line)
         elif sensitive and not re.search(r"(?i)samesite", window):
             res.finding("SEC-SESS-001", f, i + 1, f"Auth-like cookie '{name}' set without explicit SameSite", "low", line)
+
+
+_TIMING_CMP_RE = re.compile(
+    r"\b(?:\w*(?:signature|hmac|digest|webhook_?secret|api_?key|expected_?sig)\w*|sig|expectedSig|apiKey)\s*(?:===|!==|==|!=)\s*([A-Za-z_][\w.]*)|"
+    r"([A-Za-z_][\w.]*)\s*(?:===|!==|==|!=)\s*\b(?:\w*(?:signature|hmac|digest|webhook_?secret|api_?key|expected_?sig)\w*|sig|expectedSig|apiKey)\b",
+    re.I,
+)
+_TRIVIAL_CMP_RHS = frozenset({"null", "none", "undefined", "true", "false"})
+_CRED_FIELD_RE = re.compile(
+    r"^\s{2,8}([a-z_]*(?:secret|token|password|passwd|api_?key|private_?key|signing_?key|webhook_?secret|access_key)[a-z_]*)\s*:",
+    re.I,
+)
+
+
+def _jwt_and_timing_checks(f: str, lines: List[str], text: str, res: Result) -> None:
+    is_js = f.endswith(JS_EXT)
+    is_py = f.endswith(PY_EXT)
+    if not (is_js or is_py):
+        return
+    for i, line in enumerate(lines):
+        if is_js and re.search(r"\bjwt\.verify\(", strip_strings(line)):
+            stmt = statement(lines, i, 8)
+            if not re.search(r"\balgorithms\s*:", stmt):
+                res.finding("SEC-JWT-002", f, i + 1, "jwt.verify() omits explicit algorithms allowlist (risk of RS256/HS256 algorithm confusion)", "low", line)
+        elif is_py and re.search(r"\bjwt\.decode\(", strip_strings(line)):
+            stmt = statement(lines, i, 8)
+            if "verify_signature" not in stmt and "algorithms" not in stmt and "import jwt" in text:
+                res.finding("SEC-JWT-002", f, i + 1, "PyJWT decode() without explicit algorithms=[...] allowlist", "medium", line)
+        if ("timingSafeEqual" not in line and "compare_digest" not in line and not line.strip().startswith(("//", "#"))):
+            m_t = _TIMING_CMP_RE.search(strip_strings(line))
+            if m_t:
+                other = (m_t.group(1) or m_t.group(2) or "").lower()
+                if other and other not in _TRIVIAL_CMP_RHS:
+                    res.finding("SEC-TIME-001", f, i + 1, "Secret/HMAC signature compared with non-constant-time ==/=== (prefer timingSafeEqual / compare_digest)", "medium", line)
+
+
+def _secret_serialization_checks(f: str, lines: List[str], text: str, res: Result) -> None:
+    has_sink = bool(re.search(r"(?:set_data|set_attribute|setAttribute|set_extra|setExtra|set_context|asdict\(|model_dump\(|JSON\.stringify\(\s*(?:req|config|args)|vars\()", text))
+    if f.endswith(PY_EXT) and ("@dataclass" in text or "BaseModel" in text):
+        in_holder = False
+        is_pydantic = False
+        for i, line in enumerate(lines):
+            if re.match(r"^\s*@(?:dataclasses\.)?dataclass", line):
+                in_holder, is_pydantic = True, False
+                continue
+            cm = re.match(r"^\s*class\s+\w+\(([^)]+)\):", line)
+            if cm:
+                bases = cm.group(1)
+                if "BaseSettings" in bases:
+                    in_holder = False
+                elif "BaseModel" in bases:
+                    in_holder, is_pydantic = True, True
+                elif not in_holder:
+                    in_holder = False
+                continue
+            if in_holder and line and not line[0].isspace() and not line.startswith("@"):
+                in_holder = False
+            if not in_holder:
+                continue
+            fm = _CRED_FIELD_RE.match(line)
+            if not fm:
+                continue
+            if re.search(r"\bSecret(?:Str|Bytes)\b", line):
+                continue
+            if not is_pydantic and "repr=False" in line and not has_sink:
+                continue
+            if is_pydantic and "repr=False" in line and "exclude=True" in line:
+                continue
+            conf = "medium" if has_sink else "low"
+            res.finding("OPS-LOG-002", f, i + 1, f"Credential field '{fm.group(1)}' on serialized model lacks full exclusion (SecretStr or repr=False + exclude=True)", conf, line)
+    if re.search(r"\b(?:span\.set_attribute|set_data|set_extra|sentry_sdk\.set_context)\([^)]*(?:settings|config|request|user)\s*\)", text):
+        for i, line in enumerate(lines, 1):
+            if re.search(r"\b(?:span\.set_attribute|set_data|set_extra|sentry_sdk\.set_context)\([^)]*(?:settings|config|request)\s*\)", line):
+                res.finding("OPS-LOG-002", f, i, "Whole request/config object attached to telemetry span or error context", "medium", line)
 
 
 # ---------------------------------------------------------------------------
@@ -757,36 +839,64 @@ def d_ci_actions(ctx: Ctx, res: Result) -> None:
         for c in ("SC-CI-001", "SC-CI-002", "SC-CI-003", "SC-CI-004"):
             res.na[c] = "No .github/workflows/*.yml files."
         return
+    release_wfs: List[str] = []
+    provenance_ok = False
     for f in wfs:
         lines = ctx.repo.lines(f)
         text = "\n".join(lines)
+        ext_trigger = bool(re.search(r"(?m)^\s*(?:pull_request_target|issue_comment|pull_request_review_comment|workflow_run)\s*:", text) or
+                           re.search(r"on:\s*\[?[^\]\n]*(?:pull_request_target|issue_comment|workflow_run)", text))
+        if re.search(r"(?i)\b(?:npm publish|twine upload|gh release create|action-gh-release|docker/build-push-action|attest-build-provenance|slsa-github-generator)\b", text) or \
+           re.search(r"(?m)^\s*release\s*:", text):
+            release_wfs.append(f)
+        if re.search(r"actions/attest-build-provenance|slsa-framework/slsa-github-generator|npm\s+publish[^\n]*--provenance|sigstore|cosign", text):
+            provenance_ok = True
         in_run, run_indent = False, 0
+        env_untrusted: Dict[str, int] = {}
         for i, line in enumerate(lines, 1):
             m = re.search(r"uses:\s*['\"]?([^@'\"\s]+)@([^\s'\"#]+)", line)
             if m and not m.group(1).startswith(("./", "docker://")):
                 owner = m.group(1).split("/")[0]
                 if not re.fullmatch(r"[0-9a-f]{40}", m.group(2)) and owner not in ("actions", "github"):
                     res.finding("SC-CI-001", f, i, f"Third-party action {m.group(1)}@{m.group(2)} is not pinned to a commit SHA", "high", line)
+            if ext_trigger and GHA_UNTRUSTED.search(line) and re.match(r"^\s*([A-Z_][A-Z0-9_]*)\s*:\s*", line):
+                ev_m = re.match(r"^\s*([A-Z_][A-Z0-9_]*)\s*:", line)
+                if ev_m:
+                    env_untrusted[ev_m.group(1)] = i
+            if ext_trigger and re.search(r"(?:--yolo\b|--dangerously-skip-permissions\b|danger-full-access|Bash\(\*\))", line):
+                res.finding("SC-CI-002", f, i, "Externally triggerable AI/CI step disables tool sandbox safeguards", "high", line)
             indent = len(line) - len(line.lstrip())
+            check_run_body = False
             if re.match(r"^\s*-?\s*run:\s*", line):
                 in_run, run_indent = True, indent
-                if GHA_UNTRUSTED.search(line):
-                    res.finding("SC-CI-004", f, i, "Untrusted event field interpolated into a run step", "high", line)
-                continue
-            if in_run:
+                check_run_body = True
+            elif in_run:
                 if line.strip() and indent <= run_indent:
                     in_run = False
-                elif GHA_UNTRUSTED.search(line):
+                else:
+                    check_run_body = True
+            if check_run_body:
+                if GHA_UNTRUSTED.search(line):
                     res.finding("SC-CI-004", f, i, "Untrusted event field interpolated into a run step", "high", line)
-        if re.search(r"(?m)^\s*pull_request_target\s*:|on:\s*\[?[^\]\n]*pull_request_target", text):
+                elif ext_trigger:
+                    for ev_name in env_untrusted:
+                        if re.search(rf"(?<!\")\$\{{?{re.escape(ev_name)}\}}?(?!\")|\beval\b[^#\n]*\b{re.escape(ev_name)}\b", line):
+                            res.finding("SC-CI-004", f, i, f"Untrusted env intermediary '{ev_name}' expanded unquoted inside run step", "medium", line)
+        if re.search(r"(?m)^\s*(?:pull_request_target|workflow_run)\s*:|on:\s*\[?[^\]\n]*(?:pull_request_target|workflow_run)", text):
             for i, line in enumerate(lines, 1):
-                if re.search(r"ref:\s*\$\{\{\s*(?:github\.event\.pull_request\.head\.(?:sha|ref)|github\.head_ref)", line):
-                    res.finding("SC-CI-002", f, i, "pull_request_target workflow checks out the untrusted PR head", "high", line)
+                if re.search(r"ref:\s*\$\{\{\s*(?:github\.event\.(?:pull_request|workflow_run)\.head\.(?:sha|ref)|github\.head_ref)", line):
+                    res.finding("SC-CI-002", f, i, "Privileged PR/workflow_run trigger checks out untrusted PR head", "high", line)
         if not re.search(r"(?m)^permissions\s*:", text):
             jobs = re.findall(r"(?m)^  [\w-]+:\s*$", text.split("\njobs:", 1)[-1]) if "\njobs:" in text else []
             job_perms = len(re.findall(r"(?m)^    permissions\s*:", text))
             if not jobs or job_perms < len(jobs):
                 res.finding("SC-CI-003", f, 1, "No top-level permissions block (and not every job declares one)", "high")
+    if release_wfs and not provenance_ok:
+        res.finding("SC-PROV-002", release_wfs[0], 1, "Release/publish workflow has no signed build provenance attestation step (attest-build-provenance / --provenance / SLSA)", "medium")
+    elif provenance_ok:
+        res.observe("SC-PROV-002", "Build provenance / attestation configured in release workflow", release_wfs[0] if release_wfs else wfs[0], 1, satisfies=True)
+    else:
+        res.na["SC-PROV-002"] = "CI workflows only run build/test checks without package or artifact release publishing."
     res.coverage = f"{len(wfs)} GitHub Actions workflows"
 
 
@@ -944,8 +1054,14 @@ def d_routes(ctx: Ctx, res: Result) -> None:
             actions += 1
             if re.search(r"export\s+async\s+function", text) and not AUTH_HINT.search(text):
                 res.finding("FS-AUTH-001", f, 1, "Server actions without any visible session/auth check", "medium")
+                if re.search(r"\b(?:prisma|db|stripe|s3|fetch|create|update|delete|insert|revalidatePath)\b", text):
+                    fn_m = re.search(r"export\s+(?:async\s+)?function\s+(\w+)", text)
+                    ln = text.count("\n", 0, fn_m.start()) + 1 if fn_m else 1
+                    fn_name = fn_m.group(1) if fn_m else "action"
+                    res.finding("BE-ACT-001", f, ln, f"Server Action '{fn_name}' mutates state with no visible session/auth check inside module", "high")
             else:
                 res.observe("FS-AUTH-001", "Server action file with auth check", f, 1)
+                res.observe("BE-ACT-001", "Server Actions module invokes authentication guard", f, 1)
     if not actions and not any(r["framework"] == "next" for r in routes):
         res.na["FS-AUTH-001"] = "No server actions ('use server') or framework route handlers found."
     res.coverage = f"{len(routes)} routes inventoried; {actions} server-action files; heuristics recognise common auth middleware/decorators/guards"
@@ -980,14 +1096,25 @@ def d_webhooks(ctx: Ctx, res: Result) -> None:
                 res.finding("BE-WEBHOOK-001", f, plat_line, "Webhook signature verification bypassed when VERCEL !== '1' (fails open in self-hosted production)", "medium")
             else:
                 res.observe("BE-WEBHOOK-001", f"Signature verification call ({m.group(0)})", f, sig_line)
+            if re.search(r"constructEvent\([^)]*(?:tolerance\s*:\s*0|tolerance\s*:\s*Infinity)", text) or \
+               (re.search(r"createHmac|hmac\.new", m.group(0), re.I) and not re.search(r"(?i)(?:timestamp|t=|tolerance|skew|replay|max_age|window)", text)):
+                res.finding("PAY-TIME-001", f, sig_line, "Webhook HMAC verification lacks replay timestamp tolerance window", "medium")
+            else:
+                res.observe("PAY-TIME-001", "Webhook signature verification includes timestamp validation", f, sig_line, satisfies=True)
         else:
             money = re.search(r"payment_intent|checkout\.session|charge\.|invoice\.|order\.paid|payment\.captured|subscription", text)
             res.finding("BE-WEBHOOK-001", f, line, "Webhook handler without visible signature verification" + (" (handles payment events)" if money else ""),
                         "high" if money else "medium", severity="blocker" if money else None)
+            if money:
+                res.finding("PAY-TIME-001", f, line, "Payment webhook handler lacks signature and replay timestamp verification", "high")
+        if re.search(r"express\.json\(\)", text) and not re.search(r"express\.raw\(|verify\s*:", text):
+            res.finding("BE-WEBHOOK-001", f, line, "Webhook file calls express.json() without rawBody preservation (constructEvent requires raw bytes)", "medium")
         if re.search(r"(?i)event\.id|event_id|eventId|processed_?events|idempoten|already.?processed", text):
             res.observe("BE-WEBHOOK-002", "Event-id/idempotency handling present", f, line)
         else:
             res.finding("BE-WEBHOOK-002", f, line, "No event-id dedupe or idempotency handling visible in webhook handler", "low")
+        if "checkout.session.completed" in text and "async_payment_succeeded" not in text and "payment_status" not in text:
+            res.finding("PAY-STATE-001", f, line, "Checkout webhook handles checkout.session.completed without payment_status or async_payment_succeeded check", "medium")
     res.coverage = f"{len(files)} webhook handler files"
 
 
@@ -1020,10 +1147,37 @@ def d_queries(ctx: Ctx, res: Result) -> None:
                 body = "\n".join(lines[i + 1:i + 5]) if not re.search(r"\.(?:map|forEach)\(\s*async", line) else "\n".join(lines[i:i + 4])
                 if re.search(r"await\s+[\w.]*\.(?:findUnique|findFirst|findOne|findById|findByPk|query|get|count|aggregate)\(|\.objects\.get\(|session\.get\(|\.query\([^)]*\)\.filter", body):
                     res.finding("DATA-QUERY-001", f, i + 1, "Database query inside a loop (possible N+1)", "low", line)
+            # Detect read-modify-write concurrency races on balances, stock, credits, quotas
+            if re.search(r"(?:balance|credits?|stock|inventory|quota)\s*[-+]=", line, re.I) or \
+               re.search(r"new_?(?:balance|credits?|stock|quota)\s*=", line, re.I):
+                win = "\n".join(lines[max(0, i - 6):min(len(lines), i + 6)])
+                if re.search(r"\.(?:findUnique|findFirst|objects\.get|SELECT)\b", win, re.I) and \
+                   not re.search(r"FOR UPDATE|increment|decrement|with_for_update|\$transaction", win, re.I):
+                    res.finding("DATA-RACE-001", f, i + 1, "Potential read-modify-write race on balance/stock without row lock or atomic update", "low", line)
+            # Detect DB connection pool setup without explicit max cap or timeout
+            if re.search(r"\b(?:new\s+Pool|createPool|create_engine|create_async_engine)\s*\(", line):
+                stmt = statement(lines, i, 8)
+                if not re.search(r"sqlite", stmt, re.I):
+                    if not re.search(r"\b(?:max|pool_size|connectionLimit|maxPoolSize)\s*[:=]", stmt):
+                        res.finding("DATA-VAC-001", f, i + 1, "Database engine/pool created without explicit max pool_size limit", "medium", line)
+                    elif not re.search(r"statement_timeout|idleTimeout|pool_timeout|connect_args", stmt):
+                        res.finding("DATA-VAC-001", f, i + 1, "Database pool configured without statement/idle execution timeout", "low", line)
+                    else:
+                        res.observe("DATA-VAC-001", "Database connection pool bounded with explicit size and timeout", f, i + 1, satisfies=True)
     if not ctx.has("database"):
         res.na["BE-PAGE-001"] = "No database usage found."
         res.na["DATA-QUERY-001"] = res.na["BE-PAGE-001"]
-    res.coverage = f"{len(files)} source files; {n} collection queries examined"
+        res.na["DATA-RACE-001"] = res.na["BE-PAGE-001"]
+        res.na["DATA-VAC-001"] = res.na["BE-PAGE-001"]
+    sql_files = [x for x in ctx.app_files() if x.endswith(".sql")]
+    for f in sql_files:
+        sql_lines = ctx.repo.lines(f)
+        for i, line in enumerate(sql_lines, 1):
+            if re.search(r"\bauth\.uid\s*\(", line, re.I) and not re.search(r"\(\s*select\s+auth\.uid\s*\(", line, re.I):
+                win_pre = "\n".join(sql_lines[max(0, i - 4):i])
+                if re.search(r"CREATE\s+POLICY|USING\s*\(|WITH\s+CHECK", win_pre, re.I):
+                    res.finding("DATA-QUERY-001", f, i, "PostgreSQL RLS policy calls auth.uid() per row without (select auth.uid()) initPlan caching", "medium", line)
+    res.coverage = f"{len(files) + len(sql_files)} source/sql files; {n} collection queries examined"
 
 
 @detector("http_timeouts")
@@ -1080,9 +1234,16 @@ def d_payments(ctx: Ctx, res: Result) -> None:
         for i, line in enumerate(lines, 1):
             if card_rx.search(line) and not re.search(r"(?i)last_?4|brand|exp_|Element|placeholder|stripe\.js|mask", line):
                 res.finding("PAY-SEC-001", f, i, "Raw card data field handled by application code", "medium", line)
+            if re.search(r"^\s*stripe\.api_key\s*=", line):
+                res.finding("PAY-SEC-001", f, i, "Deprecated global stripe.api_key mutation (prefer explicit StripeClient instance)", "low", line)
+    for f in ctx.code_files(JS_EXT + PY_EXT):
+        if re.search(r"(?i)payment|billing|checkout|invoice|refund|ledger|price|fee|tax", f):
+            for i, line in enumerate(ctx.repo.lines(f), 1):
+                if re.search(r"(?:parseFloat|Number\([^)]*\)\.toFixed|float\()\s*(?:[\w.\[\]'\"]*(?:amount|price|total|fee|tax|balance))", line, re.I):
+                    res.finding("PAY-PREC-001", f, i, "Floating-point parsing/rounding used in billing arithmetic (prefer integer minor units or Decimal)", "medium", line)
     res.coverage = f"{sites} money-moving provider call sites"
     if not ctx.has("payments"):
-        for c in ("PAY-IDEMP-001", "PAY-AMOUNT-001", "PAY-SEC-001"):
+        for c in ("PAY-IDEMP-001", "PAY-AMOUNT-001", "PAY-SEC-001", "PAY-PREC-001"):
             res.na[c] = "No payment SDKs, provider API hosts or provider env-vars found."
 
 
@@ -1120,6 +1281,13 @@ def d_schema(ctx: Ctx, res: Result) -> None:
                 if not indexed:
                     line = text.count("\n", 0, model.start(2) + rel.start()) + 1
                     res.finding("DATA-IDX-001", f, line, f"Relation field {model.group(1)}.{cols[0]} has no index", "low")
+    for f in [x for x in files if x.endswith(".sql")]:
+        sql_lines = ctx.repo.lines(f)
+        for i, line in enumerate(sql_lines, 1):
+            if re.search(r"\bSECURITY\s+DEFINER\b", line, re.I):
+                win_post = "\n".join(sql_lines[max(0, i - 2):min(len(sql_lines), i + 12)])
+                if not re.search(r"SET\s+search_path\s*=", win_post, re.I):
+                    res.finding("SEC-MT-001", f, i, "PostgreSQL SECURITY DEFINER function omits explicit SET search_path = ''", "high", line)
     for f in ctx.code_files(JS_EXT + PY_EXT):
         for i, line in enumerate(ctx.repo.lines(f), 1):
             if re.search(rf"(?i)parseFloat\(\s*[\w.]*(?:price|amount|total)|float\(\s*[\w.\[\]'\"]*(?:price|amount|total)", line):
@@ -1252,13 +1420,23 @@ def d_docker(ctx: Ctx, res: Result) -> None:
                 res.observe("INF-CTR-004", ".dockerignore excludes .env", f, 1, satisfies=True)
         else:
             res.observe("INF-CTR-004", "No whole-context COPY; .dockerignore not required", f, 1, satisfies=True)
-    res.coverage = f"{len(dfs)} container build files"
+    compose_files = [
+        f for f in ctx.repo.files
+        if re.search(r"(?:^|/)(?:docker-compose|compose)[^/]*\.ya?ml$", f, re.I) and not is_fixture_path(f)
+    ]
+    for cf in compose_files:
+        for i, l in enumerate(ctx.repo.lines(cf), 1):
+            if re.search(r"privileged:\s*true|/var/run/docker\.sock", l):
+                res.finding("INF-CTR-001", cf, i, "Compose service enables privileged mode or mounts host docker.sock (equivalent to root on host)", "high", l)
+    res.coverage = f"{len(dfs)} container build files" + (f", {len(compose_files)} compose files" if compose_files else "")
 
 
 @detector("k8s")
 def d_k8s(ctx: Ctx, res: Result) -> None:
     from .discover import K8S_KIND_RE
     n = 0
+    has_netpol_egress = False
+    first_workload: Optional[Tuple[str, int]] = None
     for f in ctx.repo.files:
         if not f.endswith((".yaml", ".yml")) or is_fixture_path(f):
             continue
@@ -1269,6 +1447,9 @@ def d_k8s(ctx: Ctx, res: Result) -> None:
         for doc in re.split(r"(?m)^---\s*$", text):
             start_line = text.count("\n", 0, text.find(doc, offset)) + 1 if doc else 1
             offset += len(doc)
+            if re.search(r"^kind:\s*NetworkPolicy\s*$", doc, re.M) and re.search(r"\begress\s*:", doc) and "Egress" in doc:
+                has_netpol_egress = True
+                res.observe("INF-EGR-001", "Kubernetes NetworkPolicy defines egress filtering", f, start_line, satisfies=True)
             km = K8S_KIND_RE.search(doc)
             if not km:
                 continue
@@ -1276,6 +1457,8 @@ def d_k8s(ctx: Ctx, res: Result) -> None:
             kind = km.group(1)
             if "containers:" not in doc:
                 continue
+            if first_workload is None:
+                first_workload = (f, start_line)
             if not (re.search(r"(?m)^\s+limits:", doc) and re.search(r"(?m)^\s+requests:", doc)):
                 res.finding("INF-K8S-001", f, start_line, f"{kind} without resource requests and limits", "high")
             for pat, msg in ((r"privileged:\s*true", "privileged container"), (r"allowPrivilegeEscalation:\s*true", "allowPrivilegeEscalation: true"),
@@ -1291,6 +1474,8 @@ def d_k8s(ctx: Ctx, res: Result) -> None:
                 img = mm.group(1)
                 if "{{" not in img and "@sha256" not in img and (img.endswith(":latest") or ":" not in img.split("/")[-1]):
                     res.finding("INF-CTR-002", f, start_line + doc.count("\n", 0, mm.start()), f"Workload image '{img}' not pinned", "high")
+    if first_workload and not has_netpol_egress:
+        res.finding("INF-EGR-001", first_workload[0], first_workload[1], "Kubernetes workloads have no NetworkPolicy egress rules restricting pod outbound traffic", "medium")
     if n == 0:
         for c in ("INF-K8S-001", "INF-K8S-002", "INF-K8S-003"):
             res.na[c] = "No Kubernetes workload manifests found."
@@ -1355,6 +1540,11 @@ def d_terraform(ctx: Ctx, res: Result) -> None:
         for m, block, line in _tf_blocks(text, r'resource\s+"aws_(?:db_instance|rds_cluster)"\s+"\w+"\s*\{'):
             if "storage_encrypted" not in block:
                 res.finding("INF-TF-003", f, line, "RDS instance/cluster without storage_encrypted", "medium", m.group(0))
+        for m, block, line in _tf_blocks(text, r'resource\s+"aws_(?:instance|launch_template)"\s+"\w+"\s*\{'):
+            if 'http_tokens' not in block or re.search(r'http_tokens\s*=\s*"optional"', block):
+                res.finding("INF-IMDS-001", f, line, "EC2 instance/launch_template does not require IMDSv2 (http_tokens = \"required\")", "high", m.group(0))
+            else:
+                res.observe("INF-IMDS-001", "IMDSv2 token enforcement configured", f, line, satisfies=True)
     states = [f for f in ctx.repo.files if f.endswith((".tfstate", ".tfstate.backup"))]
     for s in states:
         res.finding("INF-TF-004", s, 1, "Terraform state file committed (contains secrets in plain text)", "high", severity="blocker")
@@ -1807,6 +1997,9 @@ def d_llm(ctx: Ctx, res: Result) -> None:
         lines = ctx.repo.lines(f)
         text = "\n".join(lines)
         has_llm = bool(LLM_CALL.search(text))
+        is_mcp_or_tool = bool(re.search(r"(?:@mcp\.tool|McpServer|server\.tool\(|@tool\b)", text))
+        has_loop = bool(re.search(r"\bwhile\s*\(?\s*(?:true|True|1)\s*\)?|AgentExecutor|createReactAgent|StateGraph\(", text))
+        has_rag = bool(re.search(r"\b(?:similarity_search|match_documents|VectorStoreIndex|cosine_distance|query_points)\b", text))
         for i, line in enumerate(lines):
             if re.search(r"""role['"]?\s*:\s*['"]system['"]\s*,\s*['"]?content['"]?\s*:\s*(?:f['"]|`[^`]*\$\{)""", line) or \
                re.search(r"""(?i)\bsystem(?:_?prompt|Prompt|_message)?\s*[:=]\s*(?:f['"][^'"]*\{\s*(?:user|query|request|input|message|body|question)|`[^`]*\$\{\s*(?:req|request|body|input|user|query|message|question))""", line):
@@ -1814,11 +2007,18 @@ def d_llm(ctx: Ctx, res: Result) -> None:
             if has_llm and re.search(r"(?:eval|exec|execSync|new Function|\.innerHTML\s*=|dangerouslySetInnerHTML|os\.system|subprocess\.\w+|\.execute\(|\.query\(|\$queryRawUnsafe)", line) and \
                re.search(r"(?:completion|response|result|output|answer|message|llm\w*|resp)\w*(?:\.choices|\.content|\.text|\.output_text|\[['\"]content|\.message)", line):
                 res.finding("AI-OUT-001", f, i + 1, "Model output flows into an interpreter/renderer sink", "high", line)
+            if is_mcp_or_tool and re.search(r"(?:subprocess\.\w+|os\.system|execSync|exec\(|spawn\(|fs\.writeFile|open\([^)]*['\"]w['\"])", line) and \
+               not re.search(r"resolve\(\)|is_relative_to|startsWith\(", text):
+                res.finding("AI-TOOL-002", f, i + 1, "MCP/agent tool handler executes shell or filesystem write without canonical path confinement", "high", line)
             if LLM_CALL.search(line):
                 calls += 1
                 stmt = statement(lines, i, 25)
                 if not re.search(r"max_tokens|max_output_tokens|maxTokens|maxOutputTokens|max_completion_tokens|num_predict|maxRetries", stmt) and not re.search(r"\.invoke\(|\.ainvoke\(", line):
                     res.finding("AI-COST-001", f, i + 1, "Model call without an output token limit", "medium", line)
+        if has_loop and not re.search(r"maxSteps|max_iterations|recursion_limit|stopWhen", text):
+            res.finding("AI-LOOP-001", f, 1, "Agent/graph loop missing explicit maxSteps / max_iterations / recursion_limit circuit breaker", "medium")
+        if has_rag and not re.search(r"\b(?:where|filter|tenant_id|org_id|user_id|owner_id)\b", text):
+            res.finding("AI-RAG-002", f, 1, "Vector retrieval query omits tenant/user metadata filter", "medium")
         if has_llm and re.search(r"(?<![\w.])(?:eval|exec)\s*\(|new Function\(", text) and not any(x["file"] == f and x["check"] == "AI-OUT-001" for x in res.findings):
             res.finding("AI-OUT-001", f, 1, "File calls an LLM and also uses eval/exec (trace whether model output can reach it)", "low")
     evals = [f for f in ctx.repo.app_files() if re.search(r"(?i)(?:^|/)evals?/|promptfoo[^/]*\.ya?ml$|(?:^|/)(?:[^/]*[_.-])?evals?(?:[_.-][^/]*)?\.(?:py|ts|js|ya?ml|jsonl)$", f) and not is_fixture_path(f)]
@@ -1828,7 +2028,7 @@ def d_llm(ctx: Ctx, res: Result) -> None:
     else:
         res.finding("AI-EVAL-001", "(repository root)", 1, "No evaluation suite/datasets for model behaviour found", "medium")
     if calls == 0 and not ctx.has("llm"):
-        for c in ("AI-PI-001", "AI-OUT-001", "AI-COST-001"):
+        for c in ("AI-PI-001", "AI-OUT-001", "AI-COST-001", "AI-LOOP-001"):
             res.na[c] = "No LLM SDKs, model calls or provider endpoints found."
     res.coverage = f"{calls} model call sites"
 

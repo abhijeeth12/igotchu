@@ -1,0 +1,120 @@
+{
+  "schema_version": "1",
+  "patterns": [
+    {
+      "id": "PAT-FE-WATERFALL-AND-BUNDLE",
+      "title": "Sequential await waterfalls, coarse 'use client' boundaries, and heavy barrel imports bloating JS bundles",
+      "domains": ["frontend", "performance"],
+      "checks": ["FE-PERF-001", "FE-PERF-002", "SEO-CWV-001"],
+      "stacks": ["next", "react", "react-dom", "vite", "vue", "svelte"],
+      "signals": ["frontend_web", "ssr_ssg"],
+      "file_triggers": ["page.tsx", "layout.tsx", "components/", "hooks/"],
+      "require_any": {"signals": ["frontend_web"]},
+      "severity": "minor",
+      "symptom": "Chaining independent `await` queries in SSR routes/components doubles TTFB; placing `'use client'` at top-level wrappers or importing entire icon/utility barrels pulls hundreds of KB into the initial client bundle instead of streaming via Suspense or dynamic imports.",
+      "probe_steps": [
+        "Inspect server page/layout/API functions for independent sequential `await` calls replaceable with `Promise.all` or nested Suspense boundaries.",
+        "Check wholesale icon/utility/chart imports (`lodash`, `moment`, `lucide-react` without modularize/optimizePackageImports) and oversized synchronous client components."
+      ],
+      "search_queries": [
+        "site:nextjs.org/docs/app/building-your-application/optimizing bundle optimizePackageImports dynamic imports Suspense streaming",
+        "Vercel React best practices eliminate waterfalls barrel imports"
+      ],
+      "false_positive_guard": "Next.js 13.5+ auto-optimizes listed libraries (`lucide-react`, `@mui/icons-material`) via optimizePackageImports; confirm Next version and config before flagging barrel imports.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://nextjs.org/docs/app/api-reference/config/next-config-js/optimizePackageImports"]
+    },
+    {
+      "id": "PAT-FE-RSC-CACHE-AND-SERIALIZATION",
+      "title": "RSC / Next.js caching exposing cross-user private data and over-serializing Server-to-Client props",
+      "domains": ["frontend", "security", "performance"],
+      "checks": ["FE-CACHE-001", "FS-AUTH-001", "SEC-DATA-001"],
+      "stacks": ["next", "react"],
+      "signals": ["frontend_web", "auth"],
+      "file_triggers": ["page.tsx", "route.ts", "cache", "next.config."],
+      "require_any": {"stacks": ["next"], "triggers": ["unstable_cache", "use cache", "force-static"]},
+      "severity": "blocker",
+      "symptom": "Passing full ORM User/Account records from Server Components to `'use client'` children serializes sensitive fields into HTML/RSC flight payloads, while `unstable_cache` / `use cache` / static route segments without tenant/user cache key segmentation serve one user's data to another.",
+      "probe_steps": [
+        "Search Server Components and Server Actions for DB objects (`user`, `account`, `order`) passed directly to Client Components instead of narrowed DTOs.",
+        "Inspect `unstable_cache`, `revalidate`, `force-cache`, and CDN `Cache-Control: public` headers on routes reading cookies, session state, or tenant DB records."
+      ],
+      "search_queries": [
+        "site:nextjs.org/docs/app/building-your-application/data-fetching/fetching security taint RSC props serialization",
+        "Next.js unstable_cache cross-tenant cache poisoning private route dynamic"
+      ],
+      "false_positive_guard": "Only flag prop serialization when sensitive fields (passwordHash, tokens, internal emails, Stripe customer secrets) are actually present on the passed object type.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://nextjs.org/blog/security-nextjs-server-components-actions"]
+    },
+    {
+      "id": "PAT-FE-HYDRATION-AND-LISTENERS",
+      "title": "SSR hydration mismatches and leaked global listeners/timers degrading INP and memory",
+      "domains": ["frontend", "operations"],
+      "checks": ["FE-HYDR-001", "OPS-LEAK-001", "FE-STATE-001"],
+      "stacks": ["react", "next", "vue", "svelte"],
+      "signals": ["frontend_web"],
+      "file_triggers": [".tsx", ".jsx", ".vue", ".svelte"],
+      "require_any": {"signals": ["frontend_web"]},
+      "severity": "minor",
+      "symptom": "Reading `window`, `localStorage`, `Date.now()`, or `Math.random()` unconditionally during SSR render causes React hydration mismatches (#418/#425) and layout flashes; attaching `window.addEventListener` / `setInterval` / `WebSocket` without `useEffect` cleanup (or missing `{ passive: true }` on scroll/wheel) leaks listeners and hurts INP.",
+      "probe_steps": [
+        "Search UI components for `window.`/`document.`/`localStorage`/`Date.now()` evaluated outside `useEffect`/`useLayoutEffect`/event callbacks.",
+        "Verify every `addEventListener`, `setInterval`, `ResizeObserver`, and stream subscription returns an explicit teardown function on unmount."
+      ],
+      "search_queries": [
+        "site:react.dev reference react-dom client hydrateRoot hydration mismatch suppressHydrationWarning",
+        "web.dev optimize-inp passive event listeners cleanup effects memory leak"
+      ],
+      "false_positive_guard": "Files inside purely client-rendered components explicitly gated behind `mounted` state or `typeof window` in event handlers (not render output) are safe.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://react.dev/reference/react-dom/client/hydrateRoot"]
+    },
+    {
+      "id": "PAT-FE-WCAG-INTERACTIVE-DEPTH",
+      "title": "Interactive UI accessibility failures beyond img alt: placeholder-only inputs, missing aria-expanded, and heading skips",
+      "domains": ["frontend", "content-seo"],
+      "checks": ["FE-A11Y-003", "FE-A11Y-001", "FE-A11Y-002", "SEO-ONPAGE-001"],
+      "stacks": ["react", "next", "astro", "vue", "svelte"],
+      "signals": ["frontend_web"],
+      "file_triggers": ["header", "nav", "sidebar", "modal", "drawer", "search", "form", "gallery"],
+      "require_any": {"signals": ["frontend_web"]},
+      "severity": "major",
+      "symptom": "Automated checks that only look for an `alt=` prop miss real WCAG 2.2 AA barriers: dynamic `alt={img.altText || 'Image'}` placeholders, `.map()` buttons sharing identical static `aria-label` strings, `<input placeholder=...>` lacking `<label>`/`aria-label`, mobile drawer buttons missing `aria-expanded`, and skipped heading levels (`<h1> -> <h3>`).",
+      "probe_steps": [
+        "Inspect search inputs, icon buttons, mobile/accordion toggles, and carousel `.map()` buttons for unique accessible names and `aria-expanded`.",
+        "Trace dynamic `alt={...}` fallback values (never 'Image' or URL paths) and verify one logical `<h1> -> <h2> -> <h3>` hierarchy without layout skips."
+      ],
+      "search_queries": [
+        "site:w3.org/WAI/ARIA/apg/patterns/ disclosure button aria-expanded accessible name input label",
+        "site:w3.org/WAI/WCAG22 Quickref non-text content headings focus appearance target size"
+      ],
+      "false_positive_guard": "Verify parent wrapper components (`<Label>`, Radix/Headless UI triggers injecting `aria-expanded` automatically) before reporting missing labels or ARIA attributes.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://www.w3.org/TR/WCAG22/", "https://www.w3.org/WAI/ARIA/apg/patterns/"]
+    },
+    {
+      "id": "PAT-FE-WEB-STORAGE-TOKENS",
+      "title": "Persisting JWTs or session tokens in localStorage/sessionStorage instead of HttpOnly cookies",
+      "domains": ["frontend", "security"],
+      "checks": ["FE-SEC-001", "SEC-SESS-001"],
+      "stacks": ["react", "vue", "svelte", "next", "vite"],
+      "signals": ["frontend_web", "auth"],
+      "file_triggers": ["auth", "token", "login", "session", "client", "api."],
+      "require_any": {"signals": ["frontend_web", "auth"]},
+      "severity": "major",
+      "symptom": "Any single third-party script or XSS vector can read `localStorage`/`sessionStorage` and exfiltrate long-lived JWTs/refresh tokens, whereas `HttpOnly; Secure; SameSite=Lax` cookies keep session credentials unreachable from JavaScript.",
+      "probe_steps": [
+        "Grep frontend files and HTTP interceptors for `localStorage`/`sessionStorage` keys referencing `token`, `jwt`, `auth`, `session`, or `refresh`.",
+        "Confirm cookie session endpoints explicitly set `httpOnly: true`, `secure: true` (in production), and appropriate `sameSite` attributes."
+      ],
+      "search_queries": [
+        "site:cheatsheetseries.owasp.org HTML5 Security Cheat Sheet Local Storage sessionStorage tokens HttpOnly",
+        "OWASP JWT storage HttpOnly cookie vs localStorage XSS risk"
+      ],
+      "false_positive_guard": "UI theme/locale preferences or intentionally public ephemeral PKCE state keys (non-credential) stored in localStorage are NOT security issues.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html"]
+    }
+  ]
+}

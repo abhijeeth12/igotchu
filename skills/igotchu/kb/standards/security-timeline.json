@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "updated_at": "2026-12-22",
+  "rules": [
+    {
+      "id": "OWASP-TOP10-2025",
+      "status": "current",
+      "effective_date": "2025-11-01",
+      "summary": "OWASP Top 10:2025 elevates Software Supply Chain Failures (A03) and adds Mishandling of Exceptional Conditions (A10), alongside ASVS 5.0 authentication, session, and access-control baselines.",
+      "checks": ["SEC-ERR-001", "SC-DEP-001", "SC-DEP-002", "SC-DEP-005", "SC-CI-001", "BE-AUTHZ-001"],
+      "source": "https://owasp.org/www-project-top-ten/"
+    },
+    {
+      "id": "OWASP-LLM-VERSIONING-2025-2026",
+      "status": "current",
+      "effective_date": "2026-02-01",
+      "summary": "Always name OWASP LLM/Agentic risks alongside IDs (for example 'LLM06 Excessive Agency' in 2025 vs updated 2026 LLM & Agentic ASI01-ASI10 taxonomy) because bare numeric IDs changed across editions.",
+      "checks": ["AI-TOOL-001", "AI-TOOL-002", "AI-PI-001", "AI-OUT-001", "AI-RAG-002", "AI-LOOP-001"],
+      "source": "https://genai.owasp.org/llm-top-10/"
+    },
+    {
+      "id": "STRIPE-GLOBAL-APIKEY-AND-PMT-DEPRECATED",
+      "status": "deprecated",
+      "effective_date": "2025-06-01",
+      "summary": "Stripe deprecated global module `stripe.api_key = ...` / `Stripe.setApiKey` (use explicit `StripeClient` instances), the Charges/Sources APIs, and manual `payment_method_types` arrays (omit for dynamic payment methods except Terminal `card_present`).",
+      "checks": ["PAY-SEC-001", "PAY-STATE-001", "PAY-IDEMP-001"],
+      "source": "https://docs.stripe.com/payments/payment-methods/dynamic-payment-methods"
+    },
+    {
+      "id": "GHA-RUNNER-NODE-DEPRECATION",
+      "status": "current",
+      "effective_date": "2026-06-01",
+      "summary": "GitHub Actions runners deprecated Node 16 actions and transitioned toward Node 20/24; third-party actions using mutable version tags instead of 40-char commit SHAs remain high-risk supply-chain vectors.",
+      "checks": ["SC-CI-001", "SC-CI-002", "SC-CI-004"],
+      "source": "https://docs.github.com/en/actions/security-for-github-actions"
+    },
+    {
+      "id": "PYTHON-TARFILE-AND-TORCH-DEFAULTS",
+      "status": "current",
+      "effective_date": "2025-06-01",
+      "summary": "PyTorch 2.6 changed `torch.load` default `weights_only=True` (older versions default to Unsafe Pickle RCE); Python `tarfile.extractall()` requires `filter='data'` on 3.12+ or explicit path canonicalization to prevent zip-slip/symlink traversal.",
+      "checks": ["SEC-DESER-001", "SEC-PATH-001"],
+      "source": "https://pytorch.org/docs/stable/generated/torch.load.html"
+    }
+  ]
+}

@@ -615,14 +615,15 @@
       "requirement": "mandatory",
       "evidence_category": "A",
       "evidence": "Query scoping mechanism (row-level security, scoped repositories, middleware) and its coverage.",
-      "method": "agent",
+      "method": "detector+agent",
+      "detector": "schema",
       "acceptance": "A central mechanism enforces tenant scoping, or every query is demonstrably scoped; caches and jobs carry tenant context.",
       "severity": "blocker",
       "references": [
         "https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/"
       ],
       "limitations": "Runtime cross-tenant tests are Part B (SEC-MT-002).",
-      "status": "agent-guided"
+      "status": "implemented"
     },
     {
       "id": "SEC-MT-002",

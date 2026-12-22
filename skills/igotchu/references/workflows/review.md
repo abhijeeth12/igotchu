@@ -5,8 +5,9 @@ depth proportional to risk. Not a style lint; not a full-repo audit.
 
 ## Steps
 
-1. **Scope the diff.** `python3 SKILL_DIR/scripts/igc.py triage <repo>` (working tree), `--staged`,
+1. **Scope the diff & local RAG.** `python3 SKILL_DIR/scripts/igc.py triage <repo>` (working tree), `--staged`,
    or `--base origin/main` for a branch/PR. It returns risk, categories, references to load,
+   matched local RAG pattern cards (`kb_patterns` / `kb_guides` with false-positive guards),
    related checks and deterministic findings on changed files.
    - `skip` (docs/tests only): confirm tests still make sense; done.
    - `light`: read the diff; check conventions, obvious bugs, missing tests. ≤5 lines of output.
@@ -24,8 +25,9 @@ depth proportional to risk. Not a style lint; not a full-repo audit.
    - deviations from BASELINE/conventions, duplicated logic that already exists, unnecessary
      dependencies or abstractions;
    - missing or meaningless tests for the behaviour changed (references/topics/testing.md).
-4. **Confirm each finding before reporting.** Re-read the code path; try to disprove it (is there a
-   guard elsewhere? is the input actually untrusted? is this path reachable?). Drop it if disproved;
+4. **Confirm each finding before reporting.** Re-read the code path and trace source to sink; apply the
+   false-positive guards from `kb_patterns` and try to disprove it (is there centralized middleware/auth?
+   is the input server-controlled config or trusted? is an exploit chain needed?). Drop it if disproved;
    mark confidence honestly if not fully traced.
 5. **Verify.** Run the project's lint/type/test commands for the affected units when feasible and
    report actual results.

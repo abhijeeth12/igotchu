@@ -268,14 +268,25 @@ _THREAT_CHECK_MAP = {
     "THREAT_SEO_005": ("SEO-MEDIA-", "SEO-CWV-", "FE-PERF-", "SEO-RENDER-"),
     "THREAT_SEO_006": ("SEO-CANON-", "SEO-CRAWL-", "SEO-REDIR-"),
     "THREAT_SEO_007": ("SEO-SD-", "FE-XSS-", "CONTENT-"),
-    "THREAT_FE_001": ("FS-AUTH-", "FE-XSS-", "BE-AUTH-", "SEC-"),
-    "THREAT_FE_002": ("BE-CACHE-", "FS-AUTH-", "BE-AUTHZ-"),
+    "THREAT_FE_001": ("BE-ACT-", "FS-AUTH-", "FE-XSS-", "BE-AUTH-", "SEC-"),
+    "THREAT_FE_002": ("BE-CACHE-", "FE-CACHE-", "FS-AUTH-", "BE-AUTHZ-"),
+    "THREAT_FE_003": ("FE-CACHE-", "BE-SCALE-", "FS-AUTH-"),
     "THREAT_FE_PERF_001": ("FE-HYDR-", "FE-PERF-", "SEO-RENDER-"),
-    "THREAT_PERF_001": ("BE-PERF-", "OPS-", "REL-"),
+    "THREAT_PERF_001": ("BE-ASYNC-", "BE-PERF-", "OPS-", "REL-"),
+    "THREAT_DATA_001": ("DATA-RACE-", "BE-CONC-", "BE-TXN-", "PAY-INV-"),
+    "THREAT_DATA_002": ("SEC-MT-001", "DATA-IDX-", "DATA-QUERY-", "DATA-SCHEMA-"),
     "THREAT_DATA_PERF_001": ("DATA-", "BE-PAGE-", "BE-TXN-", "BE-CONC-"),
     "THREAT_PAY_001": ("PAY-", "BE-WEBHOOK-"),
-    "THREAT_SEC_001": ("BE-AUTH-", "SEC-AUTH-"),
-    "THREAT_AI_001": ("AI-",),
+    "THREAT_PAY_002": ("PAY-STATE-", "BE-WEBHOOK-", "PAY-TIME-"),
+    "THREAT_SEC_001": ("BE-AUTH-", "SEC-AUTH-", "SEC-JWT-"),
+    "THREAT_SEC_002": ("OPS-LOG-002", "SEC-SECRETS-", "SEC-ERR-"),
+    "THREAT_INF_001": ("INF-IMDS-", "INF-EGR-", "SEC-SSRF-"),
+    "THREAT_SC_001": ("SC-CI-", "SC-PROV-"),
+    "THREAT_SC_002": ("SC-CI-", "SC-PROV-"),
+    "THREAT_AI_001": ("AI-LOOP-", "AI-COST-"),
+    "THREAT_AI_002": ("AI-RAG-", "AI-PI-"),
+    "THREAT_AI_003": ("AI-TOOL-",),
+    "THREAT_AI_004": ("SEC-DESER-", "AI-ML-"),
 }
 
 
@@ -288,7 +299,61 @@ def _match_research_for_check(c: Dict, research_entries: List[Dict]) -> List[Dic
         w for w in (f"{c.get('domain', '')} {c.get('category', '')} {c.get('title', '')}".lower().replace("-", " ").split())
         if len(w) >= 4
     }
-    seo_hint_map = {
+    domain_hint_map = {
+        "SEC-SECRETS": ("secret", "credential", "dotenv", "env", "token"),
+        "SEC-INJ": ("sql", "command", "injection", "rawunsafe", "subprocess", "eval"),
+        "SEC-DESER": ("pickle", "yaml", "torch.load", "weights_only", "xxe", "deserializ"),
+        "SEC-JWT": ("jwt", "alg=none", "algorithm confusion", "rs256", "hs256"),
+        "SEC-TIME": ("timingsafeequal", "compare_digest", "timing", "constant-time"),
+        "SEC-PROTO": ("prototype pollution", "__proto__", "deep merge", "object.assign"),
+        "SEC-SSRF": ("ssrf", "dns rebinding", "169.254.169.254", "imds", "metadata ip"),
+        "SEC-PATH": ("path traversal", "zip-slip", "extractall", "realpath"),
+        "SEC-UPLOAD": ("upload", "magic byte", "multipart", "svg"),
+        "SEC-MT": ("tenant", "rls", "security definer", "isolation", "row-level security"),
+        "SEC-AUTH": ("jwt", "auth", "token", "session", "oauth"),
+        "SEC-SESS": ("cookie", "httponly", "samesite", "session"),
+        "SEC-CORS": ("cors", "allow-origin", "origin"),
+        "SEC-RATE": ("rate limit", "limiter", "throttle", "slowapi"),
+        "SC-DEP": ("lockfile", "dependency", "osv", "cve", "advisory", "typosquat", "npm ci"),
+        "SC-CI": ("github actions", "pull_request_target", "expression injection", "env intermediary", "commit sha", "permissions", "workflow"),
+        "SC-PROV": ("provenance", "slsa", "attestation", "id-token"),
+        "BE-ACT": ("server action", "use server", "rpc", "csrf"),
+        "BE-AUTHZ": ("idor", "bola", "ownership", "tenant", "permission", "manager", "get_queryset"),
+        "BE-AUTH": ("middleware", "route", "auth", "guard", "decorator", "depends"),
+        "BE-ASYNC": ("async", "event loop", "blocking", "requests", "to_thread", "threadpool"),
+        "BE-TIMEOUT": ("timeout", "abortsignal", "httpx", "requests"),
+        "BE-WEBHOOK": ("webhook", "constructevent", "raw body", "svix", "hmac", "event.id"),
+        "BE-SCALE": ("horizontal", "memorystore", "in-memory", "stateless", "module state"),
+        "BE-SHUT": ("sigterm", "graceful shutdown", "drain"),
+        "DATA-MIG": ("migration", "concurrently", "not valid", "lock_timeout", "alembic", "prisma", "alter table"),
+        "DATA-RACE": ("read-modify-write", "lost update", "for update", "atomic", "concurrency"),
+        "DATA-VAC": ("pool", "pgbouncer", "statement_timeout", "connection limit"),
+        "DATA-POOL": ("pool", "pgbouncer", "statement_timeout", "connection_limit"),
+        "DATA-IDX": ("foreign key", "index", "rls", "select auth.uid"),
+        "DATA-QUERY": ("n+1", "select_related", "prefetch_related", "rls", "auth.uid", "pagination", "offset"),
+        "DATA-SCHEMA": ("constraint", "nulls not distinct", "security definer", "money", "numeric"),
+        "PAY-IDEMP": ("idempotency", "retry", "uuid", "stripe"),
+        "PAY-TIME": ("timestamp", "tolerance", "replay", "constructevent", "webhook"),
+        "PAY-STATE": ("async_payment_succeeded", "checkout.session", "payment_status", "state machine"),
+        "PAY-PREC": ("minor unit", "cents", "decimal", "float", "parsefloat"),
+        "PAY-AMOUNT": ("amount", "price", "catalog", "tamper"),
+        "PAY-SEC": ("stripeclient", "api_key", "rk_", "card"),
+        "AI-TOOL": ("mcp", "tool", "excessive agency", "confirmation", "sandbox", "path"),
+        "AI-RAG": ("rag", "vector", "pgvector", "chroma", "pinecone", "tenant", "indirect prompt"),
+        "AI-LOOP": ("recursion_limit", "maxsteps", "max_iterations", "loop", "circuit breaker"),
+        "AI-OUT": ("output handling", "eval", "sql", "dangerouslysetinnerhtml"),
+        "AI-COST": ("max_tokens", "max_output_tokens", "quota", "unbounded"),
+        "AI-EVAL": ("eval", "promptfoo", "ragas", "deepeval", "regression"),
+        "INF-IMDS": ("imds", "imdsv2", "http_tokens", "metadata_options", "169.254.169.254"),
+        "INF-EGR": ("networkpolicy", "egress", "firewall"),
+        "INF-K8S": ("kubernetes", "runasnonroot", "allowprivilegeescalation", "securitycontext", "readinessprobe"),
+        "INF-CTR": ("dockerfile", "dockerignore", "non-root", "docker.sock", "privileged", "image"),
+        "INF-TF": ("terraform", "tfstate", "0.0.0.0/0", "iam", "public access", "encrypted"),
+        "MOB-": ("mobile", "asyncstorage", "securestore", "keychain", "cleartext", "deep link", "expo"),
+        "OPS-LOG": ("secret serialization", "repr=false", "exclude=true", "secretstr", "telemetry", "span", "pii", "redact"),
+        "OPS-BRK": ("circuit breaker", "retry", "graceful degradation", "fallback"),
+        "OPS-LEAK": ("listener", "interval", "cleanup", "stream", "memory leak"),
+        "TEST-": ("mock", "negative test", "failure path", "integration"),
         "SEO-CRAWL-": ("robots", "sitemap", "crawl"),
         "SEO-INDEX-": ("noindex", "index", "soft-404", "404", "meta robots"),
         "SEO-META-": ("metadata", "title", "description", "favicon"),
@@ -313,7 +378,8 @@ def _match_research_for_check(c: Dict, research_entries: List[Dict]) -> List[Dic
         "SEO-SEC-": ("http://", "https", "mixed content", "ssl", "tls"),
         "SEO-B-": ("probe seo", "probe browser", "runtime", "lighthouse", "playwright"),
         "CONTENT-": ("draft", "preview", "unpublished", "cms"),
-        "FE-PERF-": ("lcp", "cls", "cwv", "core web vitals", "image", "bundle"),
+        "FE-CACHE-": ("unstable_cache", "cache", "tenant", "revalidate", "rsc"),
+        "FE-PERF-": ("lcp", "cls", "cwv", "core web vitals", "image", "bundle", "waterfall", "barrel"),
         "FE-A11Y-001": ("alt", "alttext", "placeholder", "filename", "image"),
         "FE-A11Y-003": ("aria-label", "aria-expanded", "keyboard", "input", "label", "button", "onclick", "drawer", "a11y", "accessibility"),
         "FE-A11Y-002": ("html lang", "lang attribute", "wcag"),
@@ -331,11 +397,10 @@ def _match_research_for_check(c: Dict, research_entries: List[Dict]) -> List[Dic
         if explicit_ids:
             continue  # Entry explicitly targets different check IDs
         blob = f"{e.get('component', '')} {e.get('topic', '')} {e.get('findings', '')}".lower()
-        if c.get("domain") in ("content-seo", "frontend") or cid.startswith(("SEO-", "CONTENT-", "FE-")):
-            kws = next((v for pfx, v in seo_hint_map.items() if cid.startswith(pfx)), ())
-            if kws and any(k in blob for k in kws):
-                related.append(e)
-                continue
+        kws = next((v for pfx, v in domain_hint_map.items() if cid.startswith(pfx)), ())
+        if kws and any(k in blob for k in kws):
+            related.append(e)
+            continue
         comp_words = set(e.get("component", "").lower().replace("-", " ").replace("_", " ").split())
         if (comp_words & c_tokens) or (c.get("domain") == "payments" and "payment" in blob) or (c.get("domain") == "ai-ml" and "agent" in blob):
             related.append(e)
@@ -388,12 +453,17 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
     research_entries: List[Dict] = []
     threats: List[Dict] = []
     kb_patterns: List[Dict] = []
+    kb_guides: List[Dict] = []
+    kb_timeline: List[Dict] = []
     research_warning = ""
     if target and os.path.isdir(target):
         try:
             research_entries = read_existing_research(target).get("entries", [])
             threats = horizon_scan(target, discovery=ledger.get("discovery"))
-            kb_patterns = (retrieve_kb(target, focus=audit_focus, discovery=ledger.get("discovery")) or {}).get("patterns") or []
+            kb_res = retrieve_kb(target, focus=audit_focus, discovery=ledger.get("discovery")) or {}
+            kb_patterns = kb_res.get("patterns") or []
+            kb_guides = kb_res.get("guides") or []
+            kb_timeline = kb_res.get("timeline_rules") or []
         except OSError:  # intentional: research ledger is optional during audit review queue generation
             pass
         except ValueError as exc:
@@ -413,6 +483,12 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
            "", "| Dimension | Checks in queue |", "|---|---|"]
     for d, cnt in sorted(dim_counts.items()):
         out.append(f"| {d} | {cnt} |")
+    if kb_guides or kb_timeline:
+        out.append("")
+        if kb_guides:
+            out.append("Active Local RAG Guides: " + ", ".join(f"`{g['path']}`" for g in kb_guides[:5]))
+        if kb_timeline:
+            out.append("Active Standards Guardrails: " + ", ".join(f"`{r['id']}` ({r['effective_date']})" for r in kb_timeline[:5]))
     out += ["", "```", "python3 <SKILL_DIR>/scripts/igc.py record <ledger.json> --check <ID> --state PASS|ISSUE|NA|UNVERIFIED \\",
             "  --reasoning '<Classify as Genuine Issue or Meaningful Improvement; state practical impact and why it matters>' \\",
             "  --evidence 'path/to/file.ts:42::what this line shows' [--evidence ...] [--severity major --confidence high --kind issue|improvement]", "```", "",

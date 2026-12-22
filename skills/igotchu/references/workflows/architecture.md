@@ -9,8 +9,7 @@ more than needed, and when the simple option is not enough.
    requirements: functional needs, expected scale (numbers, not adjectives), latency/availability
    expectations, data consistency needs, team size and skills, deployment platform, budget, timeline,
    regulatory constraints. Unknown forces → ask (≤3 questions) or state assumptions.
-2. **Read the current architecture** (PROFILE, decisions/, entry points). A new choice must coexist
-   with what exists; migration cost is part of the decision.
+2. **Read the current architecture & stack constraints** (PROFILE, decisions/, entry points, and `igc.py kb-retrieve <repo> --focus all --query "<proposed choice>"`). A new choice must coexist with what exists; surface framework/database scaling traps and migration cost upfront.
 3. **Generate 2–3 real options**, always including "extend what we have" and the simplest workable
    option. Use references/topics/architecture-decisions.md for the standard trade-offs (monolith vs
    services, sync vs async, SQL vs document, caching, queues, SSR vs CSR, build vs buy, model hosting).

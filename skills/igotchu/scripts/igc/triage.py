@@ -12,6 +12,7 @@ from typing import Dict, List, Optional
 
 from .detectors import Ctx
 from .discover import discover
+from .kb import retrieve_kb
 from .util import Repo, is_test_path, run
 
 # category -> (path regex, added-line content regex, base risk, references, related checks)
@@ -126,22 +127,51 @@ def triage(root: str, files: Optional[List[str]] = None, base: Optional[str] = N
     depth = {"none": "skip", "low": "light", "medium": "standard", "high": "deep", "critical": "deep"}[risk]
     refs = sorted({r for c in cats for r in CATEGORIES.get(c, (None, None, None, [], []))[3]})
     checks = sorted({k for c in cats for k in CATEGORIES.get(c, (None, None, None, [], []))[4]})
+    kb_patterns: List[Dict] = []
+    kb_guides: List[Dict] = []
+    if files and depth != "skip":
+        disc = disc if "disc" in locals() else discover(root)
+        kb_data = retrieve_kb(root, focus="all", discovery=disc, query=" ".join(sorted(cats)), top_k=4, files=files)
+        kb_patterns = [
+            {
+                "id": p["id"],
+                "title": p["title"],
+                "checks": p.get("checks") or [],
+                "symptom": p.get("symptom", ""),
+                "probe_steps": (p.get("probe_steps") or [])[:2],
+                "false_positive_guard": p.get("false_positive_guard", ""),
+            }
+            for p in (kb_data.get("patterns") or [])
+        ]
+        kb_guides = [
+            {"slug": g["slug"], "path": g["path"], "title": g["title"]}
+            for g in (kb_data.get("guides") or [])[:3]
+        ]
     return {"files": files, "categories": cats, "risk": risk, "reasons": reasons, "review_depth": depth,
-            "load_references": refs, "related_checks": checks, "quick_findings": findings}
+            "load_references": refs, "related_checks": checks, "quick_findings": findings,
+            "kb_patterns": kb_patterns, "kb_guides": kb_guides}
 
 
 def summarize(t: Dict) -> str:
     if not t["files"]:
         return "No changed files detected (pass --files or --base)."
-    L = [f"Risk: {t['risk'].upper()}  → review depth: {t['review_depth']}"]
+    L = [f"Risk: {t['risk'].upper()}  -> review depth: {t['review_depth']}"]
     for r in t["reasons"]:
         L.append(f"  ! {r}")
     for c, fs in sorted(t["categories"].items()):
-        L.append(f"  {c}: {', '.join(fs[:6])}{' …' if len(fs) > 6 else ''}")
+        L.append(f"  {c}: {', '.join(fs[:6])}{' ...' if len(fs) > 6 else ''}")
     if t["load_references"]:
         L.append("Load references: " + ", ".join(t["load_references"]))
+    if t.get("kb_guides"):
+        L.append("Local KB guides: " + ", ".join(g["path"] for g in t["kb_guides"]))
     if t["related_checks"]:
         L.append("Related checks: " + ", ".join(t["related_checks"]))
+    if t.get("kb_patterns"):
+        L.append(f"Local RAG patterns ({len(t['kb_patterns'])}):")
+        for p in t["kb_patterns"]:
+            L.append(f"  - [{p['id']}] {p['title']}")
+            if p.get("false_positive_guard"):
+                L.append(f"    Guard: {p['false_positive_guard']}")
     if t["quick_findings"]:
         L.append(f"Deterministic findings in changed files ({len(t['quick_findings'])}):")
         for f in t["quick_findings"][:25]:

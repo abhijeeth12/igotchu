@@ -18,4 +18,11 @@ Now follow this workflow exactly:
 
 Audit variant for this command: **focus=all, depth=hard (pass `--depth hard` to igc.py audit)**.
 
+## Autonomous Hard-Audit Execution
+
+Execute the complete pipeline end-to-end in an isolated sub-agent (when supported) with deep verification:
+1. Run `igc.py init <repo>` if `.igotchu/` is missing, then run `igc.py kb-retrieve <repo> --focus all --top-k 12` and `igc.py research-plan <repo> --focus all --depth hard --init-audit-dir <out_dir>`.
+2. Dispatch targeted `search_web` queries from `research-plan.md` across all 7 layers, run domain cross-layer probes, record via `igc.py research`, and close gaps with `igc.py research-verify <out_dir> <repo>`.
+3. Run `igc.py audit <repo> --focus all --depth hard --online`, work all `review-queue.md` checks, `verify`, run independent `igc-verifier` challenge on every item in `challenge.md`, re-verify, `coverage`, and `report`.
+
 Request: $ARGUMENTS

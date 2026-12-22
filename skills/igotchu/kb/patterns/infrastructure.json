@@ -1,0 +1,120 @@
+{
+  "schema_version": "1",
+  "patterns": [
+    {
+      "id": "PAT-INF-GHA-AGENTIC-PWN-REQUEST",
+      "title": "GitHub Actions pull_request_target fork checkout, env intermediary expression injection, and agentic prompt hijacking",
+      "domains": ["supply-chain", "security", "infrastructure"],
+      "checks": ["SC-CI-002", "SC-CI-004", "SC-CI-003"],
+      "stacks": ["github-actions"],
+      "signals": ["github_actions", "ci"],
+      "file_triggers": [".github/workflows/", "action.yml", "action.yaml"],
+      "require_any": {"signals": ["github_actions", "ci"]},
+      "severity": "blocker",
+      "symptom": "Workflows triggered by external PR/comment events (`pull_request_target`, `issue_comment`, `workflow_run`) become remote code execution / token exfiltration vectors when they check out fork head code, interpolate `${{ github.event.* }}` into `run:` or pass untrusted fields through `env:` into unquoted shells/AI agent actions (including PR-modified CLAUDE.md/AGENTS.md or `./.github/actions`), or run AI actions with `--yolo`/`Bash(*)`.",
+      "probe_steps": [
+        "Map every workflow trigger exposed to external contributors (`pull_request_target`, `issue_comment`, `pull_request_review_comment`, `workflow_run`) and trace fork `actions/checkout` refs and loaded repo config/local actions.",
+        "Trace all `${{ github.event.* }}` values both inline inside `run:` and indirectly through `env:` mappings consumed by scripts or AI action prompts; confirm top-level/job `permissions:` are explicitly narrowed (`contents: read` by default)."
+      ],
+      "search_queries": [
+        "site:securitylab.github.com keeping your github actions and workflows secure preventing pwn requests",
+        "GitHub Actions AI agent workflow pull_request_target env intermediary prompt injection StepSecurity"
+      ],
+      "false_positive_guard": "Only report CI injection risks exploitable by external contributors without write access; ignore `workflow_dispatch`-only inputs or protected-branch `push`-only workflows unless untrusted artifacts are downloaded.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/", "https://docs.github.com/en/actions/security-for-github-actions"]
+    },
+    {
+      "id": "PAT-INF-GHA-SHA-AND-PROVENANCE",
+      "title": "Mutable GitHub Actions tags, excessive GITHUB_TOKEN scope, and missing release provenance",
+      "domains": ["supply-chain", "infrastructure"],
+      "checks": ["SC-CI-001", "SC-CI-003", "SC-PROV-002", "SC-DEP-005"],
+      "stacks": ["github-actions"],
+      "signals": ["github_actions", "ci"],
+      "file_triggers": [".github/workflows/", ".npmrc", "pip.conf"],
+      "require_any": {"signals": ["github_actions", "ci"]},
+      "severity": "major",
+      "symptom": "Pinning third-party GitHub Actions to floating `@v4` or `@main` refs lets upstream tag hijacking execute inside CI with repo secrets; omitting `permissions:` leaves elevated token scopes; release workflows pushing npm/PyPI/Docker artifacts without SLSA/npm provenance (`id-token: write` + `--provenance`) lack build integrity.",
+      "probe_steps": [
+        "Verify third-party `uses:` steps pin full 40-char commit SHAs (even first-party actions should avoid mutable branches when secrets are present).",
+        "Check publish/release jobs for OIDC trusted publishing / provenance attestation and inspect `.npmrc`/`pip.conf` for scoped internal package namespace protection against dependency confusion."
+      ],
+      "search_queries": [
+        "site:docs.github.com/en/actions/security-for-github-actions security hardening using third-party actions pin commit SHA",
+        "site:slsa.dev/spec/v1.2 provenance npm publish --provenance GitHub Actions id-token"
+      ],
+      "false_positive_guard": "Only expect release provenance attestations (`SC-PROV-002`) in repositories that publish packages, containers, or downloadable release artifacts.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions", "https://slsa.dev/spec/v1.2/"]
+    },
+    {
+      "id": "PAT-INF-DOCKER-LAYER-ROOT-AND-SECRETS",
+      "title": "Container images running as root, leaking .env via COPY ., and exposing secrets in image layers/history",
+      "domains": ["infrastructure", "security"],
+      "checks": ["INF-CTR-001", "INF-CTR-002", "INF-CTR-003", "INF-CTR-004"],
+      "stacks": ["docker"],
+      "signals": ["docker"],
+      "file_triggers": ["Dockerfile", "Containerfile", "docker-compose", "compose.y", ".dockerignore"],
+      "require_any": {"signals": ["docker"]},
+      "severity": "blocker",
+      "symptom": "Omitting `USER` runs containers as UID 0; copying files (`COPY . .`) without a `.dockerignore` excluding `.env` and `.git` bakes secrets into base layers even if later deleted; passing secrets via `ARG`/`ENV` persists plaintext values in `docker history` metadata; compose mounts of `/var/run/docker.sock` or `privileged: true` grant host root.",
+      "probe_steps": [
+        "Check the final runtime stage of every Dockerfile for a non-root `USER` (or `:nonroot` distroless/Chainguard base), pinned image tags/digests, and absence of `ENV`/`ARG` secrets.",
+        "Confirm `.dockerignore` excludes `.env*`, `.git`, private keys, and inspect `docker-compose*.yml` for `privileged: true`, `network_mode: host`, or `docker.sock` binds."
+      ],
+      "search_queries": [
+        "site:docs.docker.com/build/building/best-practices/ multi-stage USER non-root mount=type=secret dockerignore",
+        "OWASP Docker Security Cheat Sheet image history secrets docker.sock"
+      ],
+      "false_positive_guard": "In multi-stage Dockerfiles, earlier build stages running as root or using non-final build tools are acceptable when only compiled artifacts are copied into a non-root final stage.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://docs.docker.com/build/building/best-practices/", "https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html"]
+    },
+    {
+      "id": "PAT-INF-K8S-SECURITY-AND-EGRESS",
+      "title": "Kubernetes workloads omitting pod SecurityContext restrictions, probes, resource bounds, and egress NetworkPolicy",
+      "domains": ["infrastructure", "security", "operations"],
+      "checks": ["INF-K8S-001", "INF-K8S-002", "INF-K8S-003", "INF-EGR-001"],
+      "stacks": ["kubernetes", "helm"],
+      "signals": ["kubernetes"],
+      "file_triggers": ["k8s/", "kubernetes/", "helm/", "deployment.y", "networkpolicy"],
+      "require_any": {"signals": ["kubernetes"]},
+      "severity": "major",
+      "symptom": "Kubernetes deployments without `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: ['ALL']`, resource limits, and readiness probes allow container escape/noisy-neighbor OOMs and dropped rollout traffic; omitting `NetworkPolicy` egress rules permits SSRF/lateral access to cloud metadata and internal services.",
+      "probe_steps": [
+        "Inspect Deployment/StatefulSet/DaemonSet/Pod/Helm templates for Pod & Container `securityContext`, `resources.requests` + `limits`, and `readinessProbe`/`livenessProbe`.",
+        "Check for `kind: NetworkPolicy` restricting pod egress (blocking `169.254.169.254/32` and unapproved namespaces) and confirm `automountServiceAccountToken: false` where pods do not call the K8s API."
+      ],
+      "search_queries": [
+        "site:kubernetes.io/docs/concepts/security/pod-security-standards/ restricted runAsNonRoot allowPrivilegeEscalation drop ALL",
+        "site:kubernetes.io/docs/concepts/services-networking/network-policies/ egress deny cloud metadata"
+      ],
+      "false_positive_guard": "Check Helm `values.yaml` defaults and Kustomize base patches before flagging an individual overlay manifest for missing securityContext fields.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://kubernetes.io/docs/concepts/security/pod-security-standards/"]
+    },
+    {
+      "id": "PAT-INF-TF-IMDSV2-STATE-IAM",
+      "title": "Terraform infrastructure missing IMDSv2 enforcement, state locking, bucket public blocks, and scoped IAM",
+      "domains": ["infrastructure", "security"],
+      "checks": ["INF-IMDS-001", "INF-TF-001", "INF-TF-002", "INF-TF-003", "INF-TF-004", "INF-IAM-001"],
+      "stacks": ["terraform"],
+      "signals": ["terraform"],
+      "file_triggers": [".tf", ".tfvars", ".tfstate"],
+      "require_any": {"signals": ["terraform"]},
+      "severity": "blocker",
+      "symptom": "EC2 instances/launch templates lacking `metadata_options { http_tokens = \"required\" }` expose IAM role credentials via IMDSv1 SSRF; committed `.tfstate` or unencrypted S3/RDS/EBS resources leak production secrets; wildcard `Action = \"*\"` / `0.0.0.0/0` ingress on admin/DB ports opens public blast radius.",
+      "probe_steps": [
+        "Inspect all `aws_instance` / `aws_launch_template` blocks for `metadata_options` with `http_tokens = \"required\"` and `http_put_response_hop_limit = 1` (for host-only pods).",
+        "Audit remote backend configuration (`backend \"s3\"` / `cloud {}`), `aws_s3_bucket_public_access_block`, DB/storage encryption, ingress CIDR/port ranges, and IAM policy statements."
+      ],
+      "search_queries": [
+        "site:registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/instance metadata_options http_tokens required IMDSv2",
+        "site:developer.hashicorp.com/terraform/language/backend remote state locking best practices"
+      ],
+      "false_positive_guard": "Security group rules restricted to an explicit VPC CIDR or upstream ALB security_group_id are NOT public ingress; check `cidr_blocks` vs `source_security_group_id` before flagging INF-TF-001.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html"]
+    }
+  ]
+}

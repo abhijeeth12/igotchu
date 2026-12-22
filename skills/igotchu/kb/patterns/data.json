@@ -1,0 +1,142 @@
+{
+  "schema_version": "1",
+  "patterns": [
+    {
+      "id": "PAT-DATA-POSTGRES-RLS-PERF",
+      "title": "PostgreSQL RLS per-row auth.uid() evaluation and unhardened SECURITY DEFINER helpers",
+      "domains": ["data", "security"],
+      "checks": ["SEC-MT-001", "DATA-IDX-001", "DATA-QUERY-001", "DATA-SCHEMA-001"],
+      "stacks": ["pg", "postgres", "psycopg2", "psycopg", "asyncpg", "@supabase/supabase-js", "@supabase/ssr", "prisma", "drizzle-orm"],
+      "signals": ["database", "migrations"],
+      "file_triggers": [".sql", "migrations", "supabase", "rls", "policy"],
+      "require_any": {"signals": ["database"], "triggers": [".sql", "supabase", "policy"]},
+      "severity": "major",
+      "symptom": "Row-Level Security policies writing `auth.uid() = user_id` directly re-evaluate the initPlan/function for every row; wrapping it as `(select auth.uid()) = user_id` allows single per-statement evaluation. Meanwhile SECURITY DEFINER helper functions without `SET search_path = ''` and `REVOKE EXECUTE FROM PUBLIC` risk privilege escalation.",
+      "probe_steps": [
+        "Grep SQL migrations and schema scripts for `CREATE POLICY` and check whether `auth.uid()` / `auth.jwt()` / `current_setting(...)` is wrapped in `(select ...)` and indexed on policy columns.",
+        "Inspect any `SECURITY DEFINER` function for explicit `SET search_path = ''`, identity verification inside the body, and restricted schema/execute grants."
+      ],
+      "search_queries": [
+        "site:supabase.com/docs/guides/database/postgres/row-level-security rls-performance-recommendations select auth.uid",
+        "site:postgresql.org/docs/current/sql-createfunction.html SECURITY DEFINER search_path"
+      ],
+      "false_positive_guard": "Only flag RLS optimization when row-level policies exist on application tables (not tiny single-row config tables) and auth.uid()/current_setting is unwrapped.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://supabase.com/docs/guides/database/postgres/row-level-security", "https://www.postgresql.org/docs/current/sql-createfunction.html"]
+    },
+    {
+      "id": "PAT-DATA-FK-AND-NULL-UNIQUENESS",
+      "title": "PostgreSQL missing automatic foreign-key indexes and NULL-permissive UNIQUE constraints",
+      "domains": ["data", "backend"],
+      "checks": ["DATA-IDX-001", "DATA-SCHEMA-001"],
+      "stacks": ["pg", "postgres", "prisma", "drizzle-orm", "sqlalchemy", "alembic", "django"],
+      "signals": ["database", "migrations"],
+      "file_triggers": ["schema.prisma", ".sql", "models.py", "schema.ts", "migrations"],
+      "require_any": {"signals": ["database"]},
+      "severity": "major",
+      "symptom": "Unlike primary keys and UNIQUE constraints, PostgreSQL and Prisma do not auto-index referencing foreign key columns (causing sequential scans on joins and ON DELETE parent cascades). Separately, standard SQL UNIQUE allows duplicate rows with NULL unless `UNIQUE NULLS NOT DISTINCT` (PG15+) is used.",
+      "probe_steps": [
+        "Inspect Prisma `@relation(fields: [...])`, SQL `REFERENCES`, Drizzle `.references(...)`, and SQLAlchemy `ForeignKey(...)` definitions to confirm explicit indexes on FK columns.",
+        "Verify multi-column or nullable UNIQUE constraints and check whether case-insensitive columns (email) enforce expression uniqueness (`CREATE UNIQUE INDEX ON tbl (LOWER(email))`)."
+      ],
+      "search_queries": [
+        "site:postgresql.org/docs/current/ddl-constraints.html foreign key index UNIQUE NULLS NOT DISTINCT",
+        "site:prisma.io/docs/orm/prisma-schema/data-model/indexes relationMode index foreign key"
+      ],
+      "false_positive_guard": "Do not flag FK columns that are already the leftmost column of a declared composite primary key, `@@index`, or `@@unique` constraint.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://www.postgresql.org/docs/current/ddl-constraints.html"]
+    },
+    {
+      "id": "PAT-DATA-N-PLUS-ONE-AND-UNBOUNDED",
+      "title": "ORM lazy-loading N+1 inside loops, serializer methods, and unbounded .all()/OFFSET scans",
+      "domains": ["data", "backend"],
+      "checks": ["DATA-QUERY-001", "BE-PAGE-001", "DATA-QUERY-002"],
+      "stacks": ["prisma", "drizzle-orm", "sqlalchemy", "django", "djangorestframework", "typeorm", "sequelize"],
+      "signals": ["database", "http_server"],
+      "file_triggers": ["serializers.py", "views.py", "routes", "services", "repositories"],
+      "require_any": {"signals": ["database"]},
+      "severity": "major",
+      "symptom": "Template loops, DRF SerializerMethodFields, GraphQL field resolvers, or async map handlers lazily traverse relations without `select_related`/`prefetch_related`/`include`, multiplying DB round-trips per item; meanwhile `.findMany()` / `.objects.all()` without `take`/`limit` or deep `OFFSET` scans exhaust worker memory and CPU.",
+      "probe_steps": [
+        "Trace view/route queryset construction through serializer fields and template loops to confirm eager loading (`select_related`/`prefetch_related`/`include`/`with`).",
+        "Confirm public list endpoints enforce hard upper page-size bounds and use keyset/cursor pagination instead of unbounded `OFFSET` on large tables."
+      ],
+      "search_queries": [
+        "site:docs.djangoproject.com/en/stable/ref/models/querysets/ select_related prefetch_related N+1",
+        "cursor keyset pagination vs offset postgres performance index"
+      ],
+      "false_positive_guard": "Verify the loop iterates over a variable collection on a request/worker path rather than tiny static config (<10 rows) or an internal admin-only script already annotated/prefetched.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://docs.djangoproject.com/en/stable/topics/db/optimization/"]
+    },
+    {
+      "id": "PAT-DATA-POOLING-AND-TIMEOUTS",
+      "title": "Serverless/worker connection pool exhaustion, PgBouncer prepared-statement failure, and missing statement timeouts",
+      "domains": ["data", "backend", "operations"],
+      "checks": ["DATA-POOL-001", "DATA-VAC-001"],
+      "stacks": ["pg", "postgres", "prisma", "drizzle-orm", "sqlalchemy", "psycopg2", "asyncpg"],
+      "signals": ["database"],
+      "file_triggers": ["db.", "database.", "prisma", "pool", "settings.py", "alembic"],
+      "require_any": {"signals": ["database"]},
+      "severity": "major",
+      "symptom": "Instantiating ORM clients inside serverless request handlers opens unbounded DB connections per lambda; external PgBouncer/Supavisor transaction pooling breaks auto-prepared statements (`prepared_statement already exists`); omitting statement_timeout / idle_in_transaction_session_timeout allows stalled queries to hold locks until pool exhaustion.",
+      "probe_steps": [
+        "Inspect DB client initialization for module-level singleton reuse (`globalThis` in Next.js dev), explicit `max` / `pool_size` / `max_overflow` bounds, and `statement_timeout` configuration.",
+        "When PostgreSQL transaction poolers (PgBouncer, Supabase pooler port 6543, RDS Proxy) appear, check `prepare: false` / `?pgbouncer=true` and verify no session-scoped temp tables or advisory locks are held."
+      ],
+      "search_queries": [
+        "site:prisma.io/docs pgbouncer prepared statements connection_limit serverless",
+        "site:postgresql.org/docs/current/runtime-config-client.html statement_timeout idle_in_transaction_session_timeout"
+      ],
+      "false_positive_guard": "Notice that SQLite (`better-sqlite3`, `sqlite3`) does not use TCP connection pooling; do not require PgBouncer or network pool limits on embedded file databases.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://www.postgresql.org/docs/current/runtime-config-client.html"]
+    },
+    {
+      "id": "PAT-DATA-LOCK-SAFE-MIGRATIONS",
+      "title": "Production schema migrations acquiring AccessExclusiveLock or performing non-concurrent table rewrites",
+      "domains": ["data", "operations"],
+      "checks": ["DATA-MIG-001", "DATA-MIG-002", "DATA-MIG-005"],
+      "stacks": ["alembic", "prisma", "drizzle-orm", "django", "pg", "postgres"],
+      "signals": ["migrations", "database"],
+      "file_triggers": ["migrations/", ".sql", "alembic/"],
+      "require_any": {"signals": ["migrations"]},
+      "severity": "major",
+      "symptom": "`ALTER TABLE` / `SET NOT NULL` / `ALTER COLUMN TYPE` / `CREATE INDEX` without `CONCURRENTLY` / `ADD FOREIGN KEY` without `NOT VALID` queue behind long queries under AccessExclusiveLock, blocking all concurrent reads and writes across live traffic unless bounded with `lock_timeout` and expand/contract rollout.",
+      "probe_steps": [
+        "Inspect migration SQL and Alembic/Django Python ops (ignoring downgrade/down methods) for non-concurrent indexes on existing tables, FK constraints without NOT VALID + VALIDATE CONSTRAINT, type rewrites, and missing `SET lock_timeout`.",
+        "Confirm column/table drops or renames follow expand-and-contract across two deploys so running application instances never query missing columns."
+      ],
+      "search_queries": [
+        "site:postgresql.org/docs/current/sql-createindex.html CONCURRENTLY lock_timeout NOT VALID",
+        "zero downtime postgres migration expand contract NOT VALID VALIDATE CONSTRAINT"
+      ],
+      "false_positive_guard": "Creating an index or FK on a brand-new table created in the very same migration file acquires no live contention; suppress DATA-MIG-002 on newly created tables.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://www.postgresql.org/docs/current/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY"]
+    },
+    {
+      "id": "PAT-DATA-RMW-LOST-UPDATE",
+      "title": "Read-modify-write concurrency races on balances, inventory, quotas, and state transitions",
+      "domains": ["data", "backend", "payments"],
+      "checks": ["DATA-RACE-001", "BE-CONC-001", "PAY-INV-001", "BE-TXN-001"],
+      "signals": ["database", "payments"],
+      "file_triggers": ["wallet", "balance", "credit", "inventory", "stock", "quota", "coupon", "checkout", "order"],
+      "require_any": {"signals": ["database"]},
+      "severity": "blocker",
+      "symptom": "Fetching `row.balance` / `item.stock` / `coupon.uses` in application memory, checking `>= requested`, computing the new value in JS/Python, and writing `SET balance = newBalance` lets concurrent requests double-spend, oversell stock, or double-redeem coupons.",
+      "probe_steps": [
+        "Search payment, credit, quota, inventory, and status-transition paths for SELECT/findUnique followed by arithmetically updated values passed to update() without WHERE guard, SELECT FOR UPDATE, SERIALIZABLE isolation, or optimistic version column.",
+        "Confirm multi-table balance/order/ledger writes execute inside one transaction boundary."
+      ],
+      "search_queries": [
+        "site:postgresql.org/docs/current/transaction-iso.html lost update anomaly SELECT FOR UPDATE atomic increment",
+        "Prisma atomic increment decrement transaction concurrency race condition"
+      ],
+      "false_positive_guard": "Skip if the update uses atomic SQL/ORM operators (`decrement`/`increment` paired with an atomic `WHERE balance >= amount` condition, row lock, or `SKIP LOCKED` queue worker).",
+      "verified_at": "2026-12-22",
+      "sources": ["https://www.postgresql.org/docs/current/transaction-iso.html"]
+    }
+  ]
+}

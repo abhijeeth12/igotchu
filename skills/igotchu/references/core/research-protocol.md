@@ -82,33 +82,37 @@ If any of these conditions cannot be established from repository evidence, the i
 Igotchu combines **local structured retrieval** (`igc.py kb-retrieve`, under `skills/igotchu/kb/`) with **targeted external research** (`search_web` / `WebSearch`). Local RAG prevents agents from rediscovering known framework traps or pushing outdated myths, while external research validates version-specific behaviors and novel third-party integrations.
 
 ### Step A: Retrieve Local Context First
-1. Run `python3 SKILL_DIR/scripts/igc.py kb-retrieve <repo> --focus <all|seo|security>` (also written to `<audit_dir>/research/kb-context.md` by `research-plan --init-audit-dir`).
-2. Read the retrieved Pattern Cards, Framework Guides, and `kb/standards/seo-timeline.json` deprecation guardrails before searching the web.
+1. Run `python3 SKILL_DIR/scripts/igc.py kb-retrieve <repo> --focus <all|security|release|seo|domain>` (also written to `<audit_dir>/research/kb-context.md` by `research-plan --init-audit-dir`).
+2. Read the retrieved Pattern Cards, Framework Guides (`kb/frameworks/*.md`), and dated Standards Timelines (`kb/standards/*.json`) before searching the web so known footguns, timeline changes, and false-positive guards shape the investigation.
 
-### Step B: Formulate Concrete Search Queries Beyond `package.json`
-Use exact dependency names, major versions, API endpoint constants (`lib/constants.*`, `lib/shopify/*`), config flags (`next.config.*`, `astro.config.*`), and content directories (`content/`, `contentlayer.config.*`) listed in `research-plan.md`:
-- **Framework metadata / routing:** `site:nextjs.org/docs "Next.js 16" metadataBase sitemap robots proxy` or `site:docs.astro.build "@astrojs/sitemap" filter serialize lastmod trailingSlash`
-- **API & endpoint constants:** When constants/SDK clients contain dated paths like `/api/2023-01/graphql.json` or `dangerouslyAllowSVG`, query `site:shopify.dev/docs/api/usage/versioning "<version>" storefront api deprecation` or `site:nextjs.org/docs/app/api-reference/next-config-js/images`.
-- **Content / MDX corpora & schema specs:** `site:developers.google.com/search/docs/appearance/structured-data/product AggregateOffer offerCount lowPrice`, `site:nextjs.org/docs/app/building-your-application/configuring/mdx`, or `site:next-intl.dev "sitemap" OR "alternates" OR "localePrefix" SEO hreflang`.
-- **WAF / accessibility / CWV current rules:** `site:docs.arcjet.com "detectBot" "CATEGORY:SEARCH_ENGINE" AI crawlers`, `site:www.w3.org/WAI/WCAG22 non-text content alt filename placeholder input label`, or `site:www.w3.org/WAI/ARIA/apg disclosure aria-expanded pattern`.
+### Step B: Formulate Domain-Targeted Search Queries Beyond `package.json`
+Use exact dependency versions, route/middleware boundaries, SQL/ORM files, workflow YAML triggers, Terraform blocks, Stripe/MCP modules, and content directories surfaced in `research-plan.md`:
+- **Security & Auth:** `site:cheatsheetseries.owasp.org JWT algorithm confusion session fixation HttpOnly`, `site:nextjs.org/docs/app/guides/authentication server actions authorization Zod`, or SSRF custom dialer DNS-rebinding docs.
+- **Data, Postgres & ORMs:** `site:postgresql.org/docs/current/ CONCURRENTLY NOT VALID lock_timeout SELECT FOR UPDATE`, `site:supabase.com/docs/guides/database/postgres/row-level-security select auth.uid SECURITY DEFINER`, or `site:prisma.io/docs pgbouncer prepared statements connection_limit`.
+- **Payments & Webhooks:** `site:docs.stripe.com/checkout/fulfillment checkout.session.completed async_payment_succeeded constructEvent idempotency` and API version/deprecated `payment_method_types` guides.
+- **AI, RAG & MCP Tools:** `site:genai.owasp.org OWASP LLM Top 10 prompt injection excessive agency vector RAG`, `site:modelcontextprotocol.io/specification tool permissions path traversal consent`, and `site:pytorch.org/docs/stable/generated/torch.load.html weights_only`.
+- **CI/CD & Cloud Infrastructure:** `site:securitylab.github.com pull_request_target env intermediary expression injection`, `site:registry.terraform.io/providers/hashicorp/aws metadata_options http_tokens required IMDSv2`, `site:kubernetes.io/docs/concepts/security/pod-security-standards/ restricted NetworkPolicy egress`.
+- **Backend & Mobile:** `site:fastapi.tiangolo.com async blocking calls run_in_threadpool`, `site:mas.owasp.org MASTG SecureStore cleartext deep links`, and `site:docs.expo.dev/guides/authentication/`.
+- **SEO & Accessibility (when public/UI applies):** `site:nextjs.org/docs "Next.js 16" metadataBase sitemap robots proxy`, `site:docs.astro.build "@astrojs/sitemap" trailingSlash`, `site:developers.google.com/search/docs/appearance/structured-data/product AggregateOffer`, `site:docs.arcjet.com "detectBot"`, and `site:www.w3.org/WAI/ARIA/apg/patterns/`.
 
 ### Step C: Prioritize Sources & Filter Outdated Advice
-1. **Priority 1:** Official standards and vendor docs (`developers.google.com/search/docs`, `bing.com/webmasters`, `rfc-editor.org`, `schema.org`, `ogp.me`, `platform.openai.com/docs/bots`, `shopify.dev/docs`, `nextjs.org/docs`, `docs.astro.build`, `w3.org/WAI`).
-2. **Priority 2:** Official GitHub issues, changelogs, and engineering postmortems (`web.dev`, vendor release notes) to spot subtle mechanisms or unmaintained libraries (e.g. `contentlayer`).
-3. **Reject / down-rank:** Undated SEO listicles, agency content farms, and claims contradicting `kb/standards/seo-timeline.json` (for example: FID instead of INP, `rel="next/prev"`, `HowTo`/`Sitelinks Searchbox`/`FAQPage` rich results, arbitrary 50-60/140-160 character cutoffs, or `llms.txt` ranking claims).
+1. **Priority 1:** Official specs and vendor documentation (`owasp.org`, `csrc.nist.gov`, `postgresql.org/docs`, `supabase.com/docs`, `docs.stripe.com`, `modelcontextprotocol.io`, `kubernetes.io/docs`, `securitylab.github.com`, `registry.terraform.io`, `mas.owasp.org`, `developers.google.com/search/docs`, `nextjs.org/docs`, `w3.org/WAI`).
+2. **Priority 2:** Official release notes, GitHub Security Advisories (GHSA/OSV), and engineering postmortems explaining subtle failure modes or unmaintained packages.
+3. **Reject / down-rank:** Undated blogs, listicles, and claims contradicting `kb/standards/*.json` timelines (for example: pre-2025 PyTorch `torch.load` defaults, legacy Stripe global `stripe.api_key` or `payment_method_types` recommendations, FlashList v1 `estimatedItemSize` warnings on v2, FID instead of INP, `llms.txt` ranking claims, or retired `HowTo`/`FAQPage` rich results).
 
 ### Step D: Follow References & Connect Findings to Code (3-Hop Loop)
 1. **Search** using a version, API-constant, or symbol-specific query from `research-plan.md`.
-2. **Traverse (3-hop documentation traversal):** Follow the primary spec page -> follow linked caveat/versioning/required-property tables (e.g. `AggregateOffer.offerCount`, Shopify versioning quarterly sunset table, W3C WCAG accessible name rules) -> confirm current dates and requirements.
-3. **Verify in local code and close the feedback loop:** Inspect the exact config, constants, MDX corpus, and UI component files in the repo, record every verified conclusion with `igc.py research ... --checks "<CHECK-IDs>"` (or `--out-of-catalog --umbrella-check "<CHECK-ID>"`), and confirm `igc.py research-verify` returns `COMPLETE`. Unverifiable runtime items stay `BLOCKED` or `--finding-status external-recommendation`.
+2. **Traverse (3-hop documentation traversal):** Follow the primary spec page -> follow linked caveat/versioning/deprecation/required-property tables (for example: `AggregateOffer.offerCount`, Shopify quarterly sunset dates, Stripe `async_payment_succeeded`, PgBouncer session vs transaction limits, PEP 706 `tarfile` filter) -> confirm current dates and constraints.
+3. **Verify in local code & reject false positives:** Trace from untrusted entry point to sink (never flag server-controlled config URLs, parameterized ORM filters, `workflow_dispatch`-only CI inputs, or centrally authed routes). Record verified conclusions via `igc.py research ... --checks "<CHECK-IDs>"` (or `--out-of-catalog --umbrella-check "<CHECK-ID>"`), and confirm `igc.py research-verify` returns `COMPLETE`. Unverifiable runtime items stay `BLOCKED` or `--finding-status external-recommendation`.
 
 ### Step E: Run Repo-Grounded Cross-Layer Correlation Probes
-Always execute every repo-relevant probe generated in `research-plan.md` across intersecting layers:
-1. **API Constants & Configs x Deprecation / Rendering:** Check `lib/constants.*`, `lib/*`, and `next.config.*` / `astro.config.*` for expired/retired API dates (`/api/2023-01/...`), `dangerouslyAllowSVG` without strict Content-Security-Policy, or unaligned `trailingSlash`.
-2. **Content / MDX Corpus x Duplication & Links:** Inspect `content/**/*.mdx` / `src/content/**` for copy-pasted placeholder bodies, Lorem Ipsum in legal pages (`/privacy`, `/terms`), duplicate frontmatter titles, broken internal `<Card href>` / markdown links, and disabled `DocsPager` items.
-3. **Structured Data x Active UI & Social Previews:** Compare SSR Product/Article JSON-LD (`AggregateOffer` missing `offerCount`/`lowPrice`, `maxVariantPrice` vs selected UI variant price, hardcoded global author) against visible JSX copy, and hash `opengraph-image.*` assets across route groups for unintended duplicates.
-4. **Accessibility Beyond Tag Presence:** Verify `<Image alt>` never falls back to `'Image'` placeholders or raw filenames, `.map()` loops do not emit identical static `aria-label` attributes, search `<input placeholder>` elements have explicit `<label>` or `aria-label`, mobile drawer buttons expose `aria-expanded`, and headings do not skip hierarchy levels (`<h1> -> <h3>` in sidebars).
-5. **Conditional Stack Probes:** Run i18n body parity (`[locale]` literal copy vs `t(...)`), WAF middleware (`detectBot` / rate limit vs AI search bots), and error/streaming probes (`notFound()` inside `<Suspense>`, custom `404` / `not-found.tsx`, `http://localhost:3000` `metadataBase` fallbacks) whenever those components exist.
+Execute every repo-relevant probe generated in `research-plan.md` across intersecting layers:
+1. **Auth Boundary x Entrypoints, Middleware & Server Actions:** Map global middleware/decorators/ORM managers first, then trace `:id` handlers and `'use server'` mutations for object ownership and Zod/Pydantic validation.
+2. **Schema/Migrations x Pooling & Concurrency:** Correlate SQL/ORM migrations (`CONCURRENTLY`, `NOT VALID`, `lock_timeout`) and RLS (`(select auth.uid())`, `SECURITY DEFINER SET search_path = ''`) against connection pool bounds and read-modify-write balance updates.
+3. **Payments/Webhooks x Body Parsers & Fulfillment:** Confirm raw bytes reach `constructEvent` before JSON parsing, check `async_payment_succeeded` + `payment_status`, deterministic retry idempotency keys, and minor-unit arithmetic.
+4. **AI/MCP Tools x Tenant RAG & Serialization Sinks:** Trace agent/MCP tool arguments into FS/shell/HTTP sinks, check vector retrieval tenant ACL filters and `maxSteps`/`recursion_limit`, and trace credential holders (`repr=False`, `exclude=True`, `SecretStr`) into logs and OTel/Sentry spans.
+5. **CI/CD & Infra x Threat Model:** Trace `pull_request_target`/`issue_comment` through `env:` into shells/AI prompts, verify action SHA pinning, container `USER`/`.dockerignore`/compose `docker.sock`, K8s `NetworkPolicy`, and Terraform `IMDSv2`.
+6. **Public Frontend/Content SEO & A11y (when applicable):** Execute API constant deprecation checks, MDX corpus deduplication/broken-link checks, Product JSON-LD vs UI variant price checks, streaming `notFound()` soft-404 probes, and deep WCAG 2.2 accessibility inspection.
 
 ---
 
@@ -130,7 +134,9 @@ Before concluding Phase 2 and proceeding to deterministic audit execution:
    - Every discovered route entry point has received authorization and input validation analysis.
    - Every datastore/migration has received concurrency, indexing, connection pooling, and migration safety analysis.
    - Every external client or webhook has received signature, timeout, and graceful fallback analysis.
-   - Frontend UI codebases (when present) have received SSR/hydration, bundle performance, accessibility, and responsive UX research.
+   - Every AI agent, MCP tool, or RAG store has received prompt-injection, tool-boundary, and tenant-isolation analysis.
+   - Every CI workflow, container, Kubernetes manifest, and Terraform configuration has received workflow-injection, IMDSv2, and IAM/egress analysis.
+   - Frontend UI codebases (when present and focus != `security`) have received SSR/hydration, bundle performance, accessibility, and responsive UX research.
    - Public content sites (only when `content_site` is confirmed strong, never internal `noindex_app` dashboards) must cover all applicable SEO pillars in `igc.py research-verify`: `crawl_indexability`, `rendering_metadata`, `canonical_urls`, and (when signals apply) `structured_data`, `i18n_hreflang`, and `ecommerce_catalog`. One catch-all SEO entry is not sufficient when multiple pillars apply.
 3. If any gaps are identified, spawn targeted follow-up research questions before finalizing the audit plan.
 

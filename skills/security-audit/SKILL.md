@@ -18,4 +18,11 @@ Now follow this workflow exactly:
 
 Audit variant for this command: **focus=security (pass `--focus security`)**.
 
+## Autonomous Security-Audit Execution
+
+Execute the complete security pipeline automatically in an isolated sub-agent (when supported):
+1. Run `igc.py init <repo>` if `.igotchu/` is missing, then run `igc.py kb-retrieve <repo> --focus security` and `igc.py research-plan <repo> --focus security --init-audit-dir <out_dir>`.
+2. Run targeted `search_web` queries (OWASP, CVEs/OSV, CI/GHA, IMDSv2, MCP/RAG, auth boundaries), record via `igc.py research`, and confirm `igc.py research-verify <out_dir> <repo>`.
+3. Run `igc.py audit <repo> --focus security --online`, apply `igc-verifier` source-to-sink and anti-false-positive checks, `record`, `verify`, `coverage`, and `report`.
+
 Request: $ARGUMENTS
