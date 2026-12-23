@@ -1,5 +1,5 @@
 ---
-name: seo-audit
+name: igc-seo
 description: "Igotchu: Evidence-gated SEO audit (public vs private boundaries, crawlability, indexability, metadata, canonicals, rendering, schema, i18n, media, runtime probes). Audit-only."
 argument-hint: "[path] [--base-url URL] [--online]"
 disable-model-invocation: true
@@ -21,7 +21,7 @@ Audit variant for this command: **focus=seo, depth=standard** (`--focus seo`).
 
 ## One-Command Autonomous Execution
 
-When the user invokes `/seo-audit`, execute the full pipeline automatically in an isolated sub-agent (when supported) without skipping research or verification:
+When invoked, execute the full SEO audit automatically in an isolated sub-agent (when supported) without skipping research or verification:
 1. Run `igc.py init <repo>` if `.igotchu/` is missing, then run `igc.py kb-retrieve <repo> --focus seo` and `igc.py research-plan <repo> --focus seo --init-audit-dir <out_dir>`.
 2. Run targeted `search_web` queries from `research-plan.md` (and `kb-context.md`) plus cross-layer probes; record findings via `igc.py research` and pass `igc.py research-verify <out_dir> <repo>`.
 3. Run `igc.py audit <repo> --focus seo --online`, optional `probe seo` / `probe browser` when `--base-url` is provided (keeping missing runtime tools `BLOCKED`), `record`, `verify`, blind `igc-verifier` challenge, `coverage`, and `report`.

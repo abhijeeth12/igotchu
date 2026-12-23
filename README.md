@@ -113,48 +113,39 @@ Run `/audit` directly in your AI chat inside the repository you want to inspect.
 ```
 ┌────────────────────────────────┐     ┌────────────────────────────────┐
 │   1. One Command to Install    │ ──> │   2. One Slash Command to Run  │
-│      npx igotchu install       │     │             /audit             │
+│      npx igotchu install       │     │           /igc-audit             │
 └────────────────────────────────┘     └────────────────────────────────┘
 ```
 
 ### Step 1: Install
-Run `npx igotchu install` once on your machine. All core skills and top-level slash command wrappers (`/audit`, `/hard-audit`, `/security`, `/plan`, etc.) are placed into your coding assistant's skill directory.
+Run `npx igotchu install` once on your machine. All core skills and prefixed slash command wrappers (`/igc-audit`, `/igc-security`, `/igc-seo`, `/igc-plan`, etc.) are placed into your coding assistant's skill directory so they never collide with other installed skills.
 
-### Step 2: Run `/audit` (or `/hard-audit`)
+### Step 2: Run `/igc-audit`
 Open your AI coding assistant inside the repository you want to inspect, and run:
 
 ```text
-/audit
+/igc-audit
 ```
 
-`/audit` automatically handles initialization (`.igotchu/` baseline), online research (CVEs, official docs, and advisories), and independent sub-agent execution in one command. You do not need to run `/init` beforehand.
+`/igc-audit` automatically handles initialization (`.igotchu/` baseline), online research (CVEs, official docs, and advisories), and independent sub-agent execution in one command. You do not need to run `/igc-init` beforehand.
 
 ---
 
 ### Available Slash Commands
 
-Use any of the specialized commands based on your current task:
+Use any of the 7 prefixed commands based on your current task:
 
 ```text
 # --- AUDIT COMMANDS (Pre-Deployment & Production Readiness) -------------------
-/audit             One-command production-readiness audit (auto-init, online research & sub-agent)
-/hard-audit        Deepest multi-agent audit: exhaustive verification & adversarial challenge
-/security-audit    Targeted security audit: threat modeling, attack surface, supply chain & AI safety
-/seo-audit         Evidence-gated SEO audit: crawlability, indexability, metadata, schema & probes
-/production-check  Operational release check: runbooks, database concurrency, infrastructure & recovery
-/dashboard         Refresh & open the interactive HTML audit dashboard from the latest audit
+/igc-audit         Full multi-domain production-readiness audit (supports --depth hard, --focus <domain>)
+/igc-security      Targeted security & supply-chain audit (auth, injection, secrets, CI/CD, AI safety)
+/igc-seo           Evidence-gated SEO audit (crawlability, indexability, metadata, schema & probes)
 
-# --- DEVELOPMENT COMMANDS (Everyday Engineering Workflows) --------------------
-/plan              Pre-implementation architectural review, risk tiering & ADR generation
-/review            Risk assessment and checklist review of your current branch or PR diff
-/architecture      Evaluation of architectural decisions, component coupling & failure blast radius
-/security          Trust boundary review, input validation & security checklist enforcement
-/tests             Test plan evaluation, failure-path edge cases & test coverage gap analysis
-/explain           Plain-English breakdown of an engineering standard, pattern, or risk
-
-# --- LIVING BASELINE COMMANDS -------------------------------------------------
-/init              (Optional) Manually initialize .igotchu/ baseline without running an audit
-/context           Check for drift in project dependencies or stale research in the baseline
+# --- DEVELOPMENT & BASELINE COMMANDS ----------------------------------------
+/igc-init          (Optional) Initialize .igotchu/ profile & living baseline without running an audit
+/igc-plan          Pre-implementation architectural & risk review, trade-offs, and ADR generation
+/igc-review        Risk assessment and baseline review of your current branch or PR diff
+/igc-tests         Test plan evaluation, failure-path edge cases, and test coverage gap analysis
 ```
 
 ---
@@ -277,9 +268,9 @@ Common AI Shortcut                          Igotchu Response
 
 ### F. Proportional Depth: Three Connected Roles
 Igotchu does not slow down ordinary development with unnecessary paperwork:
-- **Engineering Advisor**: Active during planning (`/plan`, `/architecture`). Discovers the stack, flags architectural risks, and drafts Architecture Decision Records (ADRs).
-- **Igotchu**: Active during coding (`/review`, `/security`, `/tests`). Sizes changes by risk tier (Low, Medium, High) and only interrupts when high-stakes boundaries are crossed.
-- **Production Auditor**: Active pre-deployment (`/audit`, `/hard-audit`). Executes the comprehensive, evidence-gated audit pipeline.
+- **Engineering Advisor**: Active during planning (`/igc-plan`). Discovers the stack, flags architectural risks, and drafts Architecture Decision Records (ADRs).
+- **Igotchu**: Active during coding (`/igc-review`, `/igc-tests`). Sizes changes by risk tier (Low, Medium, High) and only interrupts when high-stakes boundaries are crossed.
+- **Production Auditor**: Active pre-deployment (`/igc-audit`, `/igc-security`, `/igc-seo`). Executes the comprehensive, evidence-gated audit pipeline.
 
 ### G. Safety, Privacy, and Read-Only Guarantees
 - **Read-Only Invariant**: Audits **never** modify the target application, its database, or its deployment configuration. All audit outputs are written strictly to `.igotchu/audits/<id>/`.

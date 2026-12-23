@@ -218,7 +218,8 @@ else
   fi
 fi
 
-COMMANDS="architecture audit context dashboard explain hard-audit init plan production-check review security security-audit seo-audit tests"
+COMMANDS="igc-audit igc-init igc-plan igc-review igc-security igc-seo igc-tests"
+LEGACY_COMMANDS="architecture audit context dashboard explain hard-audit init plan production-check review security security-audit seo-audit tests"
 LAST_DEST=""
 PROCESSED_BASES="|"
 
@@ -328,6 +329,21 @@ for cur_agent in "${TARGET_AGENTS[@]}"; do
         fi
       fi
     done
+    for legacy_cmd in $LEGACY_COMMANDS; do
+      LEGACY_DEST="$BASE/$legacy_cmd"
+      if [ -f "$LEGACY_DEST/SKILL.md" ] && grep -q "skills/igotchu" "$LEGACY_DEST/SKILL.md" 2>/dev/null; then
+        BACKUP_SEQ=$((BACKUP_SEQ + 1))
+        LEGACY_BAK="$BACKUP_DIR/legacy-cmd-bak-${BACKUP_TS}-$$-${BACKUP_SEQ}-${legacy_cmd}"
+        while [ -e "$LEGACY_BAK" ] || [ -L "$LEGACY_BAK" ]; do
+          BACKUP_SEQ=$((BACKUP_SEQ + 1))
+          LEGACY_BAK="$BACKUP_DIR/legacy-cmd-bak-${BACKUP_TS}-$$-${BACKUP_SEQ}-${legacy_cmd}"
+        done
+        mkdir -p "$BACKUP_DIR"
+        mv "$LEGACY_DEST" "$LEGACY_BAK"
+        TX_CMD_DESTS+=("$LEGACY_DEST")
+        TX_CMD_BACKUPS+=("$LEGACY_BAK")
+      fi
+    done
   fi
 
   echo "Successfully installed Igotchu for $cur_agent."
@@ -368,8 +384,8 @@ cat <<NEXT
 
 Next steps:
   - Start a new agent session in your project and ask: "use igotchu to init this repo"
-    (Codex: \$igotchu init | Claude Code / Cursor / Copilot / Antigravity: /hard-audit, /seo-audit, or /igotchu init).
-  - Type /init to establish the repository baseline, or /seo-audit for an evidence-gated SEO audit.
+    (Codex: \$igotchu init | Claude Code / Cursor / Copilot / Antigravity: /igc-audit, /igc-security, /igc-seo, or /igc-init).
+  - Type /igc-init to establish the repository baseline, or /igc-seo / /igc-security for focused audits.
   - Optional (with team agreement): add adapters/agents-md-snippet.md to AGENTS.md/CLAUDE.md,
     adapters/cursor/*.mdc to .cursor/rules/, or CI/pre-commit templates from adapters/.
 NEXT

@@ -112,8 +112,7 @@ class ClaudeCodePlugin(unittest.TestCase):
         self.assertEqual(m["plugins"][0]["source"], "./")
 
     def test_command_skills_are_thin_and_resolve(self):
-        cmds = ["init", "context", "plan", "review", "architecture", "security", "tests", "explain", "audit", "hard-audit",
-                "security-audit", "seo-audit", "production-check", "dashboard"]
+        cmds = ["igc-init", "igc-plan", "igc-review", "igc-tests", "igc-audit", "igc-security", "igc-seo"]
         for c in cmds:
             path = os.path.join(ROOT, "skills", c, "SKILL.md")
             keys, body = frontmatter(path)
@@ -130,7 +129,7 @@ class ClaudeCodePlugin(unittest.TestCase):
             d for d in os.listdir(os.path.join(ROOT, "skills"))
             if d != "igotchu" and os.path.isfile(os.path.join(ROOT, "skills", d, "SKILL.md"))
         )
-        self.assertIn("seo-audit", packaged)
+        self.assertIn("igc-seo", packaged)
 
         js_txt = read(os.path.join(ROOT, "bin", "igotchu.js"))
         m_js = re.search(r"const COMMAND_WRAPPERS\s*=\s*\[(.*?)\];", js_txt, re.S)
@@ -263,7 +262,7 @@ class Dogfood(unittest.TestCase):
             'trap \'rm -rf "$tmpdir"\' EXIT\n'
             'bash ./install.sh --agent cursor --scope project --project "$tmpdir"\n'
             'test -f "$tmpdir/.cursor/skills/igotchu/SKILL.md"\n'
-            'test -f "$tmpdir/.cursor/skills/seo-audit/SKILL.md"\n'
+            'test -f "$tmpdir/.cursor/skills/igc-seo/SKILL.md"\n'
         ).encode("utf-8")
         inst = subprocess.run([bash, "-s"], input=posix_cmd, cwd=ROOT, capture_output=True)
         out = (inst.stdout + inst.stderr).decode("utf-8", errors="replace")

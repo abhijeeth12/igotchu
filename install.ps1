@@ -116,7 +116,8 @@ try {
         }
     }
 
-    $Commands = @("architecture", "audit", "context", "dashboard", "explain", "hard-audit", "init", "plan", "production-check", "review", "security", "security-audit", "seo-audit", "tests")
+    $Commands = @("igc-audit", "igc-init", "igc-plan", "igc-review", "igc-security", "igc-seo", "igc-tests")
+    $LegacyCommands = @("architecture", "audit", "context", "dashboard", "explain", "hard-audit", "init", "plan", "production-check", "review", "security", "security-audit", "seo-audit", "tests")
 
     function Test-PathOrLink([string]$P) {
         if (-not $P) { return $false }
@@ -258,6 +259,27 @@ try {
                     }
                 }
             }
+            foreach ($LegacyCmd in $LegacyCommands) {
+                $LegacyDest = Join-Path $Base $LegacyCmd
+                $LegacySkillMd = Join-Path $LegacyDest "SKILL.md"
+                if (Test-Path $LegacySkillMd) {
+                    $LegacyContent = Get-Content -LiteralPath $LegacySkillMd -Raw -ErrorAction SilentlyContinue
+                    if ($LegacyContent -and $LegacyContent.Contains("skills/igotchu")) {
+                        $Timestamp = Get-Date -Format "yyyyMMddHHmmss"
+                        $ParentBase = Split-Path $Base -Parent
+                        $BackupDir = Join-Path $ParentBase "backups"
+                        if (-not (Test-Path $BackupDir)) {
+                            New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
+                        }
+                        do {
+                            $BackupSeq++
+                            $LegacyBak = Join-Path $BackupDir "legacy-cmd-bak-$Timestamp-$PID-$BackupSeq-$LegacyCmd"
+                        } while (Test-PathOrLink $LegacyBak)
+                        Move-Item -LiteralPath $LegacyDest -Destination $LegacyBak -Force
+                        $TxBackups += [PSCustomObject]@{ Dest = $LegacyDest; Bak = $LegacyBak; Written = $false }
+                    }
+                }
+            }
         }
 
         Write-Host "Installed Igotchu for $($CurrentAgent)." -ForegroundColor Green
@@ -281,8 +303,8 @@ try {
     $TxCommitted = $true
 
     Write-Host "`nNext steps in your AI coding assistant:" -ForegroundColor White
-    Write-Host "  1. Type /init to establish the repository baseline." -ForegroundColor Cyan
-    Write-Host "  2. Type /hard-audit to perform an evidence-gated audit." -ForegroundColor Cyan
+    Write-Host "  1. Type /igc-init to establish the repository baseline." -ForegroundColor Cyan
+    Write-Host "  2. Type /igc-audit, /igc-security, or /igc-seo to run an evidence-gated audit." -ForegroundColor Cyan
 }
 finally {
     $RollbackFailed = $false

@@ -1,6 +1,6 @@
 ---
 name: igotchu
-description: Senior-engineering guardian for AI coding work. Use whenever the user asks to write, change, plan, review or ship code touching authentication or authorization, payments/checkout/refunds/money, database schemas or migrations, webhooks, background jobs or queues, file uploads, Docker/Kubernetes/Terraform/CI, secrets or config, public APIs, or AI/LLM/RAG features; when choosing architecture or technology (monolith vs microservices, Kafka/queues, caching, databases); when asked whether code is secure, tested or production-ready; and for audits. Surfaces overlooked requirements (authorization, idempotency, transactions, failure handling, tests, observability, rollback) in proportion to risk, challenges unsafe shortcuts, keeps changes consistent with the project baseline, and runs evidence-gated production-readiness/security audits (PASS/ISSUE/UNVERIFIED/N/A/BLOCKED). Commands: init, context, plan, review, architecture, security, tests, explain, audit, hard-audit, security-audit, seo-audit, production-check.
+description: Senior-engineering guardian for AI coding work. Use whenever the user asks to write, change, plan, review or ship code touching authentication or authorization, payments/checkout/refunds/money, database schemas or migrations, webhooks, background jobs or queues, file uploads, Docker/Kubernetes/Terraform/CI, secrets or config, public APIs, or AI/LLM/RAG features; when choosing architecture or technology (monolith vs microservices, Kafka/queues, caching, databases); when asked whether code is secure, tested or production-ready; and for audits. Surfaces overlooked requirements (authorization, idempotency, transactions, failure handling, tests, observability, rollback) in proportion to risk, challenges unsafe shortcuts, keeps changes consistent with the project baseline, and runs evidence-gated production-readiness/security audits (PASS/ISSUE/UNVERIFIED/N/A/BLOCKED). Commands: igc-init, igc-plan, igc-review, igc-tests, igc-audit, igc-security, igc-seo.
 license: MIT
 compatibility: Agent Skills hosts (Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI/Antigravity, OpenCode). Deterministic tools need Python 3.9+ (standard library only); no network required.
 metadata:
@@ -84,7 +84,7 @@ except where noted. Prefer it over guessing whenever a fact can be established m
 | Security review of a change or area | [workflows/security.md](references/workflows/security.md) |
 | What tests are missing / write tests | [workflows/tests.md](references/workflows/tests.md) |
 | Explain a concern or recommendation | [workflows/explain.md](references/workflows/explain.md) |
-| Audit, hard-audit, security-audit, seo-audit, production-check | [workflows/audit.md](references/workflows/audit.md) |
+| Full audit (`/igc-audit`), security audit (`/igc-security`), SEO audit (`/igc-seo`) | [workflows/audit.md](references/workflows/audit.md) |
 | Open or refresh the interactive audit dashboard | [workflows/dashboard.md](references/workflows/dashboard.md) |
 
 ### Guardian mode (default while the developer is building)

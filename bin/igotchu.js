@@ -60,7 +60,7 @@ const AGENTS = {
     detectHome: [path.join(homeDir, '.claude')],
     detectProj: (proj) => [path.join(proj, '.claude')],
     envVars: ['CLAUDE_CODE', 'CLAUDE_PLUGIN_ROOT'],
-    note: 'Native slash commands (/hard-audit, /init, etc.)',
+    note: 'Native slash commands (/igc-audit, /igc-init, etc.)',
   },
   antigravity: {
     id: 'antigravity',
@@ -157,6 +157,16 @@ const AGENTS = {
 };
 
 const COMMAND_WRAPPERS = [
+  'igc-audit',
+  'igc-init',
+  'igc-plan',
+  'igc-review',
+  'igc-security',
+  'igc-seo',
+  'igc-tests',
+];
+
+const LEGACY_COMMAND_WRAPPERS = [
   'architecture',
   'audit',
   'context',
@@ -471,6 +481,20 @@ function installToAgent(agentKey, scope = 'user', options = {}) {
         }
       }
       console.log(`${c.green}✔${c.reset} Installed ${installedWrappers} slash command wrappers in ${c.bold}${baseDir}${c.reset}`);
+      for (const legacyCmd of LEGACY_COMMAND_WRAPPERS) {
+        const legacyDest = path.join(baseDir, legacyCmd);
+        const legacySkillMd = path.join(legacyDest, 'SKILL.md');
+        if (fs.existsSync(legacySkillMd)) {
+          try {
+            const content = fs.readFileSync(legacySkillMd, 'utf-8');
+            if (content.includes('skills/igotchu')) {
+              backupTarget(legacyDest, `legacy-cmd-bak-${legacyCmd}`);
+            }
+          } catch (_) {
+            // Leave unreadable or non-Igotchu directories untouched
+          }
+        }
+      }
     }
 
     // Standalone call runs catalog self-check before committing its own transaction
@@ -766,7 +790,7 @@ function cmdInit(args, flags) {
 
   if (res.status === 0) {
     console.log(`\n${c.green}${c.bold}✔ Living baseline successfully initialized!${c.reset}`);
-    console.log(`Run ${c.cyan}/hard-audit${c.reset} in your AI chat or ${c.cyan}igc scan${c.reset} in terminal.`);
+    console.log(`Run ${c.cyan}/igc-audit${c.reset} in your AI chat or ${c.cyan}igc scan${c.reset} in terminal.`);
   } else {
     process.exit(res.status || 1);
   }
@@ -827,13 +851,13 @@ function printNextSteps() {
   console.log(`
 ${c.bold}--- Next Steps ----------------------------------------------------${c.reset}
   ${c.cyan}1. Initialize:${c.reset}  Open your AI coding assistant (Cursor, Claude, Antigravity)
-                 and type: ${c.bold}/init${c.reset}
+                 and type: ${c.bold}/igc-init${c.reset}
                  ${c.gray}(Establishes your project profile & living baseline)${c.reset}
 
-  ${c.cyan}2. Audit:${c.reset}       Run ${c.bold}/hard-audit${c.reset} or ${c.bold}/audit${c.reset} to perform an evidence-gated
-                 inspection of your codebase before deploying.
+  ${c.cyan}2. Audit:${c.reset}       Run ${c.bold}/igc-audit${c.reset}, ${c.bold}/igc-security${c.reset}, or ${c.bold}/igc-seo${c.reset} for an
+                 evidence-gated inspection of your codebase.
 
-  ${c.cyan}3. Develop:${c.reset}     Use ${c.bold}/plan${c.reset}, ${c.bold}/review${c.reset}, ${c.bold}/security${c.reset}, or ${c.bold}/tests${c.reset} for daily work.
+  ${c.cyan}3. Develop:${c.reset}     Use ${c.bold}/igc-plan${c.reset}, ${c.bold}/igc-review${c.reset}, or ${c.bold}/igc-tests${c.reset} for daily work.
 -------------------------------------------------------------------
 `);
 }
