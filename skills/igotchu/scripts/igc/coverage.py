@@ -21,7 +21,11 @@ from .util import Repo, is_agent_meta_path, is_error_template, is_fixture_path, 
 _ROUTE_SEG_RE = re.compile(
     r"(?:^|/)(?:routes?|controllers?|endpoints?|pages/api|app/api)(?:/|$)"
     r"|(?:^|/)(?:src/)?app/(?:.+/)?(?:route|page)\.(?:js|jsx|ts|tsx)$"
-    r"|(?:^|/)(?:src/)?pages/(?!_app\.|_document\.|_error\.|components/).+\.(?:js|jsx|ts|tsx)$",
+    r"|(?:^|/)(?:src/)?pages/(?!_app\.|_document\.|_error\.|components/).+\.(?:js|jsx|ts|tsx)$"
+    r"|(?:^|/)(?:routers?|views|api/routes|handlers?)/[^/]+\.py$"
+    r"|(?:^|/)server/router/(?:.+/)?[^/]+\.go$"
+    r"|(?:^|/)(?:handlers?|rpc|grpc|connect)/[^/]+\.go$"
+    r"|_service\.go$",
     re.I,
 )
 _SCHEMA_SEG_RE = re.compile(

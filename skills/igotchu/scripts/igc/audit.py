@@ -15,7 +15,7 @@ from .detectors import Ctx
 from .discover import discover
 from .kb import retrieve_kb
 from .research import horizon_scan, read_existing_research
-from .util import TOOL_VERSION, Repo, evidence, load_config, now_iso, write_json
+from .util import TOOL_VERSION, Repo, evidence, load_config, now_iso, read_json, write_json
 
 CONF_RANK = {"high": 0, "medium": 1, "low": 2}
 
@@ -143,7 +143,7 @@ def run_audit(root: str, focus: str = "all", depth: str = "standard", options: O
             )
 
     accepted = _load_accepted(root)
-    kb_data = retrieve_kb(root, focus=focus, discovery=disc)
+    kb_data = retrieve_kb(root, focus=focus, discovery=disc, top_k=10 if focus in ("all", "security", "release") else 8)
     res_entries = existing_research.get("entries", [])
     ledger = {
         "schema_version": "1",
@@ -268,7 +268,7 @@ _THREAT_CHECK_MAP = {
     "THREAT_SEO_005": ("SEO-MEDIA-", "SEO-CWV-", "FE-PERF-", "SEO-RENDER-"),
     "THREAT_SEO_006": ("SEO-CANON-", "SEO-CRAWL-", "SEO-REDIR-"),
     "THREAT_SEO_007": ("SEO-SD-", "FE-XSS-", "CONTENT-"),
-    "THREAT_FE_001": ("BE-ACT-", "FS-AUTH-", "FE-XSS-", "BE-AUTH-", "SEC-"),
+    "THREAT_FE_001": ("BE-ACT-", "FS-AUTH-", "FE-XSS-", "BE-AUTH-", "SEC-AUTH-"),
     "THREAT_FE_002": ("BE-CACHE-", "FE-CACHE-", "FS-AUTH-", "BE-AUTHZ-"),
     "THREAT_FE_003": ("FE-CACHE-", "BE-SCALE-", "FS-AUTH-"),
     "THREAT_FE_PERF_001": ("FE-HYDR-", "FE-PERF-", "SEO-RENDER-"),
@@ -280,7 +280,11 @@ _THREAT_CHECK_MAP = {
     "THREAT_PAY_002": ("PAY-STATE-", "BE-WEBHOOK-", "PAY-TIME-"),
     "THREAT_SEC_001": ("BE-AUTH-", "SEC-AUTH-", "SEC-JWT-"),
     "THREAT_SEC_002": ("OPS-LOG-002", "SEC-SECRETS-", "SEC-ERR-"),
+    "THREAT_SEC_003": ("SEC-AUTH-", "BE-AUTHZ-", "SEC-MT-", "SEC-DESER-"),
+    "THREAT_SEC_004": ("SEC-AUTH-", "SEC-SESS-", "SEC-JWT-", "BE-AUTH-"),
+    "THREAT_SEC_005": ("SEC-MT-", "BE-AUTHZ-", "SEC-ERR-", "BE-INPUT-"),
     "THREAT_INF_001": ("INF-IMDS-", "INF-EGR-", "SEC-SSRF-"),
+    "THREAT_INF_002": ("INF-K8S-", "INF-TF-", "INF-IMDS-", "INF-CTR-"),
     "THREAT_SC_001": ("SC-CI-", "SC-PROV-"),
     "THREAT_SC_002": ("SC-CI-", "SC-PROV-"),
     "THREAT_AI_001": ("AI-LOOP-", "AI-COST-"),
@@ -302,23 +306,24 @@ def _match_research_for_check(c: Dict, research_entries: List[Dict]) -> List[Dic
     domain_hint_map = {
         "SEC-SECRETS": ("secret", "credential", "dotenv", "env", "token"),
         "SEC-INJ": ("sql", "command", "injection", "rawunsafe", "subprocess", "eval"),
-        "SEC-DESER": ("pickle", "yaml", "torch.load", "weights_only", "xxe", "deserializ"),
+        "SEC-DESER": ("pickle", "yaml", "torch.load", "weights_only", "xxe", "deserializ", "xmldom", "fast-xml-parser"),
         "SEC-JWT": ("jwt", "alg=none", "algorithm confusion", "rs256", "hs256"),
         "SEC-TIME": ("timingsafeequal", "compare_digest", "timing", "constant-time"),
         "SEC-PROTO": ("prototype pollution", "__proto__", "deep merge", "object.assign"),
-        "SEC-SSRF": ("ssrf", "dns rebinding", "169.254.169.254", "imds", "metadata ip"),
+        "SEC-SSRF": ("ssrf", "dns rebinding", "169.254.169.254", "imds", "metadata ip", "disablelocalhostprotection"),
         "SEC-PATH": ("path traversal", "zip-slip", "extractall", "realpath"),
-        "SEC-UPLOAD": ("upload", "magic byte", "multipart", "svg"),
-        "SEC-MT": ("tenant", "rls", "security definer", "isolation", "row-level security"),
-        "SEC-AUTH": ("jwt", "auth", "token", "session", "oauth"),
-        "SEC-SESS": ("cookie", "httponly", "samesite", "session"),
+        "SEC-UPLOAD": ("upload", "magic byte", "multipart", "svg", "image/svg+xml"),
+        "SEC-MT": ("tenant", "rls", "security definer", "isolation", "row-level security", "scim", "saml", "teamid", "undefined filter"),
+        "SEC-AUTH": ("jwt", "auth", "token", "session", "oauth", "saml", "scim", "password", "allowdangerousemailaccountlinking", "next-auth", "connectrpc"),
+        "SEC-SESS": ("cookie", "httponly", "samesite", "session", "__secure-", "csrf", "signout"),
+        "SEC-ERR": ("error", "stack trace", "fail-open", "catch", "missing return", "exif", "internal ip"),
         "SEC-CORS": ("cors", "allow-origin", "origin"),
         "SEC-RATE": ("rate limit", "limiter", "throttle", "slowapi"),
         "SC-DEP": ("lockfile", "dependency", "osv", "cve", "advisory", "typosquat", "npm ci"),
         "SC-CI": ("github actions", "pull_request_target", "expression injection", "env intermediary", "commit sha", "permissions", "workflow"),
         "SC-PROV": ("provenance", "slsa", "attestation", "id-token"),
         "BE-ACT": ("server action", "use server", "rpc", "csrf"),
-        "BE-AUTHZ": ("idor", "bola", "ownership", "tenant", "permission", "manager", "get_queryset"),
+        "BE-AUTHZ": ("idor", "bola", "ownership", "tenant", "permission", "manager", "get_queryset", "spread", "req.body", "undefined"),
         "BE-AUTH": ("middleware", "route", "auth", "guard", "decorator", "depends"),
         "BE-ASYNC": ("async", "event loop", "blocking", "requests", "to_thread", "threadpool"),
         "BE-TIMEOUT": ("timeout", "abortsignal", "httpx", "requests"),
@@ -346,9 +351,9 @@ def _match_research_for_check(c: Dict, research_entries: List[Dict]) -> List[Dic
         "AI-EVAL": ("eval", "promptfoo", "ragas", "deepeval", "regression"),
         "INF-IMDS": ("imds", "imdsv2", "http_tokens", "metadata_options", "169.254.169.254"),
         "INF-EGR": ("networkpolicy", "egress", "firewall"),
-        "INF-K8S": ("kubernetes", "runasnonroot", "allowprivilegeescalation", "securitycontext", "readinessprobe"),
+        "INF-K8S": ("kubernetes", "runasnonroot", "allowprivilegeescalation", "securitycontext", "readinessprobe", "failurepolicy", "webhook", "rbac", "system:masters"),
         "INF-CTR": ("dockerfile", "dockerignore", "non-root", "docker.sock", "privileged", "image"),
-        "INF-TF": ("terraform", "tfstate", "0.0.0.0/0", "iam", "public access", "encrypted"),
+        "INF-TF": ("terraform", "tfstate", "0.0.0.0/0", "iam", "public access", "encrypted", "eks", "irsa", "stringlike", "bootstrap_cluster_creator"),
         "MOB-": ("mobile", "asyncstorage", "securestore", "keychain", "cleartext", "deep link", "expo"),
         "OPS-LOG": ("secret serialization", "repr=false", "exclude=true", "secretstr", "telemetry", "span", "pii", "redact"),
         "OPS-BRK": ("circuit breaker", "retry", "graceful degradation", "fallback"),
@@ -460,7 +465,12 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
         try:
             research_entries = read_existing_research(target).get("entries", [])
             threats = horizon_scan(target, discovery=ledger.get("discovery"))
-            kb_res = retrieve_kb(target, focus=audit_focus, discovery=ledger.get("discovery")) or {}
+            kb_res = retrieve_kb(
+                target,
+                focus=audit_focus,
+                discovery=ledger.get("discovery"),
+                top_k=10 if audit_focus in ("all", "security", "release") else 8,
+            ) or {}
             kb_patterns = kb_res.get("patterns") or []
             kb_guides = kb_res.get("guides") or []
             kb_timeline = kb_res.get("timeline_rules") or []
@@ -571,3 +581,55 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
                 out.append(f"  - route {r['method']} {r['path']} at {r['file']}:{r['line']} (auth: {r['auth']})")
         out.append("")
     return "\n".join(out)
+
+
+def refresh_audit_research(audit_dir: str, repo_root: str) -> bool:
+    """Sync ledger research_summary, open checks, and review-queue.md after external research completes."""
+    ledger_path = os.path.join(audit_dir, "ledger.json")
+    if not os.path.isfile(ledger_path):
+        return False
+    try:
+        ledger = read_json(ledger_path)
+    except (OSError, ValueError):
+        return False
+
+    existing_research = read_existing_research(repo_root)
+    res_entries = existing_research.get("entries", [])
+    audit_meta = ledger.setdefault("audit", {})
+    focus = audit_meta.get("focus") or "all"
+    depth = audit_meta.get("depth") or "standard"
+    kb_data = retrieve_kb(
+        repo_root,
+        focus=focus,
+        discovery=ledger.get("discovery"),
+        top_k=10 if focus in ("all", "security", "release") else 8,
+    ) or {}
+    audit_meta["research_summary"] = {
+        "status": "recorded" if res_entries else "unresearched",
+        "entries_count": len(res_entries),
+        "kb_patterns": [p["id"] for p in kb_data.get("patterns") or []],
+    }
+
+    research_by_check: Dict[str, List[Dict]] = {}
+    for re_entry in res_entries:
+        if re_entry.get("out_of_catalog") or re_entry.get("unresolved_questions") or re_entry.get("risk_summary"):
+            mapped = list(re_entry.get("candidate_checks") or [])
+            if re_entry.get("umbrella_check"):
+                mapped.append(re_entry["umbrella_check"])
+            for cid in mapped:
+                research_by_check.setdefault(cid, []).append(re_entry)
+
+    for entry in ledger.get("checks", []):
+        linked = research_by_check.get(entry.get("id"))
+        prov_state = (entry.get("provisional") or {}).get("state")
+        if linked and prov_state == "PASS" and not entry.get("final"):
+            entry["needs_review"] = True
+            ids = ", ".join(r["id"] for r in linked[:3])
+            hint = entry.get("review_hint") or ""
+            if "Verify project-specific research discovery" not in hint:
+                entry["review_hint"] = f"Verify project-specific research discovery ({ids}) before retaining detector PASS. {hint}".strip()
+
+    write_json(ledger_path, ledger)
+    with open(os.path.join(audit_dir, "review-queue.md"), "w", encoding="utf-8") as fh:
+        fh.write(review_queue(ledger, depth))
+    return True

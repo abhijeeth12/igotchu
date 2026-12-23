@@ -32,6 +32,9 @@ TECH: Dict[str, Tuple[str, str, Optional[str]]] = {
     "rails": ("backend_framework", "Rails", None), "sinatra": ("backend_framework", "Sinatra", None),
     "github.com/gin-gonic/gin": ("backend_framework", "Gin", None), "github.com/labstack/echo/v4": ("backend_framework", "Echo", None),
     "github.com/gofiber/fiber/v2": ("backend_framework", "Fiber", None), "github.com/go-chi/chi/v5": ("backend_framework", "chi", None),
+    "connectrpc.com/connect": ("backend_framework", "ConnectRPC", None),
+    "google.golang.org/grpc": ("backend_framework", "gRPC-Go", None),
+    "github.com/grpc-ecosystem/grpc-gateway/v2": ("backend_framework", "gRPC-Gateway", None),
     "actix-web": ("backend_framework", "Actix Web", None), "axum": ("backend_framework", "Axum", None),
     "spring-boot-starter-web": ("backend_framework", "Spring Boot", None), "laravel/framework": ("backend_framework", "Laravel", None),
     # frontend / full-stack frameworks
@@ -87,8 +90,9 @@ TECH: Dict[str, Tuple[str, str, Optional[str]]] = {
     "pika": ("queue", "RabbitMQ (pika)", "pika"), "sidekiq": ("queue", "Sidekiq", None),
     # auth
     "passport": ("auth", "Passport", None), "jsonwebtoken": ("auth_jwt", "jsonwebtoken", None),
-    "jose": ("auth_jwt", "jose", None), "next-auth": ("auth", "NextAuth/Auth.js", None),
-    "@auth/core": ("auth", "Auth.js", None), "@clerk/nextjs": ("auth", "Clerk", None),
+    "jose": ("auth_jwt", "jose", None), "next-auth": ("auth_jwt", "NextAuth/Auth.js", None),
+    "@auth/core": ("auth_jwt", "Auth.js", None), "@boxyhq/saml-jackson": ("auth", "BoxyHQ SAML Jackson", None),
+    "@boxyhq/saml20": ("auth", "BoxyHQ SAML 2.0", None), "@clerk/nextjs": ("auth", "Clerk", None),
     "@clerk/clerk-sdk-node": ("auth", "Clerk", None), "lucia": ("auth", "Lucia", None),
     "better-auth": ("auth", "Better Auth", None), "express-session": ("session", "express-session", None),
     "cookie-session": ("session", "cookie-session", None), "iron-session": ("session", "iron-session", None),
@@ -99,6 +103,13 @@ TECH: Dict[str, Tuple[str, str, Optional[str]]] = {
     "python-jose": ("auth_jwt", "python-jose", "jose"), "authlib": ("auth", "Authlib", "authlib"),
     "django-allauth": ("auth", "django-allauth", "allauth"), "flask-login": ("auth", "Flask-Login", "flask_login"),
     "fastapi-users": ("auth", "FastAPI Users", "fastapi_users"), "devise": ("auth", "Devise", None),
+    "github.com/golang-jwt/jwt/v5": ("auth_jwt", "golang-jwt/jwt v5", None),
+    "github.com/golang-jwt/jwt/v4": ("auth_jwt", "golang-jwt/jwt v4", None),
+    "github.com/golang-jwt/jwt": ("auth_jwt", "golang-jwt/jwt", None),
+    "github.com/lestrrat-go/jwx": ("auth_jwt", "jwx", None),
+    "github.com/lestrrat-go/jwx/v2": ("auth_jwt", "jwx v2", None),
+    "golang.org/x/crypto": ("crypto", "Go x/crypto", None),
+    "golang.org/x/oauth2": ("auth", "Go OAuth2", None),
     # payments
     "stripe": ("payments", "Stripe", "stripe"), "@stripe/stripe-js": ("payments_client", "Stripe.js", None),
     "razorpay": ("payments", "Razorpay", "razorpay"), "@paypal/checkout-server-sdk": ("payments", "PayPal", None),
@@ -126,6 +137,12 @@ TECH: Dict[str, Tuple[str, str, Optional[str]]] = {
     "litellm": ("llm", "LiteLLM", "litellm"), "ollama": ("llm", "Ollama", "ollama"), "cohere": ("llm", "Cohere", "cohere"),
     "mistralai": ("llm", "Mistral", "mistralai"), "groq": ("llm", "Groq", "groq"), "dspy": ("llm_framework", "DSPy", "dspy"),
     "@modelcontextprotocol/sdk": ("llm_tools", "MCP SDK", None), "mcp": ("llm_tools", "MCP SDK", "mcp"),
+    "github.com/modelcontextprotocol/go-sdk": ("llm_tools", "MCP Go SDK", None),
+    "github.com/disintegration/imaging": ("image_parser", "imaging", None),
+    "sharp": ("image_parser", "sharp", None),
+    "@xmldom/xmldom": ("xml_parser", "@xmldom/xmldom", None),
+    "fast-xml-parser": ("xml_parser", "fast-xml-parser", None),
+    "github.com/yuin/goldmark": ("markdown_parser", "goldmark", None),
     "pinecone": ("vector_db", "Pinecone", "pinecone"), "@pinecone-database/pinecone": ("vector_db", "Pinecone", None),
     "chromadb": ("vector_db", "Chroma", "chromadb"), "weaviate-client": ("vector_db", "Weaviate", "weaviate"),
     "qdrant-client": ("vector_db", "Qdrant", "qdrant_client"), "@qdrant/js-client-rest": ("vector_db", "Qdrant", None),
@@ -297,15 +314,18 @@ CODE_SIGNAL_PATTERNS = {
     "http_server": re.compile(
         r"\bexpress\(\)|new\s+Hono\b|\bfastify\(|\bFastAPI\(|\bFlask\(__name__|@app\.(?:route|get|post)\b|"
         r"\bhttp\.createServer\(|\bhttp\.ListenAndServe\b|\bgin\.(?:Default|New)\(\)|\bNestFactory\.create|"
-        r"\bnew\s+Koa\(\)|\buvicorn\.run\(|\bweb\.Application\(\)|\bBun\.serve\(|\bDeno\.serve\("),
+        r"\bnew\s+Koa\(\)|\buvicorn\.run\(|\bweb\.Application\(\)|\bBun\.serve\(|\bDeno\.serve\(|"
+        r"\bhttp\.Handle(?:Func)?\(|\bconnect\.New\w*Handler\(|\bgrpc\.NewServer\(|\becho\.New\("),
     "payments": re.compile(r"api\.stripe\.com|api\.razorpay\.com|api(?:-m)?\.paypal\.com|checkout\.adyen\.com|api\.lemonsqueezy\.com|api\.paddle\.com"),
     "llm": re.compile(r"api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|api\.mistral\.ai|api\.groq\.com|openrouter\.ai/api"),
     "webhooks": re.compile(r"""['"`/][\w/-]*webhooks?\b[\w/-]*['"`]|stripe-signature|x-hub-signature|svix-signature|X-Razorpay-Signature""", re.I),
-    "llm_tools": re.compile(r"\btool_choice\b|\btools\s*=\s*\[|\bbind_tools\(|@tool\b|\btools:\s*\[|functionDeclarations"),
-    "cookies_session": re.compile(r"\bres\.cookie\(|\.set_cookie\(|cookies\(\)\.set\(|SessionMiddleware|session\(\{|\bsetCookie\("),
-    "file_upload": re.compile(r"\bUploadFile\b|multipart/form-data|getSignedUrl|generate_presigned_(?:url|post)|createPresignedPost|request\.files\b|req\.files?\b"),
+    "llm_tools": re.compile(r"\btool_choice\b|\btools\s*=\s*\[|\bbind_tools\(|@tool\b|\btools:\s*\[|functionDeclarations|\bmcp\.NewServer\(|\bmcp\.AddTool\("),
+    "cookies_session": re.compile(r"\bres\.cookie\(|\.set_cookie\(|cookies\(\)\.set\(|SessionMiddleware|session\(\{|\bsetCookie\(|http\.SetCookie\("),
+    "file_upload": re.compile(r"\bUploadFile\b|multipart/form-data|getSignedUrl|generate_presigned_(?:url|post)|createPresignedPost|request\.files\b|req\.files?\b|FormFile\(|\bxssUnsafe(?:Mime)?Types\b"),
     "auth": re.compile(r"OAuth2PasswordBearer|get_current_user|login_required|LoginRequiredMixin|passport\.(?:use|authenticate)|jwt\.(?:sign|verify|encode|decode)\(|"
-                       r"getServerSession|requireAuth|@UseGuards|AuthGuard|currentUser\(|LoginManager\(|auth\(\)|clerkMiddleware|supabase\.auth"),
+                       r"getServerSession|requireAuth|@UseGuards|AuthGuard|currentUser\(|LoginManager\(|auth\(\)|clerkMiddleware|supabase\.auth|getSession\("),
+    "jwt": re.compile(r"\b(?:jwt\.(?:sign|verify|encode|decode)|jwtVerify|SignJWT|ParseWithClaims|NewWithClaims|getToken)\s*\(|next-auth/jwt"),
+    "password_auth": re.compile(r"\bbcrypt\.(?:GenerateFromPassword|CompareHashAndPassword|hash(?:Sync)?|compare(?:Sync)?)|argon2\.(?:hash|verify)|Argon2Hasher|BcryptHasher|hashPassword|verifyPassword\b"),
     "rag": re.compile(r"\bembeddings?\.create\(|\.embed_(?:query|documents)\(|similarity_search|vector_store|VectorStore"),
 }
 ENV_SIGNAL_PATTERNS = {
@@ -315,12 +335,16 @@ ENV_SIGNAL_PATTERNS = {
     "cache": re.compile(r"\bREDIS_URL\b|\bMEMCACHED_[A-Z_]+"),
 }
 SCHEMA_FILE_RE = re.compile(r"(schema\.prisma$|\.sql$|/models?\.py$|/models/[^/]+\.(?:py|ts|js|rb)$|/entities/[^/]+\.(?:ts|js|py|rb)$|schema\.(?:ts|js)$|/db/schema(?:/[^/]+)?\.(?:ts|js|py|rb)$)", re.I)
-TENANT_RE = re.compile(r"\b(?:tenant_?id|tenantId|organization_?id|organizationId|org_?id|orgId|workspace_?id|workspaceId)\b")
+TENANT_RE = re.compile(r"\b(?:tenant_?id|tenantId|organization_?id|organizationId|org_?id|orgId|workspace_?id|workspaceId|team_?id|teamId)\b|\bmodel\s+(?:Tenant|Organization|Workspace|Team)\b")
 PII_RE = re.compile(r"\b(?:email|phone(?:_?number)?|phoneNumber|address(?:_?line)?|date_?of_?birth|dob|ssn|passport_?number|aadhaar|pan_?number|national_?id)\b", re.I)
 MIGRATION_PATH_RE = re.compile(
     r"(^|/)(prisma/migrations/.+\.sql|migrations/.+\.(sql|py|ts|js)|alembic/versions/.+\.py|db/migrate/.+\.rb|"
     r"supabase/migrations/.+\.sql|drizzle/.+\.sql|V\d+(_\d+)*__.+\.sql)$")
 K8S_KIND_RE = re.compile(r"^kind:\s*(Deployment|StatefulSet|Pod|DaemonSet|Job|CronJob|ReplicaSet)\s*$", re.M)
+K8S_EXTRA_KIND_RE = re.compile(
+    r"^kind:\s*(ValidatingWebhookConfiguration|MutatingWebhookConfiguration|ClusterRole|ClusterRoleBinding|Role|RoleBinding|NetworkPolicy|ServiceAccount)\s*$",
+    re.M,
+)
 DEPLOY_FILES = {"Procfile", "fly.toml", "vercel.json", "netlify.toml", "render.yaml", "app.yaml", "serverless.yml",
                 "serverless.yaml", "railway.json", "railway.toml", "cdk.json", "template.yaml", "Chart.yaml",
                 "skaffold.yaml", "apprunner.yaml", "app.json", "wrangler.toml", "amplify.yml", "firebase.json"}
@@ -337,7 +361,7 @@ LOCKFILES = {"package-lock.json": "npm", "yarn.lock": "yarn", "pnpm-lock.yaml": 
 
 JS_IMPORT_RE = re.compile(r"""(?:from\s+|require\(\s*|import\(\s*|import\s+)['"]([^'"./][^'"]*)['"]""")
 PY_IMPORT_RE = re.compile(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+(?:\s*,\s*[\w.]+)*))", re.M)
-GO_IMPORT_RE = re.compile(r'"((?:github\.com|gorm\.io|go\.uber\.org|golang\.org)/[^"]+)"')
+GO_IMPORT_RE = re.compile(r'"((?:github\.com|gorm\.io|go\.uber\.org|golang\.org|connectrpc\.com|google\.golang\.org|gopkg\.in)/[^"]+)"')
 
 
 def _strip_strings(line: str) -> str:
@@ -509,8 +533,11 @@ def _imports(repo: Repo, files: List[str]) -> Dict[str, List[Tuple[str, int]]]:
                             found[key].append((f, text.count("\n", 0, m.start()) + 1))
         elif ext == ".go":
             for m in GO_IMPORT_RE.finditer(text):
-                if len(found[m.group(1)]) < 3:
-                    found[m.group(1)].append((f, text.count("\n", 0, m.start()) + 1))
+                mod = m.group(1)
+                parts = mod.split("/")
+                for k in (mod, "/".join(parts[:3]), "/".join(parts[:4])):
+                    if k and len(found[k]) < 3 and (f, text.count("\n", 0, m.start()) + 1) not in found[k]:
+                        found[k].append((f, text.count("\n", 0, m.start()) + 1))
     return found
 
 
@@ -2433,9 +2460,9 @@ def _repo_level_signals(repo: Repo) -> SignalSet:
             sig.add("kubernetes", "strong", evidence("file", f + ":1", note="Helm/Kustomize", source="discover"))
         if f.endswith((".yaml", ".yml")):
             text = repo.read(f) or ""
-            if "apiVersion:" in text and K8S_KIND_RE.search(text):
-                sig.add("kubernetes", "strong", evidence("file", f + ":1", note="Kubernetes workload manifest", source="discover"))
-                sig.add("deploy_config", "strong", evidence("file", f + ":1", note="Kubernetes workload manifest", source="discover"))
+            if "apiVersion:" in text and (K8S_KIND_RE.search(text) or K8S_EXTRA_KIND_RE.search(text)):
+                sig.add("kubernetes", "strong", evidence("file", f + ":1", note="Kubernetes manifest", source="discover"))
+                sig.add("deploy_config", "strong", evidence("file", f + ":1", note="Kubernetes manifest", source="discover"))
         for pat, label in CI_PATTERNS:
             if pat.search(f):
                 sig.add("ci", "strong", evidence("file", f + ":1", note=label, source="discover"))

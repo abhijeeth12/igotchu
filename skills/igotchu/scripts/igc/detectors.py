@@ -198,6 +198,7 @@ RULES = [
     ("SEC-PWD-001", JS_EXT + PY_EXT, r"(?i)(?:createHash\(\s*['\"](?:md5|sha1|sha256|sha512)['\"]\)|hashlib\.(?:md5|sha1|sha256|sha512)\().*password|password.*(?:createHash\(\s*['\"](?:md5|sha1|sha256|sha512)|hashlib\.(?:md5|sha1|sha256|sha512)\()", "high", "Password hashed with a fast hash instead of an adaptive KDF", None),
     # JWT
     ("SEC-AUTH-001", JS_EXT, r"\bjwt\.decode\s*\(|\bdecodeJwt\s*\(", "medium", "JWT decoded without verification (confirm a verify() call guards this path)", None),
+    ("SEC-AUTH-001", JS_EXT, r"\ballowDangerousEmailAccountLinking\s*:\s*true\b", "high", "allowDangerousEmailAccountLinking enables cross-provider account takeover if unverified email updates are possible", None),
     ("SEC-AUTH-001", PY_EXT, r"verify_signature['\"]?\s*:\s*False|verify\s*=\s*False.*jwt|jwt\.decode\([^)]*verify\s*=\s*False", "high", "JWT signature verification disabled", None),
     ("SEC-AUTH-001", JS_EXT + PY_EXT, r"(?i)algorithms?\s*[:=]\s*\[?[^\]\n]*['\"]none['\"]", "high", "JWT 'none' algorithm accepted", None),
     ("SEC-AUTH-001", JS_EXT, r"\bignoreExpiration\s*:\s*true", "high", "JWT expiry ignored", None),
@@ -205,6 +206,7 @@ RULES = [
     ("SEC-CORS-001", JS_EXT, r"origin\s*:\s*(?:true|['\"]\*['\"])", "low", "CORS allows any origin (high risk if credentials are enabled)", None),
     ("SEC-CORS-001", PY_EXT, r"allow_origins\s*=\s*\[\s*['\"]\*['\"]|CORS_ALLOW_ALL_ORIGINS\s*=\s*True|CORS_ORIGIN_ALLOW_ALL\s*=\s*True", "low", "CORS allows any origin (high risk if credentials are enabled)", None),
     ("SEC-CORS-001", JS_EXT, r"Access-Control-Allow-Origin['\"]\s*,\s*(?:req\.headers\.origin|req\.get\(['\"]origin)", "high", "CORS reflects the request Origin", None),
+    ("SEC-CORS-001", (".go",), r"""(?i)Access-Control-Allow-Origin["']\s*,\s*(?:origin|c\.Request\(\)\.Header\.Get|r\.Header\.Get)""", "high", "Go HTTP handler reflects request Origin header in Access-Control-Allow-Origin", None),
     # Debug mode
     ("SEC-CFG-001", PY_EXT, r"^\s*DEBUG\s*=\s*True\b", "high", "DEBUG = True in settings", None),
     ("SEC-CFG-001", PY_EXT, r"\.run\([^)]*debug\s*=\s*True", "high", "Server started with debug=True", None),
@@ -212,17 +214,20 @@ RULES = [
     # SSRF
     ("SEC-SSRF-001", JS_EXT, r"(?:\bfetch|axios(?:\.\w+)?|\bgot|\bneedle|\brequest)\(\s*(?:req|request|ctx\.request)\.(?:body|query|params)\b", "medium", "Outbound request to a URL taken from the request", None),
     ("SEC-SSRF-001", PY_EXT, r"(?:requests|httpx|urllib\.request)\.\w+\(\s*request\.(?:args|json|form|GET|POST|query_params)", "medium", "Outbound request to a URL taken from the request", None),
+    ("SEC-SSRF-001", (".go",), r"\bDisableLocalhostProtection\s*:\s*true\b", "high", "DisableLocalhostProtection enabled: localhost/Host-header DNS-rebinding protection explicitly disabled on MCP/server config", None),
     # Path traversal
     ("SEC-PATH-001", JS_EXT, r"(?:sendFile|readFile(?:Sync)?|createReadStream|download|unlink(?:Sync)?|writeFile(?:Sync)?)\([^)]*req\.(?:params|query|body)", "medium", "File-system access with a request-derived path", None),
     ("SEC-PATH-001", PY_EXT, r"(?:\bopen|send_file|send_from_directory|os\.path\.join|FileResponse)\([^)]*request\.(?:args|GET|form|json|query_params|path_params)", "medium", "File-system access with a request-derived path", None),
     # Error leakage
     ("SEC-ERR-001", JS_EXT, r"res\.(?:status\(\s*\d+\s*\)\.)?(?:send|json)\([^)]*\b(?:err|error|e)\.stack", "high", "Stack trace returned to the client", None),
     ("SEC-ERR-001", JS_EXT, r"res\.status\(\s*5\d\d\s*\)\.(?:send|json)\(\s*(?:err|error|e)\s*\)", "medium", "Raw error object returned to the client", None),
+    ("SEC-ERR-001", JS_EXT, r"\bres\.status\(\s*(?:err|error|e)\.code\b", "medium", "Non-numeric database/OS error code passed to res.status() (e.g. Prisma P2025 crashes handler)", None),
     ("SEC-ERR-001", PY_EXT, r"return.*traceback\.format_exc\(\)|detail\s*=\s*traceback\.format_exc\(\)", "medium", "Traceback returned to the client", None),
     ("SEC-ERR-001", PY_EXT, r"(?:detail|error|message)\s*=\s*str\(\s*(?:e|exc|err|ex)\s*\).*(?:status_code\s*=\s*5|HTTPException)", "low", "Exception text returned to the client", None),
     # Mass assignment / unvalidated bodies
     ("BE-VAL-001", JS_EXT, r"\.(?:create|update|updateMany|upsert|insert|insertOne|save|findByIdAndUpdate|updateOne|build)\(\s*(?:\{\s*data\s*:\s*)?req\.body\s*[,)}]", "medium", "Raw request body passed to persistence (mass assignment)", None),
     ("BE-VAL-001", JS_EXT, r"\.(?:create|update|upsert|insert|save)\([^)]*\.\.\.req\.body", "medium", "Request body spread into persistence (mass assignment)", None),
+    ("BE-VAL-001", JS_EXT, r"\{\s*\.\.\.(?:req|request)\.query\s*,\s*\.\.\.(?:req|request)\.body\b", "high", "Query and request body merged via spread (req.body overrides route/query parameters such as teamId/id)", None),
     ("BE-VAL-001", PY_EXT, r"\(\s*\*\*request\.(?:json|data|POST|form)\b", "medium", "Raw request data unpacked into a model (mass assignment)", None),
     # Sensitive logging handled procedurally below.
     # Raw HTML sinks
@@ -290,9 +295,22 @@ def d_code_patterns(ctx: Ctx, res: Result) -> None:
             for x in res.findings:
                 if x["file"] == f and x["check"] == "SEC-CORS-001" and x["confidence"] == "low":
                     x["confidence"], x["message"] = "high", "CORS allows any origin while credentials are enabled"
+        _cross_component_security_checks(f, lines, text, res)
         _cookie_checks(f, lines, res)
         _jwt_and_timing_checks(f, lines, text, res)
         _secret_serialization_checks(f, lines, text, res)
+        if f.endswith(JS_EXT) and re.search(r"(?:^|/)(?:app|src/app)/.*(?:api/.*/route|proxy|middleware)\.(?:t|j)s$", f):
+            for i, line in enumerate(lines):
+                if re.search(r"\bif\s*\(\s*!session\s*\)", line) and "auth()" in text:
+                    res.finding("SEC-AUTH-001", f, i + 1, "Auth.js `if (!session)` check can fail open on truthy error objects (use `if (!session?.user)`)", "medium", line)
+                if re.search(r"\bgetToken\s*\(", line):
+                    ctx_win = "\n".join(lines[max(0, i - 10):i + 1])
+                    if "try" not in ctx_win:
+                        res.finding("SEC-AUTH-001", f, i + 1, "getToken() called without try/catch (malformed Authorization: Bearer headers can crash request handling)", "low", line)
+        if f.endswith(PY_EXT):
+            for i, line in enumerate(lines):
+                if re.search(r"\b(?:jinja2\.)?Template\s*\(", line) and "autoescape" not in statement(lines, i, 4):
+                    res.finding("FE-XSS-001", f, i + 1, "jinja2.Template() defaults to autoescape=False (use Environment(autoescape=select_autoescape(...)))", "medium", line)
     if not ctx.has("database"):
         res.na["SEC-INJ-001"] = "No database usage was found (see discovery 'database' indicators)."
     res.observe("UNI-DEBT-001", f"{debt_total} TODO/FIXME/HACK markers in non-test source")
@@ -306,7 +324,7 @@ def d_code_patterns(ctx: Ctx, res: Result) -> None:
 
 def _cookie_checks(f: str, lines: List[str], res: Result) -> None:
     for i, line in enumerate(lines):
-        m = re.search(r"\bres\.cookie\(\s*['\"`]([^'\"`]+)|cookies\(\)\.set\(\s*['\"`]([^'\"`]+)|\.set_cookie\(\s*['\"]([^'\"]+)", line)
+        m = re.search(r"\bres\.cookie\(\s*['\"`]([^'\"`]+)|cookies\(\)\.set\(\s*['\"`]([^'\"`]+)|\.set_cookie\(\s*['\"]([^'\"]+)|\bsetCookie\(\s*['\"`]([^'\"`]+)", line)
         if not m:
             continue
         name = next(g for g in m.groups() if g)
@@ -318,6 +336,22 @@ def _cookie_checks(f: str, lines: List[str], res: Result) -> None:
             res.finding("SEC-SESS-001", f, i + 1, f"Auth-like cookie '{name}' set without HttpOnly", "medium", line)
         elif sensitive and not re.search(r"(?i)samesite", window):
             res.finding("SEC-SESS-001", f, i + 1, f"Auth-like cookie '{name}' set without explicit SameSite", "low", line)
+
+
+def _cross_component_security_checks(f: str, lines: List[str], text: str, res: Result) -> None:
+    """Detect NextAuth HTTPS cookie-prefix mismatches and Go upload/SVG parser differentials."""
+    if f.endswith(JS_EXT):
+        if "next-auth.session-token" in text and "__Secure-next-auth.session-token" not in text:
+            if re.search(r"(?i)(?:delete|clear|expire|maxAge\s*:\s*0|expires\s*:\s*new Date\(0\))", text):
+                ln = next((idx + 1 for idx, l in enumerate(lines) if "next-auth.session-token" in l), 1)
+                res.finding("SEC-SESS-001", f, ln, "Clears 'next-auth.session-token' without handling HTTPS '__Secure-next-auth.session-token' prefix", "medium", lines[ln - 1])
+    elif f.endswith(".go"):
+        if re.search(r"""strings\.HasPrefix\(\s*\w+\s*,\s*["']image/["']\)""", text) and "image/svg+xml" not in text:
+            ln = next((idx + 1 for idx, l in enumerate(lines) if "image/" in l and "HasPrefix" in l), 1)
+            res.finding("SEC-UPLOAD-001", f, ln, "Go MIME check permits 'image/*' prefix without excluding/sandboxing image/svg+xml (stored XSS risk)", "medium", lines[ln - 1])
+        if re.search(r"\bxssUnsafe\w*\s*\[|\bunsafe(?:Mime)?Types\s*\[", text) and "ParseMediaType" not in text:
+            ln = next((idx + 1 for idx, l in enumerate(lines) if re.search(r"(?:xssUnsafe|unsafe(?:Mime)?Types)\s*\[", l)), 1)
+            res.finding("SEC-UPLOAD-001", f, ln, "Exact string lookup on Content-Type without mime.ParseMediaType can be bypassed via parameters", "medium", lines[ln - 1])
 
 
 _TIMING_CMP_RE = re.compile(
@@ -865,6 +899,10 @@ def d_ci_actions(ctx: Ctx, res: Result) -> None:
                     env_untrusted[ev_m.group(1)] = i
             if ext_trigger and re.search(r"(?:--yolo\b|--dangerously-skip-permissions\b|danger-full-access|Bash\(\*\))", line):
                 res.finding("SC-CI-002", f, i, "Externally triggerable AI/CI step disables tool sandbox safeguards", "high", line)
+            if re.search(r"\baction-tmate\b", line):
+                res.finding("SC-CI-004", f, i, "Workflow includes action-tmate interactive SSH debug shell", "high", line)
+            if re.search(r"^\s*runs-on:\s*self-hosted\b", line):
+                res.finding("SC-CI-002", f, i, "Workflow uses self-hosted runner (verify strict repo/PR isolation)", "medium", line)
             indent = len(line) - len(line.lstrip())
             check_run_body = False
             if re.match(r"^\s*-?\s*run:\s*", line):
@@ -947,7 +985,8 @@ AUTH_HINT = re.compile(
     r"(?i)\b(?:auth\w*|requireAuth|isAuthenticated|ensureAuth\w*|ensureLoggedIn|protect(?:ed)?|verifyToken|verifyJWT|jwtAuth|checkJwt|"
     r"requireUser|requireLogin|login_required|jwt_required|permission_required|authenticated|passport\.authenticate|getServerSession|"
     r"currentUser|get_current_user|get_current_active_user|current_user|UseGuards|AuthGuard|withAuth|withApiAuth|clerkMiddleware|"
-    r"requireSession|getSession|getUser|validateSession|permission_classes|IsAuthenticated|requires_auth|guard|verifySession|"
+    r"requireSession|getSession|getUser|getCurrentUser|getUserFromRequest|throwIfNoTeamAccess|throwIfNotAllowed|extractAuthToken|"
+    r"AuthInterceptor|validateSession|permission_classes|IsAuthenticated|requires_auth|guard|verifySession|"
     r"supabase\.auth|getToken|LoginRequiredMixin)\b")
 ROLE_HINT = re.compile(r"(?i)\brole|isAdmin|is_admin|is_staff|is_superuser|permission|requireAdmin|adminOnly|hasRole|can\(|authorize\(|policy|Roles\(")
 PUBLIC_PATH = re.compile(r"(?i)(^/?$|health|healthz|livez|readyz|ready|ping|status|version|login|signin|sign-in|signup|sign-up|register|logout|forgot|reset|verify|callback|oauth|webhook|public|docs|openapi|swagger|robots|sitemap|favicon|\.well-known|auth/)")
@@ -1011,13 +1050,43 @@ def _route_inventory(ctx: Ctx) -> List[Dict]:
             routes.append({"file": f, "line": line, "framework": "next", "method": meth, "path": path,
                            "auth": "local" if AUTH_HINT.search(text) else "none", "public_hint": bool(PUBLIC_PATH.search(path)),
                            "role_check": bool(ROLE_HINT.search(text)), "has_id_param": bool(re.search(r"\[\w*id\]", path, re.I))})
+    # ConnectRPC / gRPC unary & stream service RPC handlers in Go
+    go_files = ctx.code_files((".go",))
+    go_interceptor_auth = False
+    go_public_rpcs: Set[str] = set()
+    for gf in go_files:
+        gtxt = ctx.repo.read(gf) or ""
+        if re.search(r"connect\.WithInterceptors\([^)]*(?:Auth|ACL|Guard)", gtxt) or re.search(r"\bNewAuthInterceptor\b", gtxt):
+            go_interceptor_auth = True
+        for pm in re.finditer(r"""["'](/[A-Za-z0-9_.]+\.[A-Za-z0-9_]+/([A-Za-z0-9_]+))["']\s*:\s*true""", gtxt):
+            go_public_rpcs.add(pm.group(2))
+    for gf in go_files:
+        gtxt = ctx.repo.read(gf) or ""
+        if "connect.Request" not in gtxt and "pb." not in gtxt:
+            continue
+        for m in re.finditer(r"^func\s+\([^)]+\*(\w+)\)\s+([A-Z]\w+)\s*\(\s*\w+\s+context\.Context\s*,\s*[^)]*(?:connect\.Request|\*pb\.|\*\w+pb\.)", gtxt, re.M):
+            svc, method_name = m.group(1), m.group(2)
+            ln = gtxt.count("\n", 0, m.start()) + 1
+            if method_name in go_public_rpcs:
+                auth_st = "interceptor-public"
+            elif go_interceptor_auth or AUTH_HINT.search(gtxt[m.start():m.start() + 600]):
+                auth_st = "interceptor"
+            else:
+                auth_st = "none"
+            routes.append({
+                "file": gf, "line": ln, "framework": "connectrpc", "method": "RPC",
+                "path": f"/{svc}/{method_name}", "auth": auth_st,
+                "public_hint": bool(method_name in go_public_rpcs or PUBLIC_PATH.search(method_name)),
+                "role_check": bool(ROLE_HINT.search(gtxt[m.start():m.start() + 800])),
+                "has_id_param": bool(re.search(r"(?i)User|Memo|Team|Org|Token|Webhook|Setting|Resource|Id\b", method_name)),
+            })
     return routes
 
 
 @detector("routes")
 def d_routes(ctx: Ctx, res: Result) -> None:
     routes = _route_inventory(ctx)
-    mw = next((f for f in ctx.repo.files if re.match(r"^(?:src/)?middleware\.(?:t|j)s$", f)), None)
+    mw = next((f for f in ctx.repo.files if re.match(r"^(?:src/)?(?:middleware|proxy)\.(?:t|j)s$", f)), None)
     mw_text = ctx.repo.read(mw) if mw else ""
     res.artifacts["routes"] = routes
     if not routes:
@@ -1050,6 +1119,28 @@ def d_routes(ctx: Ctx, res: Result) -> None:
     actions = 0
     for f in ctx.code_files(JS_EXT):
         text = ctx.repo.read(f) or ""
+        if re.search(r"(?:^|/)(?:pages/api|app/api|routes?|controllers?|endpoints?|handlers?)/|/route\.(?:t|j)s$", f):
+            flines = text.splitlines()
+            for i, line in enumerate(flines):
+                if line.strip().startswith(("//", "*")):
+                    continue
+                if re.search(r"\bres\.status\(\s*40[0134]\s*\)\.(?:json|send|end)\(", line):
+                    prev_nonempty = next((flines[k].strip() for k in range(i - 1, max(-1, i - 3), -1) if flines[k].strip()), "")
+                    if re.search(r"\breturn\b|\bthrow\b", line) or prev_nonempty.endswith("return (") or prev_nonempty == "return":
+                        continue
+                    stmt_lines = statement(flines, i, 6).splitlines()
+                    end_idx = i + len(stmt_lines) - 1
+                    if end_idx + 1 < len(flines):
+                        rem = [
+                            flines[k].strip()
+                            for k in range(end_idx + 1, min(len(flines), end_idx + 6))
+                            if flines[k].strip() and not flines[k].strip().startswith("//")
+                        ]
+                        nxt = rem[0] if rem else ""
+                        if nxt == "}" and len(rem) > 1 and not re.match(r"^(?:else\b|\}|return\b|throw\b|catch\b|finally\b)", rem[1]):
+                            nxt = rem[1]
+                        if nxt and not re.match(r"^(?:\}|else\b|return\b|throw\b|break;|case\b|default:|catch\b|finally\b)", nxt):
+                            res.finding("BE-AUTHZ-001", f, i + 1, "Response sent via res.status(4xx) without early return; subsequent handler logic may still execute", "medium", line)
         if re.search(r"^\s*['\"]use server['\"]", text, re.M):
             actions += 1
             if re.search(r"export\s+async\s+function", text) and not AUTH_HINT.search(text):
@@ -1204,6 +1295,9 @@ def d_timeouts(ctx: Ctx, res: Result) -> None:
             elif f.endswith(".go") and re.search(r"http\.(?:Get|Post|Head)\(|&http\.Client\{\s*\}|http\.DefaultClient", line):
                 calls += 1
                 res.finding("BE-TIMEOUT-001", f, i + 1, "Go default HTTP client has no timeout", "high", line)
+            elif f.endswith(".go") and re.search(r"\bio\.ReadAll\(\s*resp\.Body\s*\)", line):
+                calls += 1
+                res.finding("BE-TIMEOUT-001", f, i + 1, "Unbounded io.ReadAll(resp.Body) without io.LimitReader risks memory exhaustion", "medium", line)
     if calls == 0:
         res.observe("BE-TIMEOUT-001", "No raw HTTP client calls found; SDK clients (payments, LLM, cloud) need their timeouts reviewed")
     res.coverage = f"{calls} outbound HTTP call sites in server-side code"
@@ -1289,7 +1383,17 @@ def d_schema(ctx: Ctx, res: Result) -> None:
                 if not re.search(r"SET\s+search_path\s*=", win_post, re.I):
                     res.finding("SEC-MT-001", f, i, "PostgreSQL SECURITY DEFINER function omits explicit SET search_path = ''", "high", line)
     for f in ctx.code_files(JS_EXT + PY_EXT):
-        for i, line in enumerate(ctx.repo.lines(f), 1):
+        flines = ctx.repo.lines(f)
+        ftxt = "\n".join(flines)
+        if f.endswith(JS_EXT) and "prisma." in ftxt:
+            for i, line in enumerate(flines):
+                if re.search(r"\bprisma\.\w+\.(?:findFirst|findUnique|findMany|updateMany|deleteMany|count)\s*\(", line):
+                    stmt = statement(flines, i, 10)
+                    if re.search(r"\b(?:teamId|orgId|organizationId|tenantId|workspaceId|userId)\s*:\s*(?:session|req\.user|user|ctx)\?\.", stmt):
+                        guard_ctx = "\n".join(flines[max(0, i - 6):i + 1])
+                        if not re.search(r"\bif\s*\(\s*!.*(?:teamId|orgId|organizationId|tenantId|workspaceId|session\?\.user)", guard_ctx):
+                            res.finding("SEC-MT-001", f, i + 1, "Prisma where filter receives optional-chained tenant/user field (undefined widens scope if unguarded)", "medium", line)
+        for i, line in enumerate(flines, 1):
             if re.search(rf"(?i)parseFloat\(\s*[\w.]*(?:price|amount|total)|float\(\s*[\w.\[\]'\"]*(?:price|amount|total)", line):
                 res.finding("PAY-MONEY-001", f, i, "Money parsed as floating point", "low", line)
     if not ctx.has("database"):
@@ -1425,9 +1529,14 @@ def d_docker(ctx: Ctx, res: Result) -> None:
         if re.search(r"(?:^|/)(?:docker-compose|compose)[^/]*\.ya?ml$", f, re.I) and not is_fixture_path(f)
     ]
     for cf in compose_files:
-        for i, l in enumerate(ctx.repo.lines(cf), 1):
+        cf_lines = ctx.repo.lines(cf)
+        cf_text = "\n".join(cf_lines)
+        for i, l in enumerate(cf_lines, 1):
             if re.search(r"privileged:\s*true|/var/run/docker\.sock", l):
                 res.finding("INF-CTR-001", cf, i, "Compose service enables privileged mode or mounts host docker.sock (equivalent to root on host)", "high", l)
+        if re.search(r"(?m)^\s*(?:adminer|pgadmin|phpmyadmin|mongo-express|redis-commander)\s*:", cf_text):
+            if re.search(r"traefik\.enable\s*=\s*true", cf_text) and not re.search(r"basicauth|forwardauth|ipallowlist", cf_text, re.I):
+                res.finding("INF-CTR-001", cf, 1, "Database/admin UI service enabled on Traefik without auth or IP-allowlist middleware", "medium")
     res.coverage = f"{len(dfs)} container build files" + (f", {len(compose_files)} compose files" if compose_files else "")
 
 
@@ -1435,6 +1544,7 @@ def d_docker(ctx: Ctx, res: Result) -> None:
 def d_k8s(ctx: Ctx, res: Result) -> None:
     from .discover import K8S_KIND_RE
     n = 0
+    rbac_n = 0
     has_netpol_egress = False
     first_workload: Optional[Tuple[str, int]] = None
     for f in ctx.repo.files:
@@ -1450,6 +1560,18 @@ def d_k8s(ctx: Ctx, res: Result) -> None:
             if re.search(r"^kind:\s*NetworkPolicy\s*$", doc, re.M) and re.search(r"\begress\s*:", doc) and "Egress" in doc:
                 has_netpol_egress = True
                 res.observe("INF-EGR-001", "Kubernetes NetworkPolicy defines egress filtering", f, start_line, satisfies=True)
+            if re.search(r"^kind:\s*(?:ValidatingWebhookConfiguration|MutatingWebhookConfiguration)\s*$", doc, re.M):
+                rbac_n += 1
+                if re.search(r"failurePolicy:\s*Fail\b", doc) and not re.search(r"namespaceSelector[\s\S]{0,200}kube-system", doc):
+                    res.finding("INF-K8S-002", f, start_line, "Admission webhook uses failurePolicy: Fail without excluding kube-system (risk of control-plane/CNI deadlock)", "medium")
+            if re.search(r"^kind:\s*(?:ClusterRole|Role)\s*$", doc, re.M):
+                rbac_n += 1
+                if re.search(r"""verbs:\s*\[\s*["']\*["']\s*\]|verbs:\s*\n\s*-\s*["']?\*["']?""", doc):
+                    res.finding("INF-K8S-002", f, start_line, "Kubernetes Role/ClusterRole grants wildcard RBAC verbs ('*')", "high")
+            if re.search(r"^kind:\s*(?:ClusterRoleBinding|RoleBinding)\s*$", doc, re.M):
+                rbac_n += 1
+                if re.search(r"name:\s*(?:cluster-admin|system:masters)\b", doc):
+                    res.finding("INF-K8S-002", f, start_line, "Kubernetes RoleBinding grants cluster-admin or system:masters privilege", "high")
             km = K8S_KIND_RE.search(doc)
             if not km:
                 continue
@@ -1477,9 +1599,12 @@ def d_k8s(ctx: Ctx, res: Result) -> None:
     if first_workload and not has_netpol_egress:
         res.finding("INF-EGR-001", first_workload[0], first_workload[1], "Kubernetes workloads have no NetworkPolicy egress rules restricting pod outbound traffic", "medium")
     if n == 0:
-        for c in ("INF-K8S-001", "INF-K8S-002", "INF-K8S-003"):
-            res.na[c] = "No Kubernetes workload manifests found."
-    res.coverage = f"{n} Kubernetes workload documents"
+        if rbac_n == 0:
+            for c in ("INF-K8S-001", "INF-K8S-002", "INF-K8S-003"):
+                res.na[c] = "No Kubernetes workload manifests found."
+        else:
+            res.na["INF-K8S-003"] = "No Kubernetes Deployment/StatefulSet/DaemonSet workload manifests found."
+    res.coverage = f"{n} Kubernetes workload documents, {rbac_n} RBAC/webhook manifests"
 
 
 SENSITIVE_PORTS = {22, 23, 3389, 3306, 5432, 1433, 1521, 6379, 27017, 9200, 9300, 11211, 2375, 2379, 5601, 8080}
@@ -1526,7 +1651,8 @@ def d_terraform(ctx: Ctx, res: Result) -> None:
             exposed = proto_all or (lo is not None and (any(lo <= p <= hi for p in SENSITIVE_PORTS) or hi - lo > 1000)) or (gcp_ports & SENSITIVE_PORTS)
             if exposed:
                 res.finding("INF-TF-001", f, line, "Internet-open ingress (0.0.0.0/0) on a sensitive or all ports", "high", m.group(0))
-        for i, l in enumerate(text.splitlines(), 1):
+        tf_lines = text.splitlines()
+        for i, l in enumerate(tf_lines, 1):
             if re.search(r'acl\s*=\s*"public-read(?:-write)?"', l) or re.search(r'"allUsers"|"allAuthenticatedUsers"', l):
                 res.finding("INF-TF-002", f, i, "Publicly readable storage", "high", l)
             if re.search(r"(?:block_public_acls|block_public_policy|ignore_public_acls|restrict_public_buckets)\s*=\s*false|allow_nested_items_to_be_public\s*=\s*true|allow_blob_public_access\s*=\s*true", l):
@@ -1537,6 +1663,44 @@ def d_terraform(ctx: Ctx, res: Result) -> None:
                 res.finding("INF-IAM-001", f, i, "IAM policy grants all actions ('*')", "high", l)
             elif re.search(r'"[a-z0-9-]+:\*"', l) and re.search(r'Resource|resources', text):
                 res.finding("INF-IAM-001", f, i, "Service-wide wildcard action", "low", l)
+            if re.search(r'"?StringLike"?', l):
+                win = "\n".join(tf_lines[max(0, i - 4):min(len(tf_lines), i + 7)])
+                if "serviceaccount:" in win or ":sub" in win:
+                    res.finding("INF-IAM-001", f, i, "IRSA OIDC trust policy uses StringLike on :sub subject claim (prefer exact StringEquals)", "medium", l)
+            if re.search(r":ssm:\*:\*:", l):
+                res.finding("INF-IAM-001", f, i, "IAM policy/condition uses wildcard account and region (':ssm:*:*:')", "medium", l)
+            if re.search(r"\bhttp_put_response_hop_limit\s*=\s*2\b", l) and "metadata_options" in text:
+                res.finding("INF-IMDS-001", f, i, "metadata_options sets http_put_response_hop_limit = 2 (allows non-hostNetwork containers to reach IMDSv2)", "medium", l)
+            if re.search(r"\bbootstrap_cluster_creator_admin_permissions\s*=\s*true\b", l):
+                res.finding("INF-IAM-001", f, i, "EKS bootstrap_cluster_creator_admin_permissions grants implicit cluster-admin to creator identity", "medium", l)
+            if re.search(r"\bendpoint_public_access_cidrs\b", l) and "0.0.0.0/0" in "\n".join(tf_lines[max(0, i - 1):min(len(tf_lines), i + 4)]):
+                res.finding("INF-TF-001", f, i, "EKS public control plane endpoint defaults or allows 0.0.0.0/0 CIDR access", "medium", l)
+        role_labels = set(re.findall(r'resource\s+"aws_iam_role"\s+"(\w+)"', text))
+        if role_labels:
+            for m, block, line in _tf_blocks(text, r'resource\s+"aws_iam_role_policy_attachment"\s+"(\w+)"\s*\{'):
+                att_label = m.group(1)
+                role_ref = re.search(r"\brole\s*=\s*aws_iam_role\.(\w+)", block)
+                if att_label in role_labels and role_ref and role_ref.group(1) != att_label:
+                    res.finding(
+                        "INF-IAM-001",
+                        f,
+                        line,
+                        f"IAM policy attachment '{att_label}' binds to aws_iam_role.{role_ref.group(1)} instead of matching aws_iam_role.{att_label}",
+                        "high",
+                        m.group(0),
+                    )
+        for m, block, line in _tf_blocks(text, r'variable\s+"([^"]*(?:source_arn|source_account)_condition[^"]*)"\s*\{'):
+            if re.search(r"\bdefault\s*=\s*false\b", block):
+                res.finding("INF-IAM-001", f, line, f"Confused-deputy trust condition '{m.group(1)}' defaults to false", "medium", m.group(0))
+        for m, block, line in _tf_blocks(text, r'variable\s+"cloudwatch_log_group_kms_key_id"\s*\{'):
+            if re.search(r"\bdefault\s*=\s*null\b", block):
+                res.finding("INF-TF-003", f, line, "CloudWatch control-plane log group KMS CMK variable defaults to null", "low", m.group(0))
+        for m, block, line in _tf_blocks(text, r'data\s+"http"\s+"\w+"\s*\{'):
+            if re.search(r'url\s*=\s*"http://', block):
+                res.finding("INF-TF-001", f, line, "HTTP data source fetches over plaintext http://", "medium", m.group(0))
+        for m, block, line in _tf_blocks(text, r'resource\s+"local_file"\s+"\w+"\s*\{'):
+            if re.search(r"private_key|activation_code|secret", block) and "file_permission" not in block:
+                res.finding("INF-TF-004", f, line, "local_file writes credential/activation material without file_permission and persists it in state", "medium", m.group(0))
         for m, block, line in _tf_blocks(text, r'resource\s+"aws_(?:db_instance|rds_cluster)"\s+"\w+"\s*\{'):
             if "storage_encrypted" not in block:
                 res.finding("INF-TF-003", f, line, "RDS instance/cluster without storage_encrypted", "medium", m.group(0))
@@ -1545,6 +1709,13 @@ def d_terraform(ctx: Ctx, res: Result) -> None:
                 res.finding("INF-IMDS-001", f, line, "EC2 instance/launch_template does not require IMDSv2 (http_tokens = \"required\")", "high", m.group(0))
             else:
                 res.observe("INF-IMDS-001", "IMDSv2 token enforcement configured", f, line, satisfies=True)
+    ex_tfs = [f for f in ctx.repo.files if f.endswith(".tf") and re.search(r"(?:^|/)examples?/", f) and not is_test_path(f)]
+    for ef in ex_tfs:
+        etxt = ctx.repo.read(ef) or ""
+        if re.search(r'url\s*=\s*"http://|AdministratorAccess|endpoint_public_access\s*=\s*true', etxt):
+            res.observe("INF-TF-001", f"Example/demo configuration in {ef} contains demo-only permissive defaults (note separately for adopters without flagging reusable module defaults)", ef, 1)
+        if re.search(r'resource\s+"local_file"', etxt) and re.search(r"private_key|activation_code", etxt):
+            res.observe("INF-TF-004", f"Example configuration in {ef} writes local credential/activation files into disk/state; advise state/permission hygiene for adopters", ef, 1)
     states = [f for f in ctx.repo.files if f.endswith((".tfstate", ".tfstate.backup"))]
     for s in states:
         res.finding("INF-TF-004", s, 1, "Terraform state file committed (contains secrets in plain text)", "high", severity="blocker")
@@ -1695,6 +1866,12 @@ def d_headers(ctx: Ctx, res: Result) -> None:
                          r"SECURE_HSTS_SECONDS|SecurityMiddleware|X-Content-Type-Options|secure_headers|Talisman\(|SecureHeaders")
     files = ctx.code_files(CODE_EXT) + [f for f in ctx.repo.files if re.search(r"(?:^|/)(next\.config\.\w+|vercel\.json|netlify\.toml|_headers|nginx[^/]*\.conf|Caddyfile|settings\.py|firebase\.json|staticwebapp\.config\.json)$", f)]
     for f in files:
+        ftxt = ctx.repo.read(f) or ""
+        if re.search(r"securityHeadersEnabled\s*\?\?\s*false", ftxt) and applied.search(ftxt):
+            ln = next((i for i, l in enumerate(ftxt.splitlines(), 1) if "securityHeadersEnabled" in l), 1)
+            res.finding("SEC-HDR-001", f, ln, "Security headers exist in configuration but appear disabled by default via securityHeadersEnabled ?? false", "medium", ftxt.splitlines()[ln - 1])
+            res.coverage = f"{len(files)} code/config files"
+            return
         for i, line in enumerate(ctx.repo.lines(f), 1):
             if applied.search(line):
                 res.observe("SEC-HDR-001", "Security header configuration applied", f, i, excerpt=line)
@@ -1875,6 +2052,10 @@ def d_frontend(ctx: Ctx, res: Result) -> None:
                     res.finding("FE-A11Y-001", f, text.count("\n", 0, m.start()) + 1, "MDX image uses generic placeholder alt text", "medium", tag.split("\n")[0])
             continue
         if f in ui:
+            for m_scr in re.finditer(r"<(?:Script|script)\b[^>]*\bsrc\s*=\s*['\"]https://[^'\"]+['\"][^>]*>", text, re.S):
+                stag = m_scr.group(0)
+                if "integrity" not in stag:
+                    res.finding("SC-DEP-005", f, text.count("\n", 0, m_scr.start()) + 1, "External HTTPS script loaded without Subresource Integrity (integrity attribute)", "medium", stag.split("\n")[0])
             is_og_route = "/og/" in f or "ImageResponse" in text
             for m in re.finditer(r"<(?:img|Image|AvatarImage)\b[^>]*?/?>", text, re.S):
                 tag = m.group(0)

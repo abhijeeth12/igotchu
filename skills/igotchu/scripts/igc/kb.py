@@ -76,13 +76,44 @@ def _extract_repo_context(
             if "/api/20" in cfg_txt or "shopify" in cfg_txt:
                 stacks.add("shopify")
         if low.endswith((".ts", ".tsx", ".js", ".jsx")):
-            head = _peek(rel, 4096)
+            head = _peek(rel, 6144)
             if '"use server"' in head or "'use server'" in head:
                 stacks.add("use server")
             if "unstable_cache" in head or '"use cache"' in head or "'use cache'" in head or "force-static" in head:
                 stacks.add("unstable_cache")
             if "@mcp.tool" in head or "McpServer" in head or "server.tool(" in head or "@modelcontextprotocol" in head:
                 stacks.add("mcp")
+            if "allowDangerousEmailAccountLinking" in head or "next-auth" in head or "getServerSession" in head or "getToken(" in head:
+                stacks.add("next-auth")
+            if "saml" in low or "dsync" in low or "scim" in low or "jackson" in head.lower():
+                stacks.update({"saml", "scim"})
+        if low.startswith(("pages/", "src/pages/")) and low.endswith((".ts", ".tsx", ".js", ".jsx")):
+            stacks.add("nextjs-pages-router")
+        if low.endswith(".go"):
+            stacks.add("go")
+            go_txt = _peek(rel, 6144)
+            if "mcp.NewServer" in go_txt or "mcp.AddTool" in go_txt or "modelcontextprotocol" in go_txt:
+                stacks.add("mcp")
+            if "connectrpc.com" in go_txt or "connect.Request" in go_txt or "pb." in go_txt:
+                stacks.add("connectrpc")
+            if "golang.org/x/oauth2" in go_txt or "saml" in low:
+                stacks.add("oauth")
+        if low == "go.mod" or low.endswith("/go.mod"):
+            stacks.add("go")
+            gomod = _peek(rel, 32768).lower()
+            for mod_key, tag in (
+                ("connectrpc.com/connect", "connectrpc"),
+                ("google.golang.org/grpc", "grpc"),
+                ("grpc-gateway", "grpc"),
+                ("golang-jwt/jwt", "jwt"),
+                ("disintegration/imaging", "imaging"),
+                ("yuin/goldmark", "goldmark"),
+                ("modelcontextprotocol/go-sdk", "mcp"),
+                ("labstack/echo", "echo"),
+                ("gin-gonic/gin", "gin"),
+            ):
+                if mod_key in gomod:
+                    stacks.add(tag)
         if low.endswith(".py"):
             head = _peek(rel, 4096)
             if "FastMCP" in head or "@mcp.tool" in head or "mcp.server" in head:
@@ -98,9 +129,19 @@ def _extract_repo_context(
             if "auth.uid()" in sql_txt:
                 stacks.add("supabase")
         if low.endswith(".tf"):
-            tf_txt = _peek(rel, 8192).lower()
+            tf_txt = _peek(rel, 12288).lower()
             if "aws_instance" in tf_txt or "aws_launch_template" in tf_txt or "metadata_options" in tf_txt:
                 stacks.update({"terraform", "aws"})
+            if "aws_eks" in tf_txt or "eks" in low:
+                stacks.update({"terraform", "aws", "eks"})
+            if "assumerolewithwebidentity" in tf_txt or "irsa" in low or "oidc" in tf_txt:
+                stacks.add("irsa")
+            if "helm_release" in tf_txt or 'provider "kubernetes"' in tf_txt:
+                stacks.update({"kubernetes", "helm"})
+        if low.endswith((".yaml", ".yml")):
+            ytxt = _peek(rel, 4096)
+            if "ValidatingWebhookConfiguration" in ytxt or "MutatingWebhookConfiguration" in ytxt:
+                stacks.add("admission-webhook")
         if low.startswith(".github/workflows/") and low.endswith((".yml", ".yaml")):
             stacks.add("github-actions")
             wf_txt = _peek(rel, 8192).lower()
@@ -248,6 +289,22 @@ def _card_matches_focus(card: Dict[str, Any], focus: str, signals: Set[str]) -> 
     return f in doms
 
 
+_TRIGGER_BOUNDARY_CACHE: Dict[str, re.Pattern] = {}
+
+
+def _match_file_trigger(trig: str, files_lower: List[str], file_blob: str) -> bool:
+    t = (trig or "").strip().lower()
+    if not t:
+        return False
+    if "/" in t or t.startswith("."):
+        return t in file_blob
+    pat = _TRIGGER_BOUNDARY_CACHE.get(t)
+    if pat is None:
+        pat = re.compile(rf"(?:^|[^a-z0-9]){re.escape(t)}(?:$|[^a-z0-9])")
+        _TRIGGER_BOUNDARY_CACHE[t] = pat
+    return any(pat.search(fp) for fp in files_lower)
+
+
 def retrieve_kb(
     repo_root: str,
     focus: str = "seo",
@@ -266,7 +323,8 @@ def retrieve_kb(
 
     q_tokens = _tokenize(query)
     ctx_tokens = q_tokens + _tokenize(" ".join(sorted(stacks))) + _tokenize(" ".join(sorted(signals)))
-    file_blob = " ".join(f.lower().replace("\\", "/") for f in repo_files[:2000])
+    files_lower = [f.lower().replace("\\", "/") for f in repo_files[:2000]]
+    file_blob = " ".join(files_lower)
     focus_blob = " ".join(focus_files_norm)
 
     # 1. Score Pattern Cards
@@ -303,7 +361,7 @@ def retrieve_kb(
             req_hit = bool(
                 (req_stacks & stacks)
                 or (req_signals & signals)
-                or any(tr in file_blob for tr in req_trigs)
+                or any(_match_file_trigger(tr, files_lower, file_blob) for tr in req_trigs)
                 or (q_set and (req_stacks & q_set or req_signals & q_set))
             )
             if not req_hit:
@@ -315,13 +373,13 @@ def retrieve_kb(
             ex_stacks = {str(s).lower() for s in (excl.get("stacks") or [])}
             ex_signals = {str(s).lower() for s in (excl.get("signals") or [])}
             ex_trigs = [str(t).lower() for t in (excl.get("triggers") or [])]
-            if (ex_stacks & stacks) or (ex_signals & signals) or any(tr in file_blob for tr in ex_trigs):
+            if (ex_stacks & stacks) or (ex_signals & signals) or any(_match_file_trigger(tr, files_lower, file_blob) for tr in ex_trigs):
                 continue
 
         stack_hits = sorted(c_stacks & stacks)
         sig_hits = sorted(c_signals & signals)
-        trig_hits = [tr for tr in c_triggers if tr in file_blob]
-        focus_hits = [tr for tr in c_triggers if focus_blob and tr in focus_blob]
+        trig_hits = [tr for tr in c_triggers if _match_file_trigger(tr, files_lower, file_blob)]
+        focus_hits = [tr for tr in c_triggers if focus_files_norm and _match_file_trigger(tr, focus_files_norm, focus_blob)]
 
         # Suppress pure i18n cards unless repo actually has i18n_site
         if "i18n_site" in c_signals and "i18n_site" not in signals and not (q_set & {"i18n", "hreflang", "locale", "i18n_site"}):
@@ -378,16 +436,18 @@ def retrieve_kb(
         "nextjs-app-router": ({"seo", "content-seo", "all"}, ("next",)),
         "astro": ({"seo", "content-seo", "all"}, ("astro",)),
         "contentlayer-mdx": ({"seo", "content-seo", "all"}, ("contentlayer", "contentlayer2", "next-contentlayer", "@next/mdx", "velite", "mdx", "content/docs/", "content/blog/")),
-        "waf-and-ai-crawlers": ({"seo", "content-seo", "security", "all"}, ("@arcjet/next", "cloudflare", "proxy.ts", "proxy.js", "middleware.ts", "middleware.js", "robots.ts", "robots.txt")),
+        "waf-and-ai-crawlers": ({"seo", "content-seo", "security", "all"}, ("@arcjet/next", "cloudflare", "detectbot")),
         "ecommerce-and-i18n": ({"seo", "content-seo", "all"}, ("i18n_site", "ecommerce", "shopify", "@shopify/hydrogen", "next-intl", "i18next", "medusa")),
-        "nextjs-server-actions-rsc": ({"all", "security", "frontend", "backend", "release"}, ("next", "react", "use server", "unstable_cache")),
+        "nextjs-server-actions-rsc": ({"all", "security", "frontend", "backend", "release"}, ("use server", "unstable_cache")),
+        "auth-lifecycle-and-multitenant-saas": ({"all", "security", "backend", "data", "release"}, ("next-auth", "@auth/core", "passport", "@boxyhq/saml-jackson", "@boxyhq/saml20", "multitenant", "cookies_session", "password_auth", "saml", "scim")),
+        "go-connectrpc-and-http-servers": ({"all", "security", "backend", "operations", "release"}, ("go", "connectrpc", "grpc", "go.mod")),
         "postgres-rls-and-locking": ({"all", "security", "data", "backend", "release"}, ("pg", "postgres", "psycopg2", "psycopg", "asyncpg", "prisma", "@prisma/client", "drizzle-orm", "sqlalchemy", "alembic", "rls", "supabase", "@supabase/supabase-js")),
         "stripe-webhooks-and-checkout": ({"all", "security", "payments", "backend", "release"}, ("stripe", "@stripe/stripe-js", "payments")),
         "github-actions-and-supply-chain": ({"all", "security", "supply-chain", "infrastructure", "release"}, ("github-actions", "pull_request_target", ".github/workflows/")),
         "llm-rag-and-mcp": ({"all", "security", "ai-ml", "release"}, ("llm", "rag", "llm_tools", "mcp", "openai", "anthropic", "@google/genai", "google-genai", "langchain", "pgvector", "chromadb")),
-        "terraform-k8s-and-containers": ({"all", "security", "infrastructure", "release"}, ("terraform", "kubernetes", "docker", ".tf", "dockerfile")),
+        "terraform-k8s-and-containers": ({"all", "security", "infrastructure", "release"}, ("terraform", "kubernetes", "docker", "eks", "irsa", "helm", ".tf", "dockerfile")),
         "python-async-and-django": ({"all", "security", "backend", "data", "operations", "release"}, ("fastapi", "starlette", "django", "djangorestframework", "flask", "aiohttp", "pydantic")),
-        "mobile-expo-react-native": ({"all", "security", "mobile", "frontend", "release"}, ("mobile", "react-native", "expo", "flutter")),
+        "mobile-expo-react-native": ({"all", "security", "mobile", "frontend", "release"}, ("react-native", "expo", "flutter", "eas.json", "androidmanifest.xml")),
     }
     focus_low = (focus or "all").lower().strip()
     seo_allowed_in_all = "content_site" in signals or "ecommerce" in signals or "i18n_site" in signals or "noindex_app" not in signals
@@ -402,10 +462,18 @@ def retrieve_kb(
             continue
         if g["slug"] in ("nextjs-app-router", "astro", "contentlayer-mdx", "ecommerce-and-i18n") and focus_low != "seo" and "content_site" not in signals:
             continue
+        if g["slug"] == "waf-and-ai-crawlers" and focus_low == "security" and not ({"@arcjet/next", "cloudflare", "detectbot"} & stacks):
+            continue
+        if g["slug"] == "nextjs-server-actions-rsc" and "use server" not in stacks and "unstable_cache" not in stacks and not any("/app/" in fp or fp.startswith("app/") for fp in files_lower):
+            continue
+        if g["slug"] == "postgres-rls-and-locking" and "rls" not in stacks and "supabase" not in stacks and "prisma" not in stacks and "sqlalchemy" not in stacks and "pg" not in stacks:
+            continue
         matched = [
             tr for tr in trigs
-            if tr in stacks or tr in signals or tr in file_blob
+            if tr in stacks or tr in signals or _match_file_trigger(tr, files_lower, file_blob)
         ]
+        if g["slug"] == "mobile-expo-react-native" and "mobile" in signals and "mobile" not in matched:
+            matched.append("mobile")
         if matched or (query and any(qt in g["content"].lower() for qt in _tokenize(query))):
             g_out = dict(g)
             g_out["_matched"] = matched

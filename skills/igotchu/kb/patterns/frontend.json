@@ -115,6 +115,29 @@
       "false_positive_guard": "UI theme/locale preferences or intentionally public ephemeral PKCE state keys (non-credential) stored in localStorage are NOT security issues.",
       "verified_at": "2026-12-22",
       "sources": ["https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html"]
+    },
+    {
+      "id": "PAT-FE-CDN-SRI-AND-JINJA-AUTOESCAPE",
+      "title": "External CDN scripts without Subresource Integrity (SRI) and Jinja2 Template() without autoescape",
+      "domains": ["frontend", "security", "supply-chain"],
+      "checks": ["SC-DEP-005", "FE-XSS-001"],
+      "stacks": ["next", "react", "jinja2", "fastapi"],
+      "signals": ["frontend_web", "http_server"],
+      "file_triggers": ["layout.tsx", "index.html", "utils.py", "email", "template"],
+      "require_any": {"signals": ["frontend_web", "http_server"]},
+      "severity": "major",
+      "symptom": "Loading executable scripts (such as Pyodide or third-party SDKs) from `cdn.jsdelivr.net` or `unpkg.com` without `integrity` + `crossOrigin` risks origin-wide XSS on CDN compromise; instantiating `jinja2.Template(str)` directly leaves `autoescape=False` by default, enabling HTML/script injection in HTML responses or emails.",
+      "probe_steps": [
+        "Grep `<Script src=\"https://` and `<script src=\"https://` for missing `integrity=` attributes.",
+        "Grep Python files for `jinja2.Template(` or `Template(` without `autoescape=True` or `Environment(autoescape=select_autoescape(...))`."
+      ],
+      "search_queries": [
+        "site:developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity script integrity crossorigin",
+        "site:jinja.palletsprojects.com/en/stable/api/#jinja2.Environment autoescape select_autoescape XSS"
+      ],
+      "false_positive_guard": "First-party analytics or dynamic runtime scripts without stable hashes may need CSP `script-src` allowlists; for Jinja2, skip plain-text `.txt` templates when explicitly non-HTML.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity", "https://jinja.palletsprojects.com/en/stable/api/"]
     }
   ]
 }

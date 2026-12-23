@@ -9,7 +9,7 @@
       "stacks": ["next", "react", "react-dom"],
       "signals": ["frontend_web", "http_server"],
       "file_triggers": ["actions.ts", "actions.tsx", "actions/", "use server"],
-      "require_any": {"stacks": ["next", "react"], "triggers": ["actions.ts", "actions/", "use server"]},
+      "require_any": {"stacks": ["next"], "triggers": ["use server"]},
       "severity": "blocker",
       "symptom": "Functions marked 'use server' are exposed as directly callable public POST endpoints. Checking auth only in parent layouts, modal visibility, or middleware without matcher coverage leaves mutations open to unauthenticated calls or cross-tenant IDOR.",
       "probe_steps": [
@@ -156,7 +156,174 @@
         "site:cheatsheetseries.owasp.org File Upload Cheat Sheet magic bytes SVG storage isolation",
         "python tarfile extractall zip slip traversal filter data PEP 706"
       ],
-      "false_positive_guard": "On Python 3.12+ check whether `filter='data'` is passed to tarfile.extractall, and do not flag SVG uploads if sanitized/served from a separate content domain with attachment headers.",
+      "false_positive_guard": "Do NOT flag SVG uploads if sanitized/served from a separate content domain with attachment headers; on Python 3.12+ check whether `filter='data'` is passed to tarfile.extractall.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html"]
+    },
+    {
+      "id": "PAT-SEC-JWT-LIFECYCLE-AND-AUTH-FAILOPEN",
+      "title": "Stateless JWT/reset-token replay, missing revocation on password change, and auth() fail-open checks",
+      "domains": ["security", "backend"],
+      "checks": ["SEC-AUTH-001", "SEC-SESS-001", "SEC-JWT-002", "BE-AUTH-001"],
+      "stacks": ["next-auth", "@auth/core", "pyjwt", "jsonwebtoken", "jose", "fastapi"],
+      "signals": ["auth", "jwt", "cookies_session"],
+      "file_triggers": ["auth", "login", "reset", "password", "token", "proxy.ts", "middleware", "deps.py"],
+      "require_any": {"signals": ["auth", "jwt", "cookies_session"]},
+      "severity": "major",
+      "symptom": "Stateless password-reset JWTs lack single-use jti tracking or password-hash binding (allowing 24-48h replay), password reset/change fails to increment token_version or invalidate existing long-lived access tokens, NextAuth v5 `if (!session)` fails open when `auth()` returns a truthy error object (CVE-2026-73421), and unguarded `getToken()` crashes on malformed `Authorization: Bearer %` headers (CVE-2026-73418).",
+      "probe_steps": [
+        "Inspect password reset and password change handlers for single-use jti/nonce consumption, short expiry (<=1h), token type separation (`typ`), and `token_version` / `password_changed_at` checks in `get_current_user`.",
+        "Inspect NextAuth/Auth.js routes for `if (!session)` instead of `if (!session?.user?.id)` and wrap `getToken()` calls in try/catch failing closed."
+      ],
+      "search_queries": [
+        "site:cheatsheetseries.owasp.org Forgot Password Cheat Sheet single-use token invalidate sessions",
+        "next-auth 5.0.0-beta.25 CVE-2026-73421 CVE-2026-73418 auth getToken"
+      ],
+      "false_positive_guard": "Only flag password-reset replay when reset tokens are stateless JWTs without jti persistence or password-hash binding; do not flag `if (!session?.user)` checks.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html"]
+    },
+    {
+      "id": "PAT-SEC-AUTH-ABUSE-AND-SCHEMA-INTEGRITY",
+      "title": "Unrated auto-guest/auth endpoints, missing User.email UNIQUE constraint, and quota off-by-one",
+      "domains": ["security", "backend", "data"],
+      "checks": ["SEC-RATE-001", "SEC-PWD-001", "DATA-SCHEMA-001", "BE-VAL-001"],
+      "signals": ["auth", "http_server", "database"],
+      "file_triggers": ["guest", "register", "signup", "login", "password", "schema.ts", "ratelimit"],
+      "require_any": {"signals": ["auth", "password_auth"]},
+      "severity": "major",
+      "symptom": "Auto-guest routes (`/api/auth/guest`) without rate limiting or BotID allow DB + bcrypt CPU flooding; `User.email` without a DB `UNIQUE` constraint allows TOCTOU duplicate accounts; `min(6)` passwords omit `max(72)` bcrypt truncation guards; quota checks using `>` instead of `>=` allow N+1 requests; admin user creation emails plaintext passwords.",
+      "probe_steps": [
+        "Check `/api/auth/*`, `login`, `register`, `signup`, `password-recovery`, and `guest` routes for rate limits and atomic DB constraints (`unique()` on email).",
+        "Check message/usage quota comparisons (`>` vs `>=`) and whether admin-created accounts email plaintext passwords instead of setup/reset links."
+      ],
+      "search_queries": [
+        "site:cheatsheetseries.owasp.org Credential Stuffing Prevention Rate Limiting bcrypt 72 bytes",
+        "NextAuth guest user flooding rate limiting database unique constraint TOCTOU"
+      ],
+      "false_positive_guard": "Check database migrations/SQL schema as well as ORM table definitions before reporting missing UNIQUE constraints on email.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html"]
+    },
+    {
+      "id": "PAT-SEC-ORM-UNDEFINED-FILTER-AND-LEAK",
+      "title": "ORM undefined filter collapse, raw query bypass, and overly broad model projection leaks",
+      "domains": ["security", "data", "backend"],
+      "checks": ["SEC-MT-001", "BE-AUTHZ-001", "SEC-INJ-001", "SEC-PRIV-001"],
+      "stacks": ["prisma", "drizzle", "sqlalchemy", "next-auth"],
+      "signals": ["multitenant", "orm", "database", "auth"],
+      "file_triggers": ["prisma", "pages/api/", "app/api/", "models/", "lib/"],
+      "require_any": {"stacks": ["prisma", "drizzle", "sqlalchemy"], "signals": ["multitenant", "database"]},
+      "severity": "blocker",
+      "symptom": "ORM `where` clauses receiving an `undefined` optional value (e.g. `where: { teamId: session?.user?.teamId }` in Prisma) silently omit that filter key and turn a tenant-scoped query into a global scan/update; omitted `select`/`omit` on `findUnique`/`findMany` leaks `passwordHash`, `sessionToken`, or `ssoSecret` into serialized API/SSR props.",
+      "probe_steps": [
+        "Inspect every `findFirst`, `findUnique`, `findMany`, `updateMany`, and `deleteMany` call where tenant/owner filters trace back to optional chaining (`session?.user?.id`), query params, or nullable DTO fields without explicit runtime non-empty assertions.",
+        "Audit query results returned directly from routes/RSCs for sensitive column leaks (`password`, `salt`, `secret`, `sessionToken`, `apiKey`) when explicit `select` allowlists are missing.",
+        "Inspect all `$queryRawUnsafe`, `$executeRawUnsafe`, and dynamic SQL template builders for unparameterized sort/column/filter interpolation."
+      ],
+      "search_queries": [
+        "site:prisma.io/docs/orm/prisma-client/special-fields-and-types/null-and-undefined Prisma undefined filter silently omitted security",
+        "ORM broad select leaking sensitive database columns Next.js Server Component props"
+      ],
+      "false_positive_guard": "If the handler explicitly rejects missing/empty tenant IDs before building the Prisma `where` object (or passes `Prisma.skip` intentionally on optional search filters, never on auth/tenant keys), it is safe.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://www.prisma.io/docs/orm/prisma-client/special-fields-and-types/null-and-undefined"]
+    },
+    {
+      "id": "PAT-SEC-CONTROL-FLOW-MISSING-RETURN-AND-FAILOPEN",
+      "title": "Missing early return after 4xx response, fail-open catch blocks, and unvalidated error status codes",
+      "domains": ["security", "backend", "operations"],
+      "checks": ["BE-AUTHZ-001", "SEC-ERR-001", "BE-AUTH-001", "SEC-UPLOAD-001"],
+      "stacks": ["nextjs", "express", "fastify", "go", "fastapi"],
+      "signals": ["http_server", "auth", "file_upload"],
+      "file_triggers": ["pages/api/", "app/api/", "routes/", "handlers/", "router/"],
+      "require_any": {"signals": ["http_server"]},
+      "severity": "blocker",
+      "symptom": "Calling `res.status(401).json(...)` or `res.status(403).end()` without `return` lets execution fall through to sensitive DB mutations; `catch` blocks around security sanitizers (EXIF stripping, SSRF resolution, auth middleware) fail open by falling back to raw unsafe input; passing non-numeric `err.code` strings (e.g. Prisma `P2025`) to `res.status(...)` crashes handlers or leaks tracebacks.",
+      "probe_steps": [
+        "Read auth, ownership, and validation guards inside API handlers line-by-line to confirm every rejection path (`res.status(400..404)`, `c.JSON(403, ...)`) terminates execution with `return`.",
+        "Trace `catch` / `if err != nil` blocks around media sanitization (EXIF removal, SVG sanitization), signature verification, and SSRF resolvers to confirm errors reject the request rather than falling through to raw unstripped/unverified input.",
+        "Check error catch blocks for `res.status(err.code || err.statusCode)` where database/FS drivers emit string error codes."
+      ],
+      "search_queries": [
+        "missing return after res.status(401).json() Express Next.js authentication bypass CWE-636",
+        "EXIF strip fail-open catch block writes original uploaded bytes security"
+      ],
+      "false_positive_guard": "Only flag missing `return` when statements performing side effects, DB writes, or sensitive responses follow the `res.status(4xx)` call in the same branch; confirm thrown/returned helper wrappers (e.g. `return sendError(...)`) don't trigger false positives.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://cwe.mitre.org/data/definitions/636.html"]
+    },
+    {
+      "id": "PAT-SEC-SCIM-SAML-IDENTITY-COLLISION",
+      "title": "Multi-tenant SCIM/SAML cross-tenant user collisions, request spread overrides, and XML differentials",
+      "domains": ["security", "backend"],
+      "checks": ["SEC-AUTH-001", "BE-AUTHZ-001", "SEC-MT-001", "SEC-DESER-001"],
+      "stacks": ["saml", "scim", "next-auth", "jackson", "@xmldom/xmldom", "fast-xml-parser"],
+      "signals": ["auth", "multitenant", "oauth"],
+      "file_triggers": ["scim", "saml", "dsync", "jackson", "sso", "auth"],
+      "require_any": {"stacks": ["saml", "scim", "jackson", "@xmldom/xmldom", "fast-xml-parser"], "triggers": ["scim", "saml", "dsync", "jackson"]},
+      "severity": "blocker",
+      "symptom": "SCIM directory handlers look up users by global `email` rather than `(teamId, userId)` membership, letting Tenant B overwrite/downgrade/delete Tenant A's users; `{ ...req.query, ...req.body }` spread lets attackers overwrite path params (`teamId`, `id`, `role`); `if (!entity) return;` before access checks fails open on nonexistent IDs; `allowDangerousEmailAccountLinking: true` + unverified email updates enables SSO account takeover; XML parser quirks allow SAML Signature Wrapping (XSW).",
+      "probe_steps": [
+        "Inspect SCIM `/Users` and `/Groups` endpoints (`POST/PUT/PATCH/DELETE`): verify user mutations are scoped strictly to memberships/directory-owned users and cannot delete or downgrade users owned by other organizations.",
+        "Grep for `{ ...req.query, ...req.body }` or object spread passing user input over verified URL/session params, and check `if (!resource) { return; }` helpers that swallow errors before `throwIfNoAccess`.",
+        "Audit OAuth/SAML configs for `allowDangerousEmailAccountLinking: true`, self-service email modification without re-verification, and `@xmldom/xmldom` / `fast-xml-parser` versions used to verify signed SAML XML assertions."
+      ],
+      "search_queries": [
+        "SCIM multi-tenant cross-tenant account takeover global email lookup directory sync",
+        "NextAuth allowDangerousEmailAccountLinking account takeover unverified email",
+        "SAML XML Signature Wrapping xmldom parser differential CVE"
+      ],
+      "false_positive_guard": "If the SCIM route calls a tenant-verified directory connection lookup (`apiKey` / bearer token bound strictly to `tenantId`) AND refuses mutations when the user's membership belongs exclusively to a different org, confirm enforcement before reporting.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://authjs.dev/concepts/faq#security", "https://workos.com/blog/how-to-build-scim-provisioning"]
+    },
+    {
+      "id": "PAT-SEC-AUTH-LIFECYCLE-AND-TOKEN-HYGIENE",
+      "title": "Auth lifecycle gaps: missing current password (CWE-620), stale JWTs, GET mutations, and timing side-channels",
+      "domains": ["security", "backend"],
+      "checks": ["SEC-AUTH-001", "SEC-SESS-001", "SEC-JWT-002", "SEC-PWD-001", "SEC-CSRF-001"],
+      "stacks": ["next-auth", "jwt", "go", "fastapi", "oauth"],
+      "signals": ["auth", "jwt", "password_auth", "cookies_session", "oauth"],
+      "file_triggers": ["auth", "login", "signin", "signup", "password", "token", "session", "invite"],
+      "require_any": {"signals": ["auth", "jwt", "password_auth", "cookies_session"]},
+      "severity": "major",
+      "symptom": "Password update endpoints skip verifying `current_password` (CWE-620); JWT middleware/callbacks trust `UserClaims` without checking fresh DB `status`/revocation/role on write or privileged actions; logout deletes wrong cookie name under `__Secure-` HTTPS prefix; email-verify and password-reset share a single `VerificationToken` table without `purpose` typing; `GET` endpoints verify tokens or mutate session state; invite links trust `emailDomain` while ignoring actual `user.email`; login skips dummy `bcrypt` hash on missing users.",
+      "probe_steps": [
+        "Inspect all password-change, email-change, MFA-disable, and PAT-creation endpoints to confirm current-credential or step-up re-authentication (`CWE-620`).",
+        "Check JWT/session middleware to verify whether banned/deleted users, downgraded roles, or password-changed `iat` tokens remain valid until expiry.",
+        "Audit shared token tables (`VerificationToken`), `GET` auth/invite/unsubscribe handlers, invite acceptance (`allowedDomains` checked against invited user vs token metadata), and sign-out cookie clearing (`__Secure-` prefix parity)."
+      ],
+      "search_queries": [
+        "CWE-620 unverified password change API security audit",
+        "NextAuth __Secure-next-auth.session-token signout cookie prefix mismatch",
+        "JWT revocation stale claims user status row_status password change"
+      ],
+      "false_positive_guard": "Only flag missing `current_password` on authenticated self-service password change (not on signed single-use forgot-password reset token completion, which uses token verification instead).",
+      "verified_at": "2026-12-22",
+      "sources": ["https://cwe.mitre.org/data/definitions/620.html", "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"]
+    },
+    {
+      "id": "PAT-SEC-PARSER-DIFFERENTIAL-AND-DESYNC",
+      "title": "Parser differentials: pre-normalization checks, SVG/MIME smuggling, forwarding-header spoofing, and SSRF leaks",
+      "domains": ["security", "backend", "frontend"],
+      "checks": ["SEC-UPLOAD-001", "SEC-SSRF-001", "SEC-CORS-001", "FE-XSS-001", "BE-VAL-001"],
+      "signals": ["file_upload", "http_server", "cors", "webhooks"],
+      "file_triggers": ["upload", "file", "proxy", "webhook", "mcp", "cors", "auth", "middleware"],
+      "require_any": {"signals": ["file_upload", "http_server"]},
+      "severity": "major",
+      "symptom": "Email/domain validation runs before Unicode NFKC normalization (`foo\\uff20corp.com`) or without case folding; `image/svg+xml` is omitted from `xssUnsafeTypes` or MIME blocklists compare full `Content-Type` strings with parameters (`text/html; charset=utf-8`); `isSecureRequest` trusts unauthenticated `X-Forwarded-Proto`; CORS `AllowOrigin` matches bare `Host` ignoring scheme; SSRF error messages reflect internal IP/body bytes; localhost-only MCP endpoints expose `DisableLocalhostProtection` DNS rebinding.",
+      "probe_steps": [
+        "Trace user-upload and attachment download pipelines for `image/svg+xml` inline rendering, exact vs `mime.ParseMediaType` matching, missing `Content-Security-Policy: sandbox` or `X-Content-Type-Options: nosniff`, and `.innerHTML =` raw SVG sinks.",
+        "Inspect email/domain validation against Unicode NFKC normalization ordering and case sensitivity (`email.split('@')[1].toLowerCase()`).",
+        "Check `X-Forwarded-*` trust boundaries, CORS scheme-aware origin checks, internal IP leaks in SSRF fetch error text, and `DisableLocalhostProtection` or DNS-rebinding guards on `/mcp`."
+      ],
+      "search_queries": [
+        "image/svg+xml stored XSS Content-Security-Policy sandbox nosniff attachment download",
+        "MCP server DNS rebinding DisableLocalhostProtection Origin Host header validation",
+        "Unicode NFKC normalization email domain bypass before validation"
+      ],
+      "false_positive_guard": "If attachments are strictly served with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, AND restricted away from HTML/SVG execution origins (e.g. separate sandboxed bucket domain), stored XSS risk is mitigated.",
       "verified_at": "2026-12-22",
       "sources": ["https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html"]
     }

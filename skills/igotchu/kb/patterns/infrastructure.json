@@ -115,6 +115,77 @@
       "false_positive_guard": "Security group rules restricted to an explicit VPC CIDR or upstream ALB security_group_id are NOT public ingress; check `cidr_blocks` vs `source_security_group_id` before flagging INF-TF-001.",
       "verified_at": "2026-12-22",
       "sources": ["https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html"]
+    },
+    {
+      "id": "PAT-INF-ADMIN-UI-AND-CI-BACKDOORS",
+      "title": "Publicly exposed DB admin UIs in Compose overlays and tmate/self-hosted runners in CI workflows",
+      "domains": ["infrastructure", "security", "supply-chain"],
+      "checks": ["INF-CTR-001", "SC-CI-004", "SC-CI-002", "BE-AUTH-001"],
+      "signals": ["docker", "ci", "github_actions", "deploy_config"],
+      "file_triggers": ["compose", "docker-compose", ".github/workflows/"],
+      "require_any": {"signals": ["docker", "ci", "github_actions"], "triggers": ["compose", ".github/workflows/"]},
+      "severity": "major",
+      "symptom": "Production Docker Compose overlays (`compose.deploy.yml`) route `adminer`, `pgadmin`, `phpmyadmin`, or `redis-commander` over public HTTPS without Traefik `basicAuth`/`forwardAuth`/`ipAllowList` middleware; GitHub Actions workflows include `action-tmate` debug shells or `runs-on: self-hosted` runners.",
+      "probe_steps": [
+        "Inspect `compose*.yml` for adminer/pgadmin/phpmyadmin/mongo-express services with `traefik.enable=true` or published ports and verify whether proxy auth or IP allowlisting is attached.",
+        "Inspect `.github/workflows/*.yml` for `action-tmate` debug steps and `runs-on: self-hosted`."
+      ],
+      "search_queries": [
+        "site:doc.traefik.io/traefik/middlewares/http/basicauth/ traefik ipallowlist protect adminer",
+        "site:docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/about-self-hosted-runners security hardening"
+      ],
+      "false_positive_guard": "Only flag admin DB UIs when exposed in production/deploy compose files or bound to 0.0.0.0 without Traefik auth/IP middleware; dev-only `compose.override.yml` services bound to localhost are lower risk.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/about-self-hosted-runners"]
+    },
+    {
+      "id": "PAT-INF-EKS-IRSA-ADMISSION-AND-GITOPS",
+      "title": "AWS EKS IRSA wildcard trust policies, bootstrap cluster-admin, hop-limit SSRF, and webhook deadlocks",
+      "domains": ["infrastructure", "security", "operations"],
+      "checks": ["INF-TF-001", "INF-K8S-002", "INF-TF-004", "INF-IAM-001", "INF-IMDS-001", "INF-K8S-001"],
+      "stacks": ["terraform", "eks", "kubernetes", "aws", "helm"],
+      "signals": ["iac", "terraform", "k8s", "cloud_infra"],
+      "file_triggers": [".tf", "helm", "eks", "irsa", "k8s", "webhook"],
+      "require_any": {"stacks": ["terraform", "eks", "kubernetes"], "signals": ["iac", "terraform", "k8s"]},
+      "severity": "blocker",
+      "symptom": "EKS IRSA / Pod Identity IAM trust policies using `StringLike` with `system:serviceaccount:*:*` allow any pod in any namespace to assume privileged AWS IAM roles; `bootstrap_cluster_creator_admin_permissions = true` silently preserves permanent `system:masters` cluster-admin via CI/creator identity; `http_put_response_hop_limit = 2` lets containers query EC2 IMDSv2 for node instance profile credentials; `endpoint_public_access_cidrs = [\"0.0.0.0/0\"]` exposes control plane globally; Validating/Mutating webhooks with `failurePolicy: Fail` without excluding `kube-system` deadlock CNI/DNS recovery.",
+      "probe_steps": [
+        "Inspect IAM assume-role policy conditions for OIDC `sub` matching: prefer exact `StringEquals` bound to `system:serviceaccount:<namespace>:<sa>` AND verify `:aud` equals `sts.amazonaws.com`.",
+        "Check `aws_eks_cluster` / Terraform EKS module variables for `endpoint_public_access_cidrs`, `bootstrap_cluster_creator_admin_permissions`, control plane `enabled_cluster_log_types`, and KMS envelope encryption for Kubernetes Secrets.",
+        "Check `metadata_options` (`http_tokens = \"required\"` and `http_put_response_hop_limit = 1`), Helm values/Terraform secrets persisted in state, and K8s webhook/RBAC manifests (`system:masters`, `verbs: [\"*\"]`, `failurePolicy: Fail`)."
+      ],
+      "search_queries": [
+        "site:docs.aws.amazon.com/eks/latest/best-practices/identity-and-access-management IRSA StringLike wildcard",
+        "site:registry.terraform.io/modules/terraform-aws-modules/eks bootstrap_cluster_creator_admin_permissions",
+        "Kubernetes ValidatingWebhookConfiguration failurePolicy Fail kube-system deadlock"
+      ],
+      "false_positive_guard": "Starter example modules (`examples/`) intentionally demonstrate default usage, whereas root/reusable production modules or live environment `.tf` definitions require explicit hardening; distinguish library defaults from consumer environment overrides cleanly.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://docs.aws.amazon.com/eks/latest/best-practices/identity-and-access-management.html", "https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/#avoiding-deadlocks-in-self-hosted-webhooks"]
+    },
+    {
+      "id": "PAT-INF-TF-IAM-WIRING-AND-MODULE-DEFAULTS",
+      "title": "Terraform IAM attachment role mismatches, disabled confused-deputy conditions, and module vs example separation",
+      "domains": ["infrastructure", "security"],
+      "checks": ["INF-IAM-001", "INF-TF-001", "INF-TF-003", "SEC-SECRETS-001", "SC-CI-004"],
+      "stacks": ["terraform", "aws", "eks"],
+      "signals": ["terraform"],
+      "file_triggers": [".tf", "modules/", "variables.tf", "examples/"],
+      "require_any": {"stacks": ["terraform"], "signals": ["terraform"]},
+      "severity": "major",
+      "symptom": "`aws_iam_role_policy_attachment` resources bind scoped/intermediate policies to the wrong `aws_iam_role` (e.g. `aws_iam_role.this[0].name` instead of `aws_iam_role.intermediate[0].name`); confused-deputy variables (`iam_role_source_arn_condition`, `node_iam_role_source_account_condition`) default to `false`; service trust policies omit `aws:SourceAccount` / `aws:SourceArn` or use `:ssm:*:*:` wildcards; CloudWatch KMS keys default to `null` or log types omit `controllerManager`/`scheduler`; `examples/` copy plaintext HTTP lookups (`http://`), un-permissioned `local_file` secrets, or `AdministratorAccess`.",
+      "probe_steps": [
+        "Inspect every `modules/*/*.tf` and root `*.tf` `aws_iam_role_policy_attachment` resource to confirm `role = aws_iam_role.<name>` matches the policy attachment's intended IAM role (not `this[0]` by copy-paste mistake).",
+        "Check every service `assume_role_policy` (`pods.eks.amazonaws.com`, `ec2.amazonaws.com`, `ssm.amazonaws.com`, `capabilities.eks`) and variable default (`source_arn_condition`, `source_account_condition`) for confused-deputy restrictions and `*:*` account/region ARN wildcards.",
+        "Check KMS CMK defaults (`cloudwatch_log_group_kms_key_id`), `enabled_log_types`, and node EBS encryption, and document `examples/` demo hazards (`AdministratorAccess`, `http://icanhazip.com`, `local_file` secrets, `endpoint_public_access = true`) in a separate consumer/examples section without inflating reusable-module false positives."
+      ],
+      "search_queries": [
+        "site:docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy aws:SourceArn aws:SourceAccount EKS trust policy",
+        "site:registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment terraform IAM role attachment least privilege"
+      ],
+      "false_positive_guard": "Distinguish `examples/` copy-paste warnings clearly from reusable module defaults, and treat explicit `Deny` statements (such as `aws:SecureTransport = false` on SQS `sqs:*`) as security controls rather than wildcard grants.",
+      "verified_at": "2026-12-23",
+      "sources": ["https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html"]
     }
   ]
 }

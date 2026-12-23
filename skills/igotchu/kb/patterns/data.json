@@ -9,7 +9,7 @@
       "stacks": ["pg", "postgres", "psycopg2", "psycopg", "asyncpg", "@supabase/supabase-js", "@supabase/ssr", "prisma", "drizzle-orm"],
       "signals": ["database", "migrations"],
       "file_triggers": [".sql", "migrations", "supabase", "rls", "policy"],
-      "require_any": {"signals": ["database"], "triggers": [".sql", "supabase", "policy"]},
+      "require_any": {"stacks": ["@supabase/supabase-js", "@supabase/ssr", "rls"], "triggers": ["create policy", "row level security", "supabase", "auth.uid()"]},
       "severity": "major",
       "symptom": "Row-Level Security policies writing `auth.uid() = user_id` directly re-evaluate the initPlan/function for every row; wrapping it as `(select auth.uid()) = user_id` allows single per-statement evaluation. Meanwhile SECURITY DEFINER helper functions without `SET search_path = ''` and `REVOKE EXECUTE FROM PUBLIC` risk privilege escalation.",
       "probe_steps": [

@@ -20,6 +20,7 @@ Audit-only commands never modify files outside their output directory.
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import os
 import sys
@@ -152,6 +153,8 @@ def cmd_audit(a):
     )
     print(f"Ledger: {os.path.join(final_out, 'ledger.json')}\nReview queue: {os.path.join(final_out, 'review-queue.md')} ({queue} checks need judgement)")
     print("Provisional: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+    if (ledger.get("audit") or {}).get("research_summary", {}).get("entries_count", 0) == 0:
+        print("Note: 0 entries in .igotchu/research.json; run `research-plan`, external search, `research`, and `research-verify` before `verify`.")
     print("Next: work the review queue with `record`, then `verify`, then `report`.")
 
 
@@ -282,7 +285,6 @@ def cmd_validate(a):
     errors = []
     if a.catalog or not a.ledger:
         schema = schema_mod.load_schema("check.schema.json")
-        import glob
         for f in sorted(glob.glob(os.path.join(skill_dir(), "checks", "*.json"))):
             for c in read_json(f)["checks"]:
                 errors += [f"{os.path.basename(f)} {c.get('id')}: {e}" for e in schema_mod.validate(c, schema)]
@@ -329,11 +331,22 @@ def cmd_research(a):
         fstatus = getattr(a, "finding_status", "verified-applicable")
         is_ooc = bool(getattr(a, "out_of_catalog", False))
         if not cand_checks and not is_ooc and fstatus == "verified-applicable":
+            req_focus = "all"
+            r_glob = sorted(
+                glob.glob(os.path.join(os.path.abspath(repo), ".igotchu", "audits", "*", "research", "research-questions.json")),
+                key=os.path.getmtime,
+            )
+            if r_glob:
+                try:
+                    req_focus = read_json(r_glob[-1]).get("focus") or "all"
+                except (OSError, ValueError):
+                    pass
             cand_checks = research_mod.infer_candidate_checks(
                 a.component,
                 a.topic,
                 a.findings,
                 a.applicability or "",
+                focus=req_focus,
             )
         entry = research_mod.record_research(
             repo,
@@ -406,7 +419,7 @@ def cmd_research_plan(a):
         print(json.dumps(plan, indent=2))
     else:
         print(f"### Multi-Agent Research Plan (Focus: {a.focus}, Depth: {a.depth})")
-        print(f"Components: {plan['component_summary']['entrypoints']} routes, {plan['component_summary']['persistence']} schema files")
+        print(f"Components: {plan['component_summary']['entrypoints']} routes, {plan['component_summary']['persistence']} schema files, {plan['component_summary']['infrastructure_cicd']} infra/CI files")
         print(f"Emerging Threat Vectors: {plan['emerging_threats_count']}")
         kb_pats = (plan.get("kb_summary") or {}).get("patterns") or []
         if kb_pats:
@@ -454,6 +467,11 @@ def cmd_sources(a):
 def cmd_research_verify(a):
     repo = a.repo or "."
     res = research_mod.verify_research_completeness(a.audit_dir, repo)
+    refreshed = False
+    if os.path.isfile(os.path.join(a.audit_dir, "ledger.json")):
+        refreshed = audit_mod.refresh_audit_research(a.audit_dir, os.path.abspath(repo))
+        if refreshed:
+            res["ledger_refreshed"] = True
     if a.json:
         print(json.dumps(res, indent=2))
     else:
@@ -464,6 +482,8 @@ def cmd_research_verify(a):
             print("\nIdentified Research Gaps (Must be closed before audit release):")
             for g in res["gaps"]:
                 print(f"  - {g}")
+        if refreshed:
+            print("\nUpdated ledger.json and review-queue.md with latest research.")
         print(f"\nRecommendation: {res['recommendation']}")
 
 

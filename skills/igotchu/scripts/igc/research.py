@@ -461,7 +461,7 @@ EMERGING_THREATS_CATALOG: List[Dict[str, Any]] = [
     {
         "id": "THREAT_FE_001",
         "title": "Next.js Server Actions CSRF & Authorization Bypass",
-        "technologies": ["next", "react"],
+        "technologies": ["next"],
         "domains": ["frontend", "backend", "security"],
         "threat_class": "server-actions-auth-bypass",
         "scenario": "Server Action functions exposed as public POST endpoints assume authorization is enforced by caller UI component instead of re-verifying server-side.",
@@ -470,7 +470,7 @@ EMERGING_THREATS_CATALOG: List[Dict[str, Any]] = [
     {
         "id": "THREAT_FE_002",
         "title": "RSC / ISR Cache Poisoning & Cross-Tenant Data Leakage",
-        "technologies": ["next", "react"],
+        "technologies": ["next"],
         "domains": ["frontend", "security"],
         "threat_class": "cache-tenant-leak",
         "scenario": "Shared render cache (`unstable_cache` or ISR) caches sensitive user or tenant data without dynamic tenant key segmentation.",
@@ -664,6 +664,42 @@ EMERGING_THREATS_CATALOG: List[Dict[str, Any]] = [
         "threat_class": "async-fulfillment-and-rawbody",
         "scenario": "Fulfilling orders on the client return page or on `checkout.session.completed` without `async_payment_succeeded` / `payment_status` checks drops or prematurely fulfills delayed payments, while global JSON parsing breaks webhook HMAC verification.",
         "mitigation": "Mount raw-body middleware on webhook routes, handle both `checkout.session.completed` (`payment_status === 'paid'`) and `checkout.session.async_payment_succeeded`, and deduplicate `event.id`.",
+    },
+    {
+        "id": "THREAT_SEC_003",
+        "title": "Multi-Tenant SCIM/SAML Identity Collision, Role Downgrade & Body-Spread ID Override",
+        "technologies": ["@boxyhq/saml-jackson", "@boxyhq/saml20", "next-auth", "passport", "multitenant"],
+        "domains": ["security", "backend"],
+        "threat_class": "scim-saml-tenant-collision",
+        "scenario": "SCIM events mutate global users keyed only by email across tenants or downgrade existing OWNER/ADMIN roles on re-sync, while `{ ...req.query, ...req.body }` spreads after access checks overwrite target tenant/directory IDs.",
+        "mitigation": "Scope SCIM mutations to verified tenant domains, preserve existing elevated roles, never overwrite verified path params with body spreads, and fail closed when directory/client IDs are missing.",
+    },
+    {
+        "id": "THREAT_SEC_004",
+        "title": "Auth Lifecycle Desync: Unverified Password Change, Stale JWT Claims & Signout Cookie Mismatch",
+        "technologies": ["jwt", "auth", "next-auth", "github.com/golang-jwt/jwt/v5", "pyjwt", "jsonwebtoken", "jose"],
+        "domains": ["security", "backend"],
+        "threat_class": "auth-lifecycle-desync",
+        "scenario": "Self-service password updates omit current-password checks, middleware copies stale roles from JWT claims after fetching fresh DB users, custom signout drops `__Secure-` prefixes, and JWTs survive password reset.",
+        "mitigation": "Require current password or step-up proof on self-service password change, hydrate claims from fresh DB rows, match cookie prefix config on signout, and revoke/version JWTs on password change.",
+    },
+    {
+        "id": "THREAT_SEC_005",
+        "title": "Sent-Response Missing Return, Fail-Open Privacy Stripping & ORM Undefined Filters",
+        "technologies": ["next", "express", "fastapi", "prisma", "connectrpc.com/connect", "google.golang.org/grpc", "labstack/echo", "gin-gonic/gin", "http_server"],
+        "domains": ["security", "backend"],
+        "threat_class": "control-flow-failopen-orm",
+        "scenario": "Handlers continue executing after `res.status(404).json(...)` without `return;`, EXIF/security guards silently pass raw content on error, or Prisma omits `undefined` keys when `session?.user.id` is passed unguarded.",
+        "mitigation": "Return immediately after sending error responses, fail closed in auth guards before ORM queries, enforce Prisma `select:`/`omit:` allowlists, and reject unstripped privacy/validation failures.",
+    },
+    {
+        "id": "THREAT_INF_002",
+        "title": "AWS EKS IRSA Wildcard Sub Trust, `system:masters` Blindspot & Webhook Fail-Closed Deadlocks",
+        "technologies": ["terraform", "kubernetes", "aws", "helm"],
+        "domains": ["infrastructure", "security"],
+        "threat_class": "eks-irsa-admission-risks",
+        "scenario": "IRSA `StringLike` `:sub` wildcards allow cross-pod role assumption, cluster creator IAM identities retain unlisted `system:masters`, missing node hop-limit exposes worker credentials via SSRF, and in-cluster `failurePolicy: Fail` webhooks lock cluster control planes.",
+        "mitigation": "Pin IRSA trusts with `StringEquals` for exact namespace:serviceaccount, prefer EKS access entries disabling bootstrap admin, set `http_put_response_hop_limit = 1`, and exclude `kube-system` on admission webhooks.",
     },
 ]
 
@@ -1097,6 +1133,7 @@ def get_source(source_id: str) -> Optional[Dict[str, Any]]:
 
 def _extract_technologies(repo_root: str, discovery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     from .discover import TECH, discover
+    from .discover import discover
     disc = discovery or discover(repo_root)
     label_to_name = {label.lower(): pkg for pkg, (_, label, _) in TECH.items()}
     tech: Dict[str, Dict[str, Any]] = {}
@@ -1147,8 +1184,10 @@ def _extract_routes(repo_root: str, repo: Optional[Repo] = None) -> List[Dict[st
     repo_obj = repo or Repo(repo_root)
     routes = []
     seen = set()
-    route_regex = re.compile(r"""(?:app|router)\.(get|post|put|delete|patch)\s*\(\s*['"]([^'"]+)['"]""", re.IGNORECASE)
+    route_regex = re.compile(r"""(?:app|router|e|g|r|v\d)\.(get|post|put|delete|patch|HandleFunc|Handle)\s*\(\s*['"]([^'"]+)['"]""", re.IGNORECASE)
     fastapi_regex = re.compile(r"""@(?:app|router)\.(get|post|put|delete|patch)\s*\(\s*['"]([^'"]+)['"]""", re.IGNORECASE)
+    go_http_rx = re.compile(r"""(?:http|mux)\.(?:HandleFunc|Handle)\s*\(\s*"([^"]+)\"""")
+    go_rpc_rx = re.compile(r"""^func\s+\(\s*\w+\s+\*?\w+\s*\)\s+([A-Z]\w+)\s*\(\s*ctx\s+context\.Context\s*,\s*\w+\s+\*?(?:connect\.Request\[|\w*pb\.\w+)""")
     for rel in repo_obj.app_files():
         if is_test_path(rel) or is_fixture_path(rel) or is_unimported_example(repo_obj, rel):
             continue
@@ -1168,9 +1207,31 @@ def _extract_routes(repo_root: str, repo: Optional[Repo] = None) -> List[Dict[st
                 routes.append({"name": f"NEXT-API /api/{m_pages_api.group(1)}", "method": "ANY", "path": "/api/" + m_pages_api.group(1), "file": rel, "line": 1})
         if rel.endswith((".js", ".ts", ".mjs", ".py", ".go")):
             content = repo_obj.read(rel) or ""
-            if not any(tok in content for tok in ("app.", "router.", "@app.", "@router.", "APP.", "ROUTER.")):
+            is_go = rel.endswith(".go")
+            if not is_go and not any(tok in content for tok in ("app.", "router.", "@app.", "@router.", "APP.", "ROUTER.")):
                 continue
             for line_no, line in enumerate(content.splitlines(), start=1):
+                if is_go:
+                    m_rpc = go_rpc_rx.match(line)
+                    if m_rpc:
+                        key = (rel, line_no)
+                        if key not in seen:
+                            seen.add(key)
+                            routes.append({
+                                "name": f"RPC {m_rpc.group(1)}",
+                                "method": "RPC",
+                                "path": f"rpc/{m_rpc.group(1)}",
+                                "file": rel,
+                                "line": line_no,
+                            })
+                        continue
+                    m_gh = go_http_rx.search(line)
+                    if m_gh:
+                        key = (rel, line_no)
+                        if key not in seen:
+                            seen.add(key)
+                            routes.append({"name": f"HTTP {m_gh.group(1)}", "method": "ANY", "path": m_gh.group(1), "file": rel, "line": line_no})
+                        continue
                 for rx in (route_regex, fastapi_regex):
                     for m in rx.finditer(line):
                         key = (rel, line_no)
@@ -1232,6 +1293,7 @@ def reconstruct_components(repo_root: str, discovery: Optional[Dict[str, Any]] =
     """Reconstruct high-level application components and trust boundaries from code."""
     from .discover import discover, is_path_in_public_seo_scope, public_seo_profiles
     repo_obj = Repo(repo_root)
+    from .discover import discover
     disc = discovery or discover(repo_root)
     tech = _extract_technologies(repo_root, disc)
     strong_signals = [
@@ -1327,6 +1389,7 @@ def reconstruct_components(repo_root: str, discovery: Optional[Dict[str, Any]] =
 def horizon_scan(repo_root: str, discovery: Optional[Dict[str, Any]] = None, tech_list: Optional[List[str]] = None) -> List[Dict[str, Any]]:
     """Scan for emerging threats, novel vulnerability classes, and SEO/Agentic hazards."""
     from .discover import discover
+    from .discover import discover
     disc = discovery or discover(repo_root)
     tech_map = _extract_technologies(repo_root, disc)
     strong_sigs = {
@@ -1342,11 +1405,27 @@ def horizon_scan(repo_root: str, discovery: Optional[Dict[str, Any]] = None, tec
             if not (v.get("category") == "signal" and v.get("strength") != "strong")
         }
     is_private_noindex = "noindex_app" in strong_sigs and "content_site" not in strong_sigs
+    repo_obj = Repo(repo_root)
+    has_app_router = False
+    has_use_server = False
+    for rel in repo_obj.app_files():
+        if re.search(r"(?:^|/)(?:src/)?app/(?:.+/)?(?:page|layout|route)\.(?:t|j)sx?$", rel):
+            has_app_router = True
+        if not has_use_server and rel.endswith((".ts", ".tsx", ".js", ".jsx")):
+            hd = (repo_obj.read(rel) or "")[:2048]
+            if '"use server"' in hd or "'use server'" in hd:
+                has_use_server = True
+        if has_app_router and has_use_server:
+            break
 
     applicable_threats = []
     for threat in EMERGING_THREATS_CATALOG:
         # Do not spam private authenticated dashboards with public SEO indexability threats
         if is_private_noindex and threat.get("id", "").startswith("THREAT_SEO_") and "security" not in threat.get("domains", []):
+            continue
+        if threat.get("id") == "THREAT_FE_001" and not (has_use_server or has_app_router):
+            continue
+        if threat.get("id") == "THREAT_FE_002" and not has_app_router:
             continue
         target_techs = set(threat.get("technologies", []))
         match = target_techs.intersection(detected_tech)
@@ -1399,6 +1478,116 @@ def list_contradictions(repo_root: str) -> List[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # Multi-Agent Research Planner
 # ---------------------------------------------------------------------------
+
+_HIGH_RISK_SEC_PKGS = (
+    "next", "next-auth", "@auth/core", "@boxyhq/saml-jackson", "@boxyhq/saml20",
+    "@xmldom/xmldom", "fast-xml-parser", "@sentry/nextjs", "@sentry/node",
+    "nodemailer", "sharp", "ai", "@ai-sdk/provider-utils", "dompurify",
+    "katex", "papaparse", "form-data", "axios", "vite", "jsonwebtoken", "jose",
+    "zod", "stripe", "svix", "micromatch", "i18next-fs-backend", "protobufjs",
+    "fastapi", "starlette", "pyjwt", "python-multipart", "jinja2", "sqlmodel",
+    "drizzle-orm", "prisma", "cryptography", "pydantic", "pyyaml", "lxml",
+    "defusedxml", "pillow", "authlib", "python-jose", "django", "flask", "httpx",
+    "github.com/golang-jwt/jwt/v5", "github.com/golang-jwt/jwt/v4",
+    "github.com/disintegration/imaging", "github.com/yuin/goldmark",
+    "google.golang.org/grpc", "github.com/grpc-ecosystem/grpc-gateway/v2",
+    "connectrpc.com/connect", "golang.org/x/net", "golang.org/x/crypto",
+    "golang.org/x/oauth2", "github.com/modelcontextprotocol/go-sdk",
+    "gopkg.in/yaml.v3", "github.com/labstack/echo/v4",
+)
+
+
+def _extract_locked_security_packages(repo_root: str, repo_obj: Optional[Repo] = None) -> List[Tuple[str, str]]:
+    """Extract exact pinned versions of high-risk security & parser dependencies across JS, Python, and Go lockfiles."""
+    repo_obj = repo_obj or Repo(repo_root)
+    found: Dict[str, str] = {}
+    targets = set(_HIGH_RISK_SEC_PKGS)
+    for pf in ("package.json", "frontend/package.json", "apps/web/package.json", "web/package.json"):
+        raw = repo_obj.read(pf)
+        if not raw:
+            continue
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            continue
+        for sec in ("dependencies", "devDependencies"):
+            d = data.get(sec)
+            if isinstance(d, dict):
+                for k, v in d.items():
+                    kl = str(k).lower()
+                    if kl in targets and isinstance(v, str) and any(ch.isdigit() for ch in v):
+                        found.setdefault(kl, v.lstrip("^~="))
+
+    # Extract exact resolved versions from package-lock.json (including transitive XML/parser/security deps)
+    for plf in ("package-lock.json", "frontend/package-lock.json", "web/package-lock.json"):
+        pl_txt = repo_obj.read(plf)
+        if not pl_txt:
+            continue
+        try:
+            pl_data = json.loads(pl_txt)
+        except ValueError:
+            continue
+        pkgs = pl_data.get("packages")
+        if isinstance(pkgs, dict):
+            for pkey, pmeta in pkgs.items():
+                if not pkey or not isinstance(pmeta, dict):
+                    continue
+                pname = pkey.split("node_modules/")[-1].lower()
+                if pname in targets and pmeta.get("version"):
+                    found[pname] = str(pmeta["version"])
+        deps_v1 = pl_data.get("dependencies")
+        if isinstance(deps_v1, dict):
+            for pname, pmeta in deps_v1.items():
+                if pname.lower() in targets and isinstance(pmeta, dict) and pmeta.get("version"):
+                    found.setdefault(pname.lower(), str(pmeta["version"]))
+
+    # Extract exact resolved versions from go.mod
+    for gmf in ("go.mod", "backend/go.mod"):
+        gm_txt = repo_obj.read(gmf)
+        if not gm_txt:
+            continue
+        for m in re.finditer(r"^\s*(?:require\s+)?([\w./\-]+\.[\w./\-]+)\s+(v[\w.\-+]+)", gm_txt, re.M):
+            mod_name = m.group(1).lower()
+            mod_ver = m.group(2)
+            if mod_name in targets or any(pk in mod_name for pk in ("jwt", "imaging", "goldmark", "yaml", "grpc", "oauth2", "xml", "archive", "connectrpc", "modelcontextprotocol")):
+                found[mod_name] = mod_ver
+
+    # Extract pinned versions from requirements*.txt
+    for reqf in ("requirements.txt", "backend/requirements.txt", "requirements-prod.txt"):
+        rtxt = repo_obj.read(reqf)
+        if not rtxt:
+            continue
+        for line in rtxt.splitlines():
+            m = re.match(r"^\s*([A-Za-z0-9_.\-]+)\s*(?:==|>=|~=)\s*([0-9][0-9A-Za-z.\-]+)", line)
+            if m and m.group(1).lower() in targets:
+                found.setdefault(m.group(1).lower(), m.group(2))
+
+    # Extract exact resolved versions from uv.lock (TOML-style [[package]] blocks)
+    uv_txt = repo_obj.read("uv.lock") or repo_obj.read("backend/uv.lock")
+    if uv_txt:
+        for m in re.finditer(r'name\s*=\s*"([^"]+)"\s*\n\s*version\s*=\s*"([^"]+)"', uv_txt):
+            nl = m.group(1).lower()
+            if nl in targets:
+                found[nl] = m.group(2)
+
+    # Extract exact resolved versions from bun.lock / pnpm-lock.yaml
+    bun_txt = repo_obj.read("bun.lock") or repo_obj.read("frontend/bun.lock")
+    if bun_txt:
+        for pkg in targets:
+            bm = re.search(rf'"{re.escape(pkg)}"\s*:\s*\[\s*"{re.escape(pkg)}@([^"]+)"', bun_txt)
+            if bm:
+                found[pkg] = bm.group(1)
+
+    for pnf in ("pnpm-lock.yaml", "web/pnpm-lock.yaml", "frontend/pnpm-lock.yaml"):
+        pnpm_txt = repo_obj.read(pnf)
+        if pnpm_txt:
+            for pkg in targets:
+                pm = re.search(rf"(?m)^\s*['\"]?/?{re.escape(pkg)}@(\d[^:\s'\"(]+)", pnpm_txt)
+                if pm:
+                    found[pkg] = pm.group(1)
+
+    return sorted(found.items())
+
 
 def _build_targeted_search_queries(
     repo_root: str,
@@ -1535,7 +1724,20 @@ def _build_targeted_search_queries(
         _add_q('site:nextjs.org/docs/app/building-your-application/configuring/mdx', "Verify Next.js MDX/Contentlayer corpus rendering and metadata patterns", "nextjs.org/docs")
 
     if focus_low != "seo":
-        if strong_sigs & {"auth", "jwt", "cookies_session"} or tech_keys & {"jsonwebtoken", "jose", "pyjwt", "python-jose"}:
+        locked_sec = _extract_locked_security_packages(repo_root, repo_obj)
+        if locked_sec:
+            # Batch up to 9 high-risk / parser packages across 3 targeted CVE queries
+            for start in range(0, min(len(locked_sec), 9), 3):
+                chunk = locked_sec[start:start + 3]
+                batch = [f'"{pkg}" "{ver}"' for pkg, ver in chunk]
+                _add_q(
+                    " OR ".join(batch) + " CVE security advisory",
+                    f"Verify exact locked dependency CVEs for {', '.join(p + '@' + v for p, v in chunk)}",
+                    "nvd.nist.gov / github.com/advisories",
+                )
+        if "@boxyhq/saml-jackson" in pkg_deps or "saml" in " ".join(cfg_hits).lower():
+            _add_q('site:cheatsheetseries.owasp.org SAML Security Cheat Sheet XSW SCIM multi-tenant isolation', "Verify SAML XML signature wrapping & multi-tenant SCIM isolation", "cheatsheetseries.owasp.org")
+        if strong_sigs & {"auth", "jwt", "cookies_session"} or tech_keys & {"jsonwebtoken", "jose", "pyjwt", "python-jose", "github.com/golang-jwt/jwt/v5"}:
             _add_q('site:cheatsheetseries.owasp.org JWT algorithm confusion session fixation HttpOnly SameSite', "Verify JWT alg allowlist & cookie security flags", "cheatsheetseries.owasp.org")
         if "fastapi" in tech_keys or "starlette" in tech_keys:
             _add_q('site:fastapi.tiangolo.com async blocking calls requests httpx run_in_threadpool', "Verify FastAPI async event-loop non-blocking I/O & dependency auth", "fastapi.tiangolo.com")
@@ -1554,7 +1756,7 @@ def _build_targeted_search_queries(
         if gha_pr_target_files or "github_actions" in strong_sigs:
             _add_q('site:securitylab.github.com github actions pull_request_target env intermediary script injection SHA pinning', "Verify GitHub Actions fork threat model, expression injection & SHA pinning", "securitylab.github.com")
         if tf_instance_files or "terraform" in strong_sigs:
-            _add_q('site:registry.terraform.io/providers/hashicorp/aws metadata_options http_tokens required IMDSv2', "Verify AWS Terraform IMDSv2 enforcement, state locking & IAM scope", "registry.terraform.io")
+            _add_q('site:registry.terraform.io/providers/hashicorp/aws metadata_options http_tokens required IMDSv2 EKS IRSA StringEquals', "Verify AWS Terraform IMDSv2, EKS IRSA trust & IAM scope", "registry.terraform.io")
         if "kubernetes" in strong_sigs:
             _add_q('site:kubernetes.io/docs/concepts/security/pod-security-standards/ restricted runAsNonRoot allowPrivilegeEscalation NetworkPolicy egress', "Verify Kubernetes PodSecurity restricted profile & egress NetworkPolicy", "kubernetes.io/docs")
         if "mobile" in strong_sigs:
@@ -1599,6 +1801,10 @@ def _build_targeted_search_queries(
             cross_layer_probes.append(f"AI/Agent Tools x Tenant RAG & Output Sinks{mcp_note}: trace MCP/function arguments into FS/shell/HTTP sinks, verify tenant ACL filters on vector retrieval, check agent loop maxSteps/max_tokens, and confirm torch.load `weights_only=True`.")
         if comp_data["summary"].get("infrastructure_cicd", 0) > 0:
             cross_layer_probes.append("CI/CD & Cloud Boundaries x Threat Model: trace `pull_request_target`/`issue_comment` through `env:` into shells/AI prompts, verify third-party action SHA pinning, container `USER`/`.dockerignore`, K8s `NetworkPolicy`, and Terraform `IMDSv2`.")
+        if "terraform" in strong_sigs:
+            cross_layer_probes.append(
+                "Terraform IAM Wiring, Confused Deputy & Example Separation: inspect every `aws_iam_role_policy_attachment` in root and `modules/*` to ensure `role = aws_iam_role.<name>` matches its intended role (not `this[0]`), check `*_condition` variable defaults and `*:*` account/region ARNs, inspect CloudWatch KMS CMK & EBS defaults, and report `examples/` hazards separately from reusable module defaults."
+            )
         if py_serial_files or strong_sigs & {"logging", "observability"}:
             cross_layer_probes.append("Secret Holders x Logging/Telemetry Sinks: check Pydantic/dataclass/config credential fields (`repr=False` AND `exclude=True` or `SecretStr`) against whole-object logging, Sentry extras, and OpenTelemetry spans.")
         if "mobile" in strong_sigs:
@@ -1622,7 +1828,7 @@ def _build_targeted_search_queries(
                 "Content Schema & Deprecation Check (contentlayer.config.*): check unmaintained Contentlayer dependency risks and confirm frontmatter fields (author, date, description) flow into metadata/JSON-LD."
             )
 
-    return queries[:16], cross_layer_probes
+    return queries[:20], cross_layer_probes
 
 
 def generate_research_plan(
@@ -1643,9 +1849,11 @@ def generate_research_plan(
       7. incident-researcher
       8. independent-verifier
     """
-    comp_data = reconstruct_components(repo_root, discovery)
+    from .discover import discover
+    disc = discovery or discover(repo_root)
+    comp_data = reconstruct_components(repo_root, disc)
     techs = list(comp_data["tech_stack"].keys())
-    horizon = horizon_scan(repo_root, discovery)
+    horizon = horizon_scan(repo_root, disc)
     strong_sigs = set(comp_data.get("strong_signals", []))
     seo_profiles = comp_data.get("seo_profiles", [])
     seo_pillars = _applicable_seo_pillars(comp_data)
@@ -1761,7 +1969,7 @@ def generate_research_plan(
         tasks.append({
             "role": "repo-analyst",
             "objective": "Map architecture, data flow paths, trust boundaries, and public entry points",
-            "scope": f"{comp_data['summary']['entrypoints']} routes, {comp_data['summary']['persistence']} schema files",
+            "scope": f"{comp_data['summary']['entrypoints']} routes, {comp_data['summary']['persistence']} schema files, {comp_data['summary']['infrastructure_cicd']} infra/CI files",
             "deliverable": "architecture-map.md & component-inventory.json",
             "focus_areas": ["Entry point authentication guards", "Data store transactions & migrations", "External APIs"],
         })
@@ -1894,7 +2102,7 @@ def generate_research_plan(
             seo_guidance.append("Check VideoObject structured data, crawlable poster/embed URLs, and dedicated landing URLs for indexable video content.")
         dimension_guidance["seo_and_discoverability"] = seo_guidance
 
-    kb_data = retrieve_kb(repo_root, focus=focus, discovery=comp_data.get("discovery"))
+    kb_data = retrieve_kb(repo_root, focus=focus, discovery=disc, top_k=10 if focus in ("security", "all") else 8)
     search_queries, cross_layer_probes = _build_targeted_search_queries(repo_root, comp_data, kb_data, focus=focus)
 
     return {
@@ -1927,10 +2135,12 @@ def init_audit_research(audit_dir: str, repo_root: str, focus: str = "all", dept
     rdir = os.path.join(audit_dir, "research")
     os.makedirs(rdir, exist_ok=True)
 
-    plan = generate_research_plan(repo_root, focus, depth)
-    comps = reconstruct_components(repo_root)
-    horizon = horizon_scan(repo_root)
-    kb_data = retrieve_kb(repo_root, focus=focus, discovery=comps.get("discovery"))
+    from .discover import discover
+    disc = discover(repo_root)
+    plan = generate_research_plan(repo_root, focus, depth, discovery=disc)
+    comps = reconstruct_components(repo_root, disc)
+    horizon = horizon_scan(repo_root, disc)
+    kb_data = retrieve_kb(repo_root, focus=focus, discovery=disc, top_k=10 if focus in ("security", "all") else 8)
 
     # 0. Write local RAG knowledge brief
     write_text(os.path.join(rdir, "kb-context.md"), format_kb_markdown(kb_data))
@@ -2080,20 +2290,65 @@ def infer_candidate_checks(
     topic: str,
     findings: str,
     applicability: str = "",
+    focus: str = "all",
 ) -> List[str]:
     """Infer up to 2 concrete catalog check IDs when CLI callers omit `--checks`."""
     head = f"{component} {topic}".lower()
     full = f"{head} {findings} {applicability}".lower()
     inferred: List[str] = []
+    focus_low = (focus or "all").lower().strip()
+    non_seo_context = any(k in full for k in ("mcp", "exif", "linkmeta", "imds", "169.254.169.254", "token", "jwt", "saml", "scim", "cve-", "ghsa-"))
+    allow_seo_infer = (focus_low == "seo") or (focus_low in ("all", "content-seo") and not non_seo_context)
 
-    rules = (
+    sec_rules = (
+        (("server action", "use server"), "BE-ACT-001"),
+        (("jwt", "alg=none", "algorithm confusion", "hs256", "rs256", "stale claim", "userclaims"), "SEC-JWT-002"),
+        (("timingsafeequal", "compare_digest", "timing attack", "constant-time", "timing oracle"), "SEC-TIME-001"),
+        (("prototype pollution", "__proto__", "constructor.prototype"), "SEC-PROTO-001"),
+        (("scim", "dsync", "saml", "tenant isolation", "team_id", "teamid", "row-level security", "rls"), "SEC-MT-001"),
+        (("idor", "bola", "ownership", "directoryid", "session?.user", "undefined filter"), "BE-AUTHZ-001"),
+        (("current password", "cwe-620", "password change", "account linking", "alloweddomains", "custom-signout"), "SEC-AUTH-001"),
+        (("__secure-", "sessiontoken", "httponly", "samesite", "cookie"), "SEC-SESS-001"),
+        (("missing return", "res.status(404)", "req.body spread", "mass assignment"), "BE-VAL-001"),
+        (("svg", "exif", "xssunsafetypes", "magic byte"), "SEC-UPLOAD-001"),
+        (("ssrf", "html_meta", "169.254.169.254", "metadata ip", "ec2 metadata", "aws metadata"), "SEC-SSRF-001"),
+        (("imds", "imdsv2", "http_tokens"), "INF-IMDS-001"),
+        (("mcp tool", "excessive agency", "disablelocalhostprotection", "mcp"), "AI-TOOL-002"),
+        (("dns rebinding", "origin reflection", "allow-origin"), "SEC-CORS-001"),
+        (("irsa", "stringlike", "system:masters", "cluster-admin", "iam"), "INF-IAM-001"),
+        (("secret serialization", "repr=false", "model_dump", "secretstr"), "OPS-LOG-002"),
+        (("pull_request_target", "pwn request"), "SC-CI-002"),
+        (("env intermediary", "expression injection", "github.event"), "SC-CI-004"),
+        (("commit sha", "pinned action"), "SC-CI-001"),
+        (("provenance", "slsa", "id-token"), "SC-PROV-002"),
+        (("networkpolicy", "egress filter"), "INF-EGR-001"),
+        (("runasnonroot", "allowprivilegeescalation", "securitycontext", "failurepolicy", "validatingwebhook", "mutatingwebhook"), "INF-K8S-002"),
+        (("dockerignore", "non-root user", "docker history"), "INF-CTR-001"),
+        (("concurrently", "not valid", "lock_timeout"), "DATA-MIG-002"),
+        (("lost update", "read-modify-write", "for update"), "DATA-RACE-001"),
+        (("pgbouncer", "statement_timeout", "connection pool"), "DATA-VAC-001"),
+        (("n+1", "select_related", "prefetch_related"), "DATA-QUERY-001"),
+        (("blocking async", "event loop", "run_in_threadpool"), "BE-ASYNC-001"),
+        (("constructevent", "timestamp tolerance", "replay attack", "webhook signature"), "PAY-TIME-001"),
+        (("async_payment_succeeded", "checkout.session"), "PAY-STATE-001"),
+        (("idempotency key", "idempotencykey"), "PAY-IDEMP-001"),
+        (("minor unit", "floatfield", "floating-point"), "PAY-PREC-001"),
+        (("vector acl", "indirect prompt injection", "rag"), "AI-RAG-002"),
+        (("recursion_limit", "maxsteps", "agent loop"), "AI-LOOP-001"),
+        (("weights_only", "torch.load", "pickle.loads"), "SEC-DESER-001"),
+        (("unstable_cache", "cache poisoning"), "FE-CACHE-001"),
+        (("asyncstorage", "securestore", "keychain"), "MOB-SEC-001"),
+        (("cleartexttraffic", "nsallowsarbitraryloads"), "MOB-NET-001"),
+        (("xmldom", "imaging", "cve-", "ghsa-", "locked dependency", "advisory"), "SC-DEP-002"),
+    )
+    seo_rules = (
         (("alttext", "alt=\"image\"", "filename alt", "placeholder alt", "image alt"), "FE-A11Y-001"),
         (("aria-label", "aria-expanded", "unlabeled input", "placeholder=", "keyboard", "clickable"), "FE-A11Y-003"),
         (("lorem ipsum", "duplicate body", "copy-paste", "thin content", "doorway", "programmatic", "mdx corpus"), "SEO-CONTENT-001"),
         (("pager", "disabled", "card href", "broken internal link", "orphan", "docs navigation"), "SEO-ARCH-001"),
         (("aggregateoffer", "offercount", "maxvariantprice", "lowprice", "product schema", "blogposting", "json-ld"), "SEO-SD-002"),
         (("opengraph-image", "og:image", "twitter:card", "open graph"), "SEO-OG-001"),
-        (("favicon", "metadata", "title", "description"), "SEO-META-001"),
+        (("favicon", "meta description", "html title", "title template"), "SEO-META-001"),
         (("hreflang", "x-default", "next-intl", "i18n", "locale"), "SEO-I18N-001"),
         (("metadatabase", "canonical", "localhost:3000", "syndicated"), "SEO-CANON-001"),
         (("trailingslash", "trailing slash"), "SEO-URL-001"),
@@ -2105,47 +2360,15 @@ def infer_candidate_checks(
         (("shopify", "/api/20", "woff2", "dangerouslyallowsvg", "scroll listener", "lcp", "cwv"), "SEO-CWV-001"),
         (("h1", "heading skip", "h3", "shared layout h1"), "SEO-ONPAGE-001"),
         (("hydration", "'use client'", "ssr parity"), "SEO-RENDER-001"),
-        (("server action", "use server"), "BE-ACT-001"),
-        (("jwt", "alg=none", "algorithm confusion", "hs256", "rs256"), "SEC-JWT-002"),
-        (("timingsafeequal", "compare_digest", "timing attack", "constant-time"), "SEC-TIME-001"),
-        (("prototype pollution", "__proto__", "constructor.prototype"), "SEC-PROTO-001"),
-        (("idor", "bola", "tenant isolation", "ownership", "row-level security", "rls"), "BE-AUTHZ-001"),
-        (("ssrf", "dns rebinding", "169.254.169.254", "metadata ip"), "SEC-SSRF-001"),
-        (("imds", "imdsv2", "http_tokens"), "INF-IMDS-001"),
-        (("secret serialization", "repr=false", "model_dump", "secretstr"), "OPS-LOG-002"),
-        (("pull_request_target", "pwn request"), "SC-CI-002"),
-        (("env intermediary", "expression injection", "github.event"), "SC-CI-004"),
-        (("commit sha", "pinned action"), "SC-CI-001"),
-        (("provenance", "slsa", "id-token"), "SC-PROV-002"),
-        (("networkpolicy", "egress filter"), "INF-EGR-001"),
-        (("runasnonroot", "allowprivilegeescalation", "securitycontext"), "INF-K8S-002"),
-        (("dockerignore", "non-root user", "docker history"), "INF-CTR-001"),
-        (("concurrently", "not valid", "lock_timeout"), "DATA-MIG-002"),
-        (("lost update", "read-modify-write", "for update"), "DATA-RACE-001"),
-        (("pgbouncer", "statement_timeout", "connection pool"), "DATA-VAC-001"),
-        (("n+1", "select_related", "prefetch_related"), "DATA-QUERY-001"),
-        (("blocking async", "event loop", "run_in_threadpool"), "BE-ASYNC-001"),
-        (("constructevent", "timestamp tolerance", "replay attack", "webhook signature"), "PAY-TIME-001"),
-        (("async_payment_succeeded", "checkout.session"), "PAY-STATE-001"),
-        (("idempotency key", "idempotencykey"), "PAY-IDEMP-001"),
-        (("minor unit", "floatfield", "floating-point"), "PAY-PREC-001"),
-        (("mcp tool", "excessive agency"), "AI-TOOL-002"),
-        (("vector acl", "indirect prompt injection", "rag"), "AI-RAG-002"),
-        (("recursion_limit", "maxsteps", "agent loop"), "AI-LOOP-001"),
-        (("weights_only", "torch.load", "pickle.loads"), "SEC-DESER-001"),
-        (("unstable_cache", "cache poisoning"), "FE-CACHE-001"),
-        (("asyncstorage", "securestore", "keychain"), "MOB-SEC-001"),
-        (("cleartexttraffic", "nsallowsarbitraryloads"), "MOB-NET-001"),
     )
+    active_rules = sec_rules + (seo_rules if allow_seo_infer else ())
     # Prefer header/component+topic matches first so multi-topic findings map tightly
     for text_scope in (head, full):
-        for kws, cid in rules:
+        for kws, cid in active_rules:
             if any(k in text_scope for k in kws) and cid not in inferred:
                 inferred.append(cid)
                 if len(inferred) >= 2:
                     return inferred
-        if inferred:
-            return inferred
     return inferred
 
 
@@ -2174,7 +2397,7 @@ def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, An
     # Map stack-named components (e.g. "database-planetscale-prisma", "payments-stripe-webhooks") and candidate checks into canonical buckets.
     covered_buckets: set[str] = set()
     bucket_tokens = {
-        "entrypoints": ("entrypoint", "entrypoints", "route", "routes", "backend", "api", "trpc", "express", "fastapi", "hono", "django", "auth", "middleware", "server-actions"),
+        "entrypoints": ("entrypoint", "entrypoints", "route", "routes", "backend", "api", "trpc", "express", "fastapi", "hono", "django", "auth", "middleware", "server-actions", "connectrpc", "grpc", "go", "golang", "scim", "saml", "sso", "oauth", "oauth2", "session", "fileserver"),
         "persistence": ("persistence", "database", "data", "db", "prisma", "drizzle", "postgres", "postgresql", "mysql", "sqlite", "sql", "redis", "clickhouse", "mongo", "migration", "migrations", "rls", "performance", "scalability"),
         "external_integrations": ("external_integrations", "external", "webhook", "webhooks", "payment", "payments", "stripe", "paypal", "billing", "checkout", "shopify", "integration"),
         "ai_agent_infrastructure": ("ai_agent_infrastructure", "ai-ml", "ai", "llm", "agent", "rag", "prompt", "openai", "anthropic", "gemini", "langchain", "mcp"),
@@ -2214,7 +2437,7 @@ def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, An
         for bucket in matched_buckets:
             covered_buckets.add(bucket)
 
-    applicable_pillars = _applicable_seo_pillars(comps)
+    applicable_pillars = _applicable_seo_pillars(comps) if plan_focus in ("all", "seo", "content-seo") else []
     covered_set: set[str] = set()
     for e in entries:
         cids = [str(x).upper() for x in (e.get("candidate_checks") or [])]

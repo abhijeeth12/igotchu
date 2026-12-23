@@ -115,6 +115,31 @@
       "false_positive_guard": "Serverless platforms (AWS Lambda, Vercel Functions) manage container lifecycle differently than long-lived servers; tailor shutdown expectations to deployment topology.",
       "verified_at": "2026-12-22",
       "sources": ["https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination"]
+    },
+    {
+      "id": "PAT-BE-GO-GRPC-RPC-AND-RATE-LIMIT",
+      "title": "Go ConnectRPC/gRPC interceptor scoping gaps, unbounded io.ReadAll, SSRF IPv6/NAT64 bypass, and OAuth/PAT gaps",
+      "domains": ["backend", "security"],
+      "checks": ["BE-AUTH-001", "BE-AUTHZ-001", "SEC-RATE-001", "BE-TIMEOUT-001", "SEC-SSRF-001"],
+      "stacks": ["go", "connectrpc", "grpc", "echo", "gin"],
+      "signals": ["http_server", "auth", "rate_limiting"],
+      "file_triggers": [".go", "server/router/", "interceptor", "middleware", "oauth"],
+      "require_any": {"stacks": ["go", "connectrpc", "grpc", "echo", "gin"]},
+      "severity": "major",
+      "symptom": "Go services mounting both Echo/Gin HTTP routes and ConnectRPC/gRPC services apply auth or rate-limiting middleware on one surface while leaving sibling RPC methods (e.g. `SignIn`, `SignUp`, or `CreateUser`) or optional-auth handlers exposed without enforcement; bare `http.Client{}` + unbounded `io.ReadAll(resp.Body)` enables slowloris/OOM DoS; SSRF checks miss NAT64 (`64:ff9b::/96`), CGNAT (`100.64.0.0/10`), or multicast ranges; OAuth2 login allows empty `InstanceURL` host bypasses and Personal Access Tokens default to never-expiring.",
+      "probe_steps": [
+        "Trace every ConnectRPC / gRPC unary and streaming service method (`*_service.go`) alongside its centralized interceptor/ACL map (`PublicMethods`, `OptionalAuthMethods`, `UserContextKey`) to confirm zero unauthenticated data/mutation leaks.",
+        "Check sibling HTTP vs RPC auth routes (`/api/v1/auth/signin` vs Connect `AuthService.SignIn`) for rate-limiting parity, `SignIn` timing uniformity (dummy hash compare), and never-expiring PAT/API key defaults.",
+        "Inspect outbound HTTP fetches and SSRF validators in Go (`net/http`, `io.ReadAll`) for `Timeout`, `io.LimitReader`, post-DNS `DialContext` IP pinning (`Control`), NAT64/CGNAT IP coverage, and empty OAuth `InstanceURL` / redirect guards."
+      ],
+      "search_queries": [
+        "ConnectRPC Go unary interceptor authentication ACL PublicMethods bypass",
+        "Go SSRF DialContext Control NAT64 64:ff9b::/96 CGNAT 100.64.0.0/10 io.LimitReader",
+        "CWE-798 OAuth2 redirect bypass empty Host URL Go golang.org/x/oauth2"
+      ],
+      "false_positive_guard": "Go ConnectRPC servers frequently authenticate requests cleanly inside a shared `NewAuthInterceptor` (`PublicMethods` allowlist) before handler execution; trace the centralized interceptor table before flagging individual RPC methods.",
+      "verified_at": "2026-12-22",
+      "sources": ["https://connectrpc.com/docs/go/interceptors/", "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html"]
     }
   ]
 }

@@ -516,14 +516,15 @@
       "requirement": "conditional",
       "evidence_category": "A",
       "evidence": "Upload handlers and storage configuration.",
-      "method": "agent",
+      "method": "detector+agent",
+      "detector": "code_patterns",
       "acceptance": "Limits, type checks, generated names and non-executable storage are in place.",
       "severity": "major",
       "references": [
         "https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html"
       ],
-      "limitations": "Malware scanning needs may depend on business context \u2014 ask.",
-      "status": "agent-guided"
+      "limitations": "Malware scanning needs may depend on business context: ask.",
+      "status": "implemented"
     },
     {
       "id": "SEC-ERR-001",

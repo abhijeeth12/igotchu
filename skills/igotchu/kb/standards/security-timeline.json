@@ -41,6 +41,22 @@
       "summary": "PyTorch 2.6 changed `torch.load` default `weights_only=True` (older versions default to Unsafe Pickle RCE); Python `tarfile.extractall()` requires `filter='data'` on 3.12+ or explicit path canonicalization to prevent zip-slip/symlink traversal.",
       "checks": ["SEC-DESER-001", "SEC-PATH-001"],
       "source": "https://pytorch.org/docs/stable/generated/torch.load.html"
+    },
+    {
+      "id": "AWS-EKS-IRSA-ACCESS-ENTRIES",
+      "status": "current",
+      "effective_date": "2025-09-01",
+      "summary": "AWS EKS prefers EKS Access Entries + Pod Identity over legacy `aws-auth` ConfigMap; IRSA trust policies must pin `StringEquals` on `:sub` (not `StringLike` wildcards) plus `:aud`, and node launch templates must enforce IMDSv2 with `http_put_response_hop_limit = 1` outside host-network pods.",
+      "checks": ["INF-TF-001", "INF-IAM-001", "INF-IMDS-001", "INF-K8S-001"],
+      "source": "https://docs.aws.amazon.com/eks/latest/best-practices/identity-and-access-management.html"
+    },
+    {
+      "id": "ORM-AND-PARSER-DIFFERENTIAL-2025",
+      "status": "current",
+      "effective_date": "2025-10-01",
+      "summary": "Prisma silently omits `undefined` filter properties (`where: { teamId: session?.user?.teamId }` drops tenant scoping unless non-empty string checked); MIME/email/XML validators must normalize Unicode (NFKC) and parse parameters (`mime.ParseMediaType`) before allowlist/blocklist comparisons.",
+      "checks": ["SEC-MT-001", "BE-AUTHZ-001", "SEC-UPLOAD-001", "SEC-AUTH-001"],
+      "source": "https://www.prisma.io/docs/orm/prisma-client/special-fields-and-types/null-and-undefined"
     }
   ]
 }

@@ -174,13 +174,18 @@ SEO_FOCUS_FRONTEND_CHECKS = {
     "FE-A11Y-001", "FE-A11Y-002", "FE-PERF-001", "FE-PERF-002",
     "FE-ROUTE-001", "FE-HYDR-001", "FE-UX-002",
 }
+SECURITY_FOCUS_INFRA_CHECKS = {"INF-TF-004"}
 
 
 def in_focus(check: Dict, focus: str) -> bool:
     if focus == "all":
         return True
     if focus == "security":
-        return check["category"] in ("security", "supply-chain", "compliance", "ai-safety") or check["domain"] in ("security", "supply-chain")
+        return (
+            check["category"] in ("security", "supply-chain", "compliance", "ai-safety")
+            or check["domain"] in ("security", "supply-chain")
+            or check["id"] in SECURITY_FOCUS_INFRA_CHECKS
+        )
     if focus == "seo":
         return (
             check["domain"] == "content-seo"
