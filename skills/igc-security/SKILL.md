@@ -21,9 +21,9 @@ Audit variant for this command: **focus=security, depth=standard** (`--focus sec
 
 ## One-Command Autonomous Execution
 
-When invoked, execute the full security audit automatically in an isolated sub-agent (when supported) without skipping research or verification:
-1. Run `igc.py init <repo>` if `.igotchu/` is missing, then run `igc.py kb-retrieve <repo> --focus security` and `igc.py research-plan <repo> --focus security --init-audit-dir <out_dir>`.
-2. Run targeted `search_web` queries from `research-plan.md` (and `kb-context.md`) plus cross-layer probes; record findings via `igc.py research` and pass `igc.py research-verify <out_dir> <repo>`.
-3. Run `igc.py audit <repo> --focus security --online`, `record`, `verify`, blind `igc-verifier` challenge, `coverage`, and `report` (keeping unavailable runtime/external prerequisites `BLOCKED`).
+When invoked, execute the full security audit automatically without skipping research, queue closure, or blind verification:
+1. Run `igc.py init <repo>` if `.igotchu/` is missing, then run `igc.py kb-retrieve <repo> --focus security`, `igc.py research-plan <repo> --focus security --init-audit-dir <out_dir>`, and `igc.py horizon-scan <repo>`.
+2. Run targeted `search_web` queries from `research-plan.md` and `kb-context.md`; record findings via `igc.py research` and pass `igc.py research-verify <out_dir> <repo>` BEFORE running `audit`.
+3. Run `igc.py audit <repo> --focus security --online --out <out_dir>`, read `<out_dir>/queues/index.md` / `queues/*.md` (avoid 46 KB truncation), record all non-optional checks, run `verify`, dispatch a blind `TypeName="self"` `igc-verifier` sub-agent on `challenge.md` (`--verify --by igc-verifier`), and re-run `verify`, `coverage`, `report`, and `export --format sarif`.
 
 Request: $ARGUMENTS

@@ -143,7 +143,7 @@ def run_audit(root: str, focus: str = "all", depth: str = "standard", options: O
             )
 
     accepted = _load_accepted(root)
-    kb_data = retrieve_kb(root, focus=focus, discovery=disc, top_k=10 if focus in ("all", "security", "release") else 8)
+    kb_data = retrieve_kb(root, focus=focus, discovery=disc)
     res_entries = existing_research.get("entries", [])
     ledger = {
         "schema_version": "1",
@@ -171,8 +171,10 @@ def run_audit(root: str, focus: str = "all", depth: str = "standard", options: O
     }
     if out_dir:
         write_json(os.path.join(out_dir, "ledger.json"), ledger)
+        rq_text = review_queue(ledger, depth)
         with open(os.path.join(out_dir, "review-queue.md"), "w", encoding="utf-8") as fh:
-            fh.write(review_queue(ledger, depth))
+            fh.write(rq_text)
+        write_sharded_queues(ledger, out_dir, depth)
     return ledger
 
 
@@ -429,11 +431,12 @@ def _match_threats_for_check(c: Dict, threats: List[Dict]) -> List[Dict]:
     return matched
 
 
-def review_queue(ledger: Dict, depth: str = "standard") -> str:
-    """Markdown worklist of checks needing agent judgement, enriched with matched project research."""
+def _queue_items(ledger: Dict, depth: str = "standard", check_ids: Optional[set] = None) -> List[Dict]:
     items = [c for c in ledger["checks"] if c["needs_review"]]
     if depth != "hard":
         items = [c for c in items if c["requirement"] != "optional"]
+    if check_ids is not None:
+        items = [c for c in items if c["id"] in check_ids]
     req_rank = {"mandatory": 0, "conditional": 1, "recommended": 2, "optional": 3}
 
     def _tier(c: Dict) -> int:
@@ -451,8 +454,29 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
     by_tier: Dict[int, List[Dict]] = {0: [], 1: [], 2: []}
     for c in items:
         by_tier[_tier(c)].append(c)
-    items = [c for t in (0, 1, 2) for c in _interleave_tier(by_tier[t], _within_tier_key)]
+    return [c for t in (0, 1, 2) for c in _interleave_tier(by_tier[t], _within_tier_key)]
 
+
+def _render_queue_text(
+    ledger: Dict,
+    items: List[Dict],
+    depth: str = "standard",
+    heading: Optional[str] = None,
+    extra_notice: Optional[str] = None,
+) -> str:
+    """Render a check worklist enriched with matched project research, threats, and local RAG cards."""
+    req_rank = {"mandatory": 0, "conditional": 1, "recommended": 2, "optional": 3}
+
+    def _tier(c: Dict) -> int:
+        sev = c["catalog_severity"]
+        dim = _dimension(c)
+        if sev == "blocker" or (sev == "major" and c["requirement"] == "mandatory"):
+            return 0
+        if sev == "major" or dim in ("Architecture, Scalability & Performance", "Frontend & UX", "SEO & Discoverability", "AI & ML"):
+            return 1
+        return 2
+
+    _ = req_rank
     target = (ledger.get("audit") or {}).get("target")
     audit_focus = (ledger.get("audit") or {}).get("focus") or "all"
     research_entries: List[Dict] = []
@@ -469,7 +493,6 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
                 target,
                 focus=audit_focus,
                 discovery=ledger.get("discovery"),
-                top_k=10 if audit_focus in ("all", "security", "release") else 8,
             ) or {}
             kb_patterns = kb_res.get("patterns") or []
             kb_guides = kb_res.get("guides") or []
@@ -484,7 +507,9 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
         d = _dimension(c)
         dim_counts[d] = dim_counts.get(d, 0) + 1
 
-    out = [f"# Review queue — {len(items)} checks need judgement", ""]
+    out = [heading or f"# Review queue — {len(items)} checks need judgement", ""]
+    if extra_notice:
+        out += [extra_notice, ""]
     if research_warning:
         out += [f"> {research_warning}", ""]
     if not research_entries and target and os.path.isdir(target):
@@ -583,6 +608,99 @@ def review_queue(ledger: Dict, depth: str = "standard") -> str:
     return "\n".join(out)
 
 
+_SHARD_SPECS = [
+    ("security", "Security & Supply Chain", ("security", "supply-chain"), "references/topics/security.md"),
+    ("seo-frontend", "SEO & Frontend UX", ("content-seo", "frontend"), "references/domains/content-seo.md, references/domains/frontend.md"),
+    ("data-payments", "Data Integrity & Payments", ("data", "payments"), "references/domains/data.md, references/domains/payments-commerce.md"),
+    ("backend-ops", "Backend, Architecture, Operations, Infra & AI", ("backend", "operations", "infrastructure", "mobile", "ai-ml", "universal"), "references/domains/backend.md, references/topics/operations.md, references/domains/ai-ml.md"),
+]
+
+
+def _shard_for_check(c: Dict) -> str:
+    dom = (c.get("domain") or "").lower()
+    for slug, _, doms, _ in _SHARD_SPECS:
+        if dom in doms:
+            return slug
+    return "backend-ops"
+
+
+def review_queue(ledger: Dict, depth: str = "standard") -> str:
+    """Markdown worklist of checks needing agent judgement, enriched with matched project research."""
+    items = _queue_items(ledger, depth=depth)
+    text = _render_queue_text(ledger, items, depth=depth)
+    if len(text.encode("utf-8")) > 38000:
+        notice = (
+            f"> Large Queue Notice ({len(text.encode('utf-8'))} bytes): This combined queue exceeds 38 KB and may be truncated by file-read limits. "
+            "Read `queues/index.md` and work through the compact domain shards under `queues/*.md` (each kept under 36 KB) so zero checks are skipped."
+        )
+        text = _render_queue_text(ledger, items, depth=depth, extra_notice=notice)
+    return text
+
+
+def write_sharded_queues(ledger: Dict, out_dir: str, depth: str = "standard", max_bytes: int = 34000) -> Dict[str, List[str]]:
+    """Write domain-sharded worklists under <out_dir>/queues/, splitting oversized shards cleanly."""
+    qdir = os.path.join(out_dir, "queues")
+    os.makedirs(qdir, exist_ok=True)
+    # Clean stale shard files before re-writing
+    for old_fn in os.listdir(qdir):
+        if old_fn.endswith(".md"):
+            try:
+                os.remove(os.path.join(qdir, old_fn))
+            except OSError:
+                pass
+
+    items = _queue_items(ledger, depth=depth)
+    by_shard: Dict[str, List[Dict]] = {slug: [] for slug, _, _, _ in _SHARD_SPECS}
+    for c in items:
+        by_shard[_shard_for_check(c)].append(c)
+
+    written: Dict[str, List[str]] = {}
+    index_lines = [
+        f"# Domain-Sharded Review Queues ({len(items)} checks total)",
+        "",
+        "Each shard below is sized under 36 KB so agents can read every check without hitting file-read truncation limits.",
+        "",
+        "| Shard File | Domain Scope | Checks | Bytes | Lines | Load References | Check IDs |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for slug, title, _, refs in _SHARD_SPECS:
+        shard_items = by_shard.get(slug) or []
+        if not shard_items:
+            continue
+        written[slug] = []
+        # Partition into chunks <= max_bytes so no single shard hits read truncation
+        chunks: List[List[Dict]] = []
+        cur: List[Dict] = []
+        for it in shard_items:
+            trial = cur + [it]
+            trial_txt = _render_queue_text(ledger, trial, depth=depth, heading=f"# {title} Queue ({len(trial)} checks)")
+            if cur and len(trial_txt.encode("utf-8")) > max_bytes:
+                chunks.append(cur)
+                cur = [it]
+            else:
+                cur = trial
+        if cur:
+            chunks.append(cur)
+
+        multi = len(chunks) > 1
+        for idx, chunk in enumerate(chunks, 1):
+            fname = f"{slug}-part{idx}.md" if multi else f"{slug}.md"
+            part_lbl = f" (Part {idx}/{len(chunks)})" if multi else ""
+            body = _render_queue_text(ledger, chunk, depth=depth, heading=f"# {title}{part_lbl} ({len(chunk)} checks)")
+            fpath = os.path.join(qdir, fname)
+            with open(fpath, "w", encoding="utf-8") as fh:
+                fh.write(body)
+            written[slug].append(fpath)
+            cids_str = ", ".join(x["id"] for x in chunk)
+            index_lines.append(
+                f"| `queues/{fname}` | {title}{part_lbl} | {len(chunk)} | {len(body.encode('utf-8'))} | {len(body.splitlines())} | `{refs}` | {cids_str} |"
+            )
+
+    with open(os.path.join(qdir, "index.md"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(index_lines) + "\n")
+    return written
+
+
 def refresh_audit_research(audit_dir: str, repo_root: str) -> bool:
     """Sync ledger research_summary, open checks, and review-queue.md after external research completes."""
     ledger_path = os.path.join(audit_dir, "ledger.json")
@@ -602,7 +720,6 @@ def refresh_audit_research(audit_dir: str, repo_root: str) -> bool:
         repo_root,
         focus=focus,
         discovery=ledger.get("discovery"),
-        top_k=10 if focus in ("all", "security", "release") else 8,
     ) or {}
     audit_meta["research_summary"] = {
         "status": "recorded" if res_entries else "unresearched",
@@ -632,4 +749,5 @@ def refresh_audit_research(audit_dir: str, repo_root: str) -> bool:
     write_json(ledger_path, ledger)
     with open(os.path.join(audit_dir, "review-queue.md"), "w", encoding="utf-8") as fh:
         fh.write(review_queue(ledger, depth))
+    write_sharded_queues(ledger, audit_dir, depth)
     return True

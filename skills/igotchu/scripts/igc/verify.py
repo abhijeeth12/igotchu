@@ -207,7 +207,9 @@ def verify(ledger_path: str, out_dir: str = None) -> Dict:
         c["final"] = {"state": state, "severity": sev if state == "ISSUE FOUND" else None,
                       "finding_kind": fkind if state == "ISSUE FOUND" else None,
                       "confidence": conf if state in ("ISSUE FOUND", "PASS", "NOT APPLICABLE") else None,
-                      "independently_verified": bool(c["verification"]), "notes": notes, "at": now_iso()}
+                      "independently_verified": bool(c["verification"]),
+                      "verified_by": (c["verification"] or {}).get("by"),
+                      "notes": notes, "at": now_iso()}
         for n in notes:
             log.append({"check": c["id"], "rule": "verify", "note": n})
 
@@ -297,34 +299,66 @@ ADVERSARIAL_QUESTIONS = {
 }
 
 
-def challenge_list(ledger: Dict) -> str:
-    """Claims an independent reviewer must re-derive from source (reasoning deliberately omitted)."""
+def challenge_reasons(ledger: Dict) -> List[Tuple[Dict, str, List[str]]]:
+    """Return all claims requiring independent blind re-derivation with reasons and refs."""
     items = []
     for c in ledger["checks"]:
-        f = c["final"]
+        f = c.get("final")
         if not f:
             continue
         reason = None
-        if f["state"] == "PASS" and c["provisional"]["by"] != "script" and not f["independently_verified"] and c["requirement"] == "mandatory":
+        if f["state"] == "PASS" and (c.get("provisional") or {}).get("by") != "script" and not f.get("independently_verified") and c.get("requirement") == "mandatory":
             reason = "agent PASS on a mandatory check"
-        elif f["state"] == "ISSUE FOUND" and f["severity"] in ("blocker", "major") and not f["independently_verified"]:
+        elif f["state"] == "ISSUE FOUND" and f.get("severity") in ("blocker", "major") and not f.get("independently_verified"):
             reason = f"{f['severity']} issue — confirm it is real and the severity is right"
-        elif f["state"] == "NOT APPLICABLE" and c["requirement"] == "mandatory" and c["applicability"].get("by") not in ("script",) and not f["independently_verified"]:
+        elif f["state"] == "NOT APPLICABLE" and c.get("requirement") == "mandatory" and (c.get("applicability") or {}).get("by") not in ("script",) and not f.get("independently_verified"):
             reason = "agent N/A on a mandatory check"
         elif c.get("suspected_severity") in ("blocker", "major"):
             reason = f"suspected {c['suspected_severity']} issue awaiting confirmation"
-        elif f["state"] == "PASS" and not f["independently_verified"] and c.get("domain") == "content-seo" and any(
+        elif f["state"] == "PASS" and not f.get("independently_verified") and c.get("domain") == "content-seo" and any(
             "confirm" in (e.get("note") or "").lower() for e in c.get("evidence", [])
         ):
             reason = "conditional static SEO PASS - confirm production branch and runtime behavior"
         if reason:
-            open_f = [x for x in c["findings"] if not x.get("dismissed")]
+            open_f = [x for x in c.get("findings", []) if not x.get("dismissed")]
             refs = [
                 e.get("ref")
-                for e in c["evidence"]
+                for e in c.get("evidence", [])
                 if e.get("ref") and not e.get("invalid") and not is_evidence_dismissed(e, c)
             ][:6] + [f"{x.get('file', '')}:{x.get('line', 1)}" for x in open_f[:4]]
             items.append((c, reason, refs))
+    return items
+
+
+def audit_completeness(ledger: Dict) -> Dict:
+    """Measure review-queue closure and blind adversarial verification completeness."""
+    depth = ((ledger.get("audit") or {}).get("depth") or "standard").lower()
+    checks = ledger.get("checks") or []
+    in_scope_q = [c for c in checks if depth == "hard" or c.get("requirement") != "optional"]
+    touched = sum(1 for c in in_scope_q if c.get("history"))
+    remaining_items = [c for c in in_scope_q if c.get("needs_review")]
+    remaining = len(remaining_items)
+    remaining_mandatory = sum(1 for c in remaining_items if c.get("requirement") == "mandatory")
+    q_total = touched + remaining
+    q_pct = (touched / q_total * 100.0) if q_total > 0 else 100.0
+    open_challenges = len(challenge_reasons(ledger))
+    verified_challenges = sum(1 for c in checks if (c.get("final") or {}).get("independently_verified"))
+    total_challenges = open_challenges + verified_challenges
+    return {
+        "queue_total": q_total,
+        "queue_recorded": touched,
+        "queue_remaining": remaining,
+        "queue_remaining_mandatory": remaining_mandatory,
+        "queue_closure_pct": round(q_pct, 1),
+        "challenge_open": open_challenges,
+        "challenge_verified": verified_challenges,
+        "challenge_total": total_challenges,
+    }
+
+
+def challenge_list(ledger: Dict) -> str:
+    """Claims an independent reviewer must re-derive from source (reasoning deliberately omitted)."""
+    items = challenge_reasons(ledger)
     out = [f"# Independent verification — {len(items)} claims to challenge", "",
            "You are verifying, not confirming. For each claim: read the acceptance criterion, then read the code yourself starting from the refs",
            "(and searching beyond them — the original reviewer may have looked in the wrong place). Do not read the original reasoning first.",

@@ -11,11 +11,12 @@ import json
 import os
 import re
 import subprocess
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
-TOOL_VERSION = "1.2.1"
+TOOL_VERSION = "1.2.2"
 
 SKIP_DIRS = {
     ".git", "node_modules", "bower_components", "dist", "build", "out", ".next", ".nuxt",
@@ -688,9 +689,53 @@ def find_all(repo: Repo, files: Iterable[str], pattern: re.Pattern, limit: int =
     return hits
 
 
+class _FileLock:
+    """Cross-process exclusive lock file for concurrent subagent ledger writes."""
+
+    def __init__(self, path: str, timeout: float = 30.0) -> None:
+        self.lock_path = os.path.abspath(path) + ".lock"
+        self.timeout = timeout
+        self.fd: Optional[int] = None
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.lock_path), exist_ok=True)
+        deadline = time.monotonic() + self.timeout
+        while True:
+            try:
+                self.fd = os.open(self.lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.write(self.fd, f"{os.getpid()}\n".encode("ascii", errors="ignore"))
+                return self
+            except FileExistsError as exc:
+                try:
+                    if time.time() - os.path.getmtime(self.lock_path) > 60.0:
+                        os.unlink(self.lock_path)
+                        continue
+                except OSError:
+                    pass
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"Timed out waiting for lock {self.lock_path}") from exc
+                time.sleep(0.05)
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        if self.fd is not None:
+            try:
+                os.close(self.fd)
+            except OSError:
+                pass
+        try:
+            os.unlink(self.lock_path)
+        except OSError:
+            pass
+
+
+def file_lock(path: str, timeout: float = 30.0) -> _FileLock:
+    """Return a cross-process exclusive file-lock context manager."""
+    return _FileLock(path, timeout=timeout)
+
+
 def write_json(path: str, data) -> None:
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    tmp = path + ".tmp"
+    tmp = f"{path}.{os.getpid()}.tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2, sort_keys=False)
         fh.write("\n")

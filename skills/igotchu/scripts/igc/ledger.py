@@ -10,7 +10,7 @@ import re
 from typing import Dict, List, Optional, Tuple
 
 from .report import _evidence_matches_finding_identity, _finding_loc_key, _is_root_ref, _split_ref
-from .util import Repo, evidence, now_iso, read_json, redact, split_evidence_ref, write_json
+from .util import Repo, evidence, file_lock, now_iso, read_json, redact, split_evidence_ref, write_json
 
 STATE_ALIASES = {"PASS": "PASS", "ISSUE": "ISSUE FOUND", "ISSUE FOUND": "ISSUE FOUND", "FAIL": "ISSUE FOUND",
                  "UNVERIFIED": "UNVERIFIED", "NA": "NOT APPLICABLE", "N/A": "NOT APPLICABLE",
@@ -24,6 +24,38 @@ class RecordError(ValueError):
 def _split_evidence_ref(ref: str) -> Tuple[str, str]:
     """Split 'path[:line]' safely, preserving Windows drive letters and colons."""
     return split_evidence_ref(ref)
+
+
+_PKG_JSON_LINE_RE = re.compile(r'^\s*"([^"]+)"\s*:\s*"([^"]+)"\s*,?\s*$')
+
+
+def _check_manifest_line_match(rel: str, line_num: int, lines: List[str], note: str) -> None:
+    """Catch hallucinated dependency line numbers when a package.json line shows pkgA while note cites pkgB present elsewhere."""
+    if os.path.basename(rel).lower() != "package.json":
+        return
+    m_line = _PKG_JSON_LINE_RE.match(lines[line_num - 1])
+    if not m_line:
+        return
+    actual_pkg = m_line.group(1)
+    if actual_pkg.lower() in (note or "").lower():
+        return
+    # Map every dependency key in package.json to its 1-based line number
+    pkg_lines: Dict[str, int] = {}
+    for idx, ln in enumerate(lines, 1):
+        km = _PKG_JSON_LINE_RE.match(ln)
+        if km:
+            pkg_lines.setdefault(km.group(1).lower(), idx)
+    # Check if the note explicitly cites a different dependency key (e.g. "next pinned to..." or "`nodemailer` ^6.9.1")
+    note_low = (note or "").lower()
+    for pkg_low, real_ln in pkg_lines.items():
+        if pkg_low == actual_pkg.lower() or len(pkg_low) < 3:
+            continue
+        if re.search(rf"(?<![a-z0-9_./-]){re.escape(pkg_low)}(?:@|[\s`'\"):]|$)", note_low) and re.search(
+            rf"^(?:[`'\"]?{re.escape(pkg_low)}|[a-z]+\s+dependency\s+[`'\"]?{re.escape(pkg_low)})", note_low.strip()
+        ):
+            raise RecordError(
+                f"{rel}:{line_num} shows dependency '{actual_pkg}', not '{pkg_low}' (found at {rel}:{real_ln})"
+            )
 
 
 def parse_evidence(spec: str, kind: str, repo: Optional[Repo], by: str) -> Dict:
@@ -55,6 +87,7 @@ def parse_evidence(spec: str, kind: str, repo: Optional[Repo], by: str) -> Dict:
                 lines = text.splitlines()
                 if n > len(lines):
                     raise RecordError(f"{rel} has {len(lines)} lines; line {n} is out of range")
+                _check_manifest_line_match(rel, n, lines, note)
                 excerpt = lines[n - 1]
         return evidence("file", f"{rel}:{line}" if line else rel, note=redact(note), excerpt=excerpt, source=by,
                         file_hash=repo.file_hash(rel))
@@ -68,6 +101,21 @@ def record(ledger_path: str, check_id: str, state: Optional[str] = None, reasoni
            verify: bool = False, dismiss: Optional[List[str]] = None, severity_rationale: str = "",
            counterevidence: str = "", scope_searched: Optional[List[str]] = None, limitations: str = "",
            finding_kind: Optional[str] = None) -> Dict:
+    with file_lock(ledger_path):
+        return _record_locked(
+            ledger_path, check_id, state=state, reasoning=reasoning, evidence_specs=evidence_specs,
+            evidence_kind=evidence_kind, severity=severity, confidence=confidence, by=by,
+            verify=verify, dismiss=dismiss, severity_rationale=severity_rationale,
+            counterevidence=counterevidence, scope_searched=scope_searched, limitations=limitations,
+            finding_kind=finding_kind,
+        )
+
+
+def _record_locked(ledger_path: str, check_id: str, state: Optional[str] = None, reasoning: str = "", evidence_specs: Optional[List[str]] = None,
+                   evidence_kind: str = "file", severity: Optional[str] = None, confidence: Optional[str] = None, by: str = "agent",
+                   verify: bool = False, dismiss: Optional[List[str]] = None, severity_rationale: str = "",
+                   counterevidence: str = "", scope_searched: Optional[List[str]] = None, limitations: str = "",
+                   finding_kind: Optional[str] = None) -> Dict:
     ledger = read_json(ledger_path)
     check = next((c for c in ledger["checks"] if c["id"] == check_id), None)
     if check is None:

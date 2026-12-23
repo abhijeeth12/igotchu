@@ -21,9 +21,9 @@ Audit variant for this command: **focus=seo, depth=standard** (`--focus seo`).
 
 ## One-Command Autonomous Execution
 
-When invoked, execute the full SEO audit automatically in an isolated sub-agent (when supported) without skipping research or verification:
+When invoked, execute the full SEO audit automatically without skipping research, queue closure, or blind verification:
 1. Run `igc.py init <repo>` if `.igotchu/` is missing, then run `igc.py kb-retrieve <repo> --focus seo` and `igc.py research-plan <repo> --focus seo --init-audit-dir <out_dir>`.
-2. Run targeted `search_web` queries from `research-plan.md` (and `kb-context.md`) plus cross-layer probes; record findings via `igc.py research` and pass `igc.py research-verify <out_dir> <repo>`.
-3. Run `igc.py audit <repo> --focus seo --online`, optional `probe seo` / `probe browser` when `--base-url` is provided (keeping missing runtime tools `BLOCKED`), `record`, `verify`, blind `igc-verifier` challenge, `coverage`, and `report`.
+2. Run targeted `search_web` queries from `research-plan.md` and `kb-context.md` plus cross-layer probes; record findings via `igc.py research` and pass `igc.py research-verify <out_dir> <repo>` BEFORE running `audit`.
+3. Run `igc.py audit <repo> --focus seo --online --out <out_dir>`, optional `probe seo` / `probe browser` when `--base-url` is provided (keeping missing runtime tools `BLOCKED`), record all non-optional checks, run `verify`, dispatch a blind `TypeName="self"` `igc-verifier` sub-agent on `challenge.md`, and re-run `verify`, `coverage`, `report`, and `export --format sarif`.
 
 Request: $ARGUMENTS

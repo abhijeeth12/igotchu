@@ -231,8 +231,21 @@ def analyze_coverage(repo_root: str, ledger: Optional[Dict[str, Any]] = None) ->
             "coverage_pct": (covered_count / total * 100) if total > 0 else 100.0,
         }
 
-    # Identify unknown-unknown risk areas
+    # Identify unknown-unknown risk areas & queue/verification gaps
     blind_spots: List[str] = []
+    comp_stats = None
+    if ledger:
+        from .verify import audit_completeness
+        comp_stats = audit_completeness(ledger)
+        if comp_stats["queue_remaining"] > 0:
+            blind_spots.append(
+                f"{comp_stats['queue_remaining']} non-optional review-queue check(s) remain untouched "
+                f"({comp_stats['queue_remaining_mandatory']} mandatory UNVERIFIED; queue closure {comp_stats['queue_closure_pct']:.1f}%)."
+            )
+        if comp_stats["challenge_open"] > 0:
+            blind_spots.append(
+                f"{comp_stats['challenge_open']} high-stakes claim(s) in challenge.md remain unverified by an independent verifier."
+            )
     if components["routes"] and component_coverage["routes"]["coverage_pct"] < 50.0:
         blind_spots.append(f"{len(uncovered_components['routes'])} routes have not been directly inspected for authorization, rate-limiting, or input validation.")
     if components["schemas"] and component_coverage["schemas"]["coverage_pct"] < 50.0:
@@ -252,6 +265,7 @@ def analyze_coverage(repo_root: str, ledger: Optional[Dict[str, Any]] = None) ->
             "total_checks": len(requirement_coverage),
             "covered_checks": sum(1 for r in requirement_coverage.values() if r["covered"]),
         } if ledger else None,
+        "audit_completeness": comp_stats,
         "blind_spots": blind_spots,
     }
 
@@ -268,6 +282,14 @@ def render_coverage_summary(coverage_data: Dict[str, Any]) -> str:
         pct = stats["coverage_pct"]
         bar = "[HIGH]" if pct >= 80 else ("[MED]" if pct >= 40 else "[LOW]")
         lines.append(f"| {cat.replace('_', ' ').capitalize()} | {stats['total']} | {stats['inspected']} | {bar} {pct:.1f}% |")
+
+    comp = coverage_data.get("audit_completeness")
+    if comp:
+        lines.extend([
+            "",
+            f"- **Review-Queue Closure**: {comp['queue_recorded']}/{comp['queue_total']} ({comp['queue_closure_pct']:.1f}%) · Remaining unreviewed: {comp['queue_remaining']} ({comp['queue_remaining_mandatory']} mandatory)",
+            f"- **Blind Adversarial Verification**: {comp['challenge_verified']}/{comp['challenge_total']} challenged claim(s) independently verified · Remaining open in `challenge.md`: {comp['challenge_open']}",
+        ])
 
     if coverage_data.get("blind_spots"):
         lines.extend(["", "#### Potential Coverage Blind Spots", ""])

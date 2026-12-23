@@ -1,6 +1,6 @@
 {
   "name": "igotchu",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Unified, research-driven engineering assurance & evidence-gated production auditing for AI-built software.",
   "main": "bin/igotchu.js",
   "bin": {

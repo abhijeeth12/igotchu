@@ -310,10 +310,20 @@ def retrieve_kb(
     focus: str = "seo",
     discovery: Optional[Dict[str, Any]] = None,
     query: str = "",
-    top_k: int = 8,
+    top_k: Optional[int] = None,
     files: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """Retrieve the highest-signal pattern cards, framework guides, and dated standards for repo_root."""
+    focus_low_eff = (focus or "all").lower().strip()
+    if top_k is None:
+        if focus_low_eff == "all":
+            top_k = 24
+        elif focus_low_eff == "release":
+            top_k = 16
+        elif focus_low_eff == "security":
+            top_k = 10
+        else:
+            top_k = 8
     kb_root = _kb_root()
     ctx = _extract_repo_context(repo_root, discovery, focus_files=files)
     stacks: Set[str] = ctx["stacks"]
@@ -407,13 +417,15 @@ def retrieve_kb(
 
     scored_patterns.sort(key=lambda x: (-x[0], x[1].get("id", "")))
     if (focus or "").lower() == "all" and len(scored_patterns) > top_k:
-        # Round-robin diversify top cards across primary domains before filling remaining slots
+        # Round-robin diversify top cards across primary domains with proportional per-domain cap
+        # so multi-domain audits do not starve security lifecycle or SEO/content pattern cards.
         selected: List[Dict[str, Any]] = []
         seen_ids: Set[str] = set()
         per_dom: Dict[str, int] = {}
+        dom_cap = 4 if top_k >= 20 else (3 if top_k >= 14 else 2)
         for _, item in scored_patterns:
             prim = (item.get("domains") or [item.get("_source_file") or "general"])[0]
-            if per_dom.get(prim, 0) < 2:
+            if per_dom.get(prim, 0) < dom_cap:
                 selected.append(item)
                 seen_ids.add(item["id"])
                 per_dom[prim] = per_dom.get(prim, 0) + 1

@@ -1828,7 +1828,7 @@ def _build_targeted_search_queries(
                 "Content Schema & Deprecation Check (contentlayer.config.*): check unmaintained Contentlayer dependency risks and confirm frontmatter fields (author, date, description) flow into metadata/JSON-LD."
             )
 
-    return queries[:20], cross_layer_probes
+    return queries[: (28 if focus_low == "all" else 20)], cross_layer_probes
 
 
 def generate_research_plan(
@@ -2102,7 +2102,7 @@ def generate_research_plan(
             seo_guidance.append("Check VideoObject structured data, crawlable poster/embed URLs, and dedicated landing URLs for indexable video content.")
         dimension_guidance["seo_and_discoverability"] = seo_guidance
 
-    kb_data = retrieve_kb(repo_root, focus=focus, discovery=disc, top_k=10 if focus in ("security", "all") else 8)
+    kb_data = retrieve_kb(repo_root, focus=focus, discovery=disc)
     search_queries, cross_layer_probes = _build_targeted_search_queries(repo_root, comp_data, kb_data, focus=focus)
 
     return {
@@ -2140,7 +2140,7 @@ def init_audit_research(audit_dir: str, repo_root: str, focus: str = "all", dept
     plan = generate_research_plan(repo_root, focus, depth, discovery=disc)
     comps = reconstruct_components(repo_root, disc)
     horizon = horizon_scan(repo_root, disc)
-    kb_data = retrieve_kb(repo_root, focus=focus, discovery=disc, top_k=10 if focus in ("security", "all") else 8)
+    kb_data = retrieve_kb(repo_root, focus=focus, discovery=disc)
 
     # 0. Write local RAG knowledge brief
     write_text(os.path.join(rdir, "kb-context.md"), format_kb_markdown(kb_data))
@@ -2362,10 +2362,20 @@ def infer_candidate_checks(
         (("hydration", "'use client'", "ssr parity"), "SEO-RENDER-001"),
     )
     active_rules = sec_rules + (seo_rules if allow_seo_infer else ())
+    _BOUNDARY_WORDS = frozenset({
+        "rls", "rag", "iam", "svg", "mcp", "lcp", "cwv", "h1", "h3", "404",
+        "idor", "bola", "scim", "saml", "dsync", "ssrf", "exif",
+    })
+
+    def _kw_hit(kw: str, scope_txt: str) -> bool:
+        if kw in _BOUNDARY_WORDS:
+            return bool(re.search(rf"(?<![a-z0-9]){re.escape(kw)}(?![a-z0-9])", scope_txt))
+        return kw in scope_txt
+
     # Prefer header/component+topic matches first so multi-topic findings map tightly
     for text_scope in (head, full):
         for kws, cid in active_rules:
-            if any(k in text_scope for k in kws) and cid not in inferred:
+            if any(_kw_hit(k, text_scope) for k in kws) and cid not in inferred:
                 inferred.append(cid)
                 if len(inferred) >= 2:
                     return inferred
@@ -2411,7 +2421,7 @@ def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, An
         "external_integrations": ("BE-WEBHOOK", "PAY-", "OPS-BRK", "BE-TIMEOUT"),
         "ai_agent_infrastructure": ("AI-",),
         "frontend_ui": ("FE-", "FS-"),
-        "infrastructure_cicd": ("INF-", "SC-"),
+        "infrastructure_cicd": ("INF-", "SC-CI-", "SC-PROV-"),
         "seo_surface": ("SEO-", "CONTENT-"),
     }
     quality_warnings: List[str] = []
@@ -2427,6 +2437,17 @@ def verify_research_completeness(audit_dir: str, repo_root: str) -> Dict[str, An
             bucket for bucket, toks in bucket_tokens.items()
             if comp_low in toks or (comp_parts & set(toks)) or any(cid.startswith(pfx) for cid in cand_ids for pfx in check_prefixes[bucket])
         ]
+        topic_low = f"{e.get('component', '')} {e.get('topic', '')}".lower()
+        is_dep_cve_entry = bool(
+            (cand_ids and all(cid.startswith("SC-DEP-") for cid in cand_ids))
+            or ("dependency cve" in topic_low)
+            or (
+                any(tok in topic_low for tok in ("cve-", "ghsa-", "advisory", "vulnerabilities"))
+                and not any(tok in topic_low for tok in ("hydration", "a11y", "wcag", "lcp", "bundle", "index", "lock", "migration", "pool", "rls", "concurrency", "race", "middleware", "auth"))
+            )
+        )
+        if is_dep_cve_entry:
+            matched_buckets = [b for b in matched_buckets if b not in ("frontend_ui", "persistence")]
         if not matched_buckets:
             continue
         comp_err = _entry_completeness_error(e, now_utc)

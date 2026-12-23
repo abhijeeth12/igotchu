@@ -152,10 +152,12 @@ def cmd_audit(a):
         if c["needs_review"] and (a.depth == "hard" or c["requirement"] != "optional")
     )
     print(f"Ledger: {os.path.join(final_out, 'ledger.json')}\nReview queue: {os.path.join(final_out, 'review-queue.md')} ({queue} checks need judgement)")
+    if os.path.isfile(os.path.join(final_out, "queues", "index.md")):
+        print(f"Sharded queues: {os.path.join(final_out, 'queues', 'index.md')}")
     print("Provisional: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
     if (ledger.get("audit") or {}).get("research_summary", {}).get("entries_count", 0) == 0:
         print("Note: 0 entries in .igotchu/research.json; run `research-plan`, external search, `research`, and `research-verify` before `verify`.")
-    print("Next: work the review queue with `record`, then `verify`, then `report`.")
+    print("Next: work the review queue (or domain shards in `queues/`) with `record`, then `verify`, then `report`.")
 
 
 def cmd_record(a):
@@ -178,7 +180,12 @@ def cmd_verify(a):
     ledger = verify_mod.verify(a.ledger)
     from collections import Counter
     cnt = Counter(c["final"]["state"] for c in ledger["checks"])
+    comp = verify_mod.audit_completeness(ledger)
     print("Final: " + ", ".join(f"{k}={v}" for k, v in sorted(cnt.items())))
+    print(
+        f"Queue closure: {comp['queue_recorded']}/{comp['queue_total']} ({comp['queue_closure_pct']:.1f}%, {comp['queue_remaining']} remaining); "
+        f"Blind challenge: {comp['challenge_verified']}/{comp['challenge_total']} verified ({comp['challenge_open']} open)"
+    )
     print(f"Verification notes: {len(ledger['verification_log'])}; challenge list: {os.path.join(os.path.dirname(os.path.abspath(a.ledger)), 'challenge.md')}")
     d = report_mod.disposition(ledger)
     print(f"Disposition: {d['label']} — {d['why']}")
@@ -642,7 +649,7 @@ def main(argv=None):
     s.add_argument("--focus", default="seo", help="all | security | release | seo | <domain>")
     s.add_argument("--query", default="", help="optional keyword query")
     s.add_argument("--files", default="", help="optional comma-separated changed file paths for targeted retrieval")
-    s.add_argument("--top-k", dest="top_k", type=int, default=8)
+    s.add_argument("--top-k", dest="top_k", type=int, default=None)
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_kb_retrieve)
 

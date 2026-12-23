@@ -20,9 +20,10 @@ Audit variant for this command: **focus=all, depth=standard** (override with `--
 
 ## One-Command Autonomous Execution
 
-When invoked, execute the full pipeline automatically in one pass without asking the user to run manual setup steps:
-1. Run `igc.py init <repo>` if `.igotchu/PROFILE.md` or `.igotchu/BASELINE.md` is missing, then run `igc.py kb-retrieve <repo> --focus all` and `igc.py research-plan <repo> --focus all --init-audit-dir <out_dir>`.
-2. Enable online research (`--online` and targeted `search_web` queries from `research-plan.md` / `kb-context.md`) automatically unless the user explicitly forbids network access; record findings via `igc.py research` and pass `igc.py research-verify <out_dir> <repo>`.
-3. When the host supports sub-agents, run in a fresh independent sub-agent: `igc.py audit <repo> --online`, `record`, `verify`, blind `igc-verifier` challenge, `coverage`, and `report`.
+When invoked, execute the full pipeline automatically in one pass without asking the user for manual setup:
+1. Run `igc.py init <repo>` if `.igotchu/` is missing, then `igc.py kb-retrieve <repo> --focus all`, `igc.py research-plan <repo> --focus all --init-audit-dir <out_dir>`, and `igc.py horizon-scan <repo>`. Run live `search_web` queries across every applicable pillar (Security/CVE, SEO/Content, Data/Payments, Frontend/Ops), log via `igc.py research`, and pass `igc.py research-verify <out_dir> <repo>` BEFORE running `audit`.
+2. Run `igc.py audit <repo> --focus all --depth standard --online --out <out_dir>` (or `--depth hard` / `--focus <D>` if requested), then read `<out_dir>/queues/index.md` (`queues/*.md` shards stay under 36 KB each so nothing truncates).
+3. When sub-agents are supported, dispatch parallel domain auditors (`TypeName="self"`) across every non-empty shard in `queues/` (`security`, `seo-frontend`, `data-payments`, `backend-ops`) to evaluate and record 100% of non-optional checks via locked `igc.py record` (if single-agent, work every shard sequentially).
+4. Run `igc.py verify <ledger.json>` (confirm 0 remaining queue checks). If `challenge.md` has open claims, read it and dispatch a blind `TypeName="self"` `igc-verifier` sub-agent to record `--verify --by igc-verifier`, then re-run `verify`, `coverage`, `report`, and `export --format sarif`.
 
 Request: $ARGUMENTS

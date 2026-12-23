@@ -36,16 +36,17 @@ applying them requires the developer to switch to a fixing task explicitly.
    - Inspect `.igotchu/research.json` and execute fresh external web research (`search_web` / `WebSearch`) using the generated queries in `research-plan.md` and the methodology in `core/research-protocol.md` across the 7 layers (General, Industry, Stack, Feature, Version, Emerging, Incidents):
      `python3 SKILL_DIR/scripts/igc.py research <repo> --freshness`
      Record findings: `python3 SKILL_DIR/scripts/igc.py research <repo> --component <C> --topic <T> --findings "..." --source-url "..." [--out-of-catalog --umbrella-check <ID> --project-evidence "path:line" --risk-summary "..."]`
-   - Audit research completeness & close bidirectional gaps before proceeding:
+   - Audit research completeness & close bidirectional gaps **before** launching `igc.py audit` (never run `research-verify` and `audit` in the same parallel tool batch). On `focus=all`, verify that live `search_web` queries covered every active domain (Security/CVEs, SEO/Content, Data/Payments, Frontend/Ops), not security alone:
      `python3 SKILL_DIR/scripts/igc.py research-verify <out_dir> <repo>`
 
 3. **Run the deterministic stage.**
    `python3 SKILL_DIR/scripts/igc.py audit <repo> [--focus F] [--depth D] [--run-tests] [--online] [--out DIR]`
-   → `ledger.json` (every in-scope check with applicability, evidence, detector findings and a
-   provisional state) and `review-queue.md` (checks needing judgement, highest stakes first).
-   Default output: `<repo>/.igotchu/audits/<id>/` (git-ignored by init).
+   → `ledger.json`, `review-queue.md`, and domain-sharded worklists `<out_dir>/queues/index.md` + `queues/*.md` (kept under 36 KB each so nothing truncates on `read_file`).
 
-4. **Work the review queue (14-Point Evidence Packages).**
+4. **Work the review queue (Domain-Sharded Execution & 14-Point Evidence Packages).**
+   - Always inspect `<out_dir>/queues/index.md` and read every `queues/*.md` shard rather than reading a huge `review-queue.md` in one call.
+   - When `focus=all` (or whenever multiple non-empty shards exist) and the host supports sub-agents, dispatch parallel domain auditor sub-agents (`TypeName="self"` or equivalent) across each shard (`security`, `seo-frontend`, `data-payments`, `backend-ops`), instructing each worker to read its assigned `queues/<shard>.md`, load the shard's domain reference files, inspect every cited path directly in source code, and call `igc.py record` (protected by cross-process file locking).
+   - Do not advance to reporting while non-optional checks remain unreviewed; target 100% queue closure (`Queue closure: 100%`).
    For each check: read the cited code yourself (detector text is a pointer, not evidence), search beyond
    the pointer for alternative implementations, and record a structured evidence package:
    ```
@@ -91,13 +92,12 @@ applying them requires the developer to switch to a fixing task explicitly.
    investigation for signal-based N/A on mandatory high-impact checks, applies accepted risks (blockers
    need `release_override: true`), redacts secrets, and writes `challenge.md`.
 
-7. **Blind Adversarial Independent Challenge.**
-   The claims in `challenge.md` must be re-derived by a reviewer that did not make them, using the
-   domain adversarial challenge questions (bypass routes, tenant leakage, concurrency races):
-   - Claude Code / Antigravity subagent: dispatch the `igc-verifier` subagent with the ledger path.
-     The verifier inspects source code fresh without reading original reasoning first.
+7. **Blind Adversarial Independent Challenge (Mandatory when `challenge.md` is non-empty).**
+   Read `challenge.md` and check `Blind challenge` count printed by `igc.py verify`. Whenever `challenge.md` lists open claims, they MUST be re-derived by a reviewer that did not make them using the domain adversarial challenge questions (never skip this step):
+   - Claude Code / Antigravity subagent: dispatch an independent verifier subagent (`TypeName="self"` when `igc-verifier` is not a registered built-in type, using `agents/igc-verifier.md` instructions) with the ledger path and `challenge.md` check list.
+     The verifier inspects source code fresh without reading original reasoning in `ledger.json` first and records directly with `igc.py record ... --verify --by igc-verifier`.
    - Other hosts: a fresh session or a disciplined second pass where claims are re-derived from source.
-   Verifier records with `record --verify --by verifier ...`. Then re-run `igc.py verify`.
+   After recording verification verdicts, re-run `igc.py verify` so `challenge.md` and final dispositions update cleanly before running `coverage` and `report`.
 
 8. **Coverage Closure, Report & SARIF Export.**
    - Audit bidirectional completeness:

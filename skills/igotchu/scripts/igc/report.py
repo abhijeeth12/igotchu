@@ -731,7 +731,22 @@ def render(ledger: Dict) -> str:
          f"- Audit id: {a['id']} · scope: focus=`{a['focus']}`, depth=`{a['depth']}` · tool v{a['tool_version']}",
          f"- Online advisory lookup: {'yes' if a['online'] else 'no'} · tests executed by audit: {'yes' if a['run_tests'] else 'no'}",
          f"- Mode: {a['mode']}", "",
-         f"## Disposition: **{d['label']}**", "", d["why"], "",
+         f"## Disposition: **{d['label']}**", "", d["why"], ""]
+    from .verify import audit_completeness as _audit_comp
+    _comp = _audit_comp(ledger)
+    if _comp["queue_remaining"] > 0 or _comp["challenge_open"] > 0:
+        _comp_parts = []
+        if _comp["queue_remaining"] > 0:
+            _comp_parts.append(
+                f"{_comp['queue_remaining']} of {_comp['queue_total']} review-queue check(s) untouched "
+                f"({_comp['queue_remaining_mandatory']} mandatory UNVERIFIED)"
+            )
+        if _comp["challenge_open"] > 0:
+            _comp_parts.append(
+                f"{_comp['challenge_open']} challenged claim(s) in challenge.md lack independent verification"
+            )
+        L += [f"> **Audit Completeness Notice:** {'; '.join(_comp_parts)}.", ""]
+    L += [
          "<details><summary>How the disposition is decided (no numeric score)</summary>", "",
          "1. NOT READY: any confirmed blocker that is not accepted with an explicit release override.",
          "2. READINESS NOT ESTABLISHED: no confirmed blockers, but a suspected blocker or a mandatory blocker-severity check is UNVERIFIED/BLOCKED.",

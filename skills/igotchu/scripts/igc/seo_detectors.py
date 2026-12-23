@@ -36,6 +36,41 @@ PRIVATE_ROUTE_SEG_RE = re.compile(
     re.I,
 )
 
+
+def _extract_auth_middleware_prefixes(ctx, files: List[str]) -> Tuple[str, ...]:
+    """Read middleware/proxy matcher route prefixes shielded by auth middleware."""
+    prefixes: List[str] = []
+    for rel in files:
+        if re.search(r"(?:^|/)(?:src/)?(?:middleware|proxy)\.(?:t|j)sx?$", rel):
+            txt = ctx.repo.read(rel) or ""
+            if not re.search(r"\bwithAuth\b|\bgetToken\b|\bgetServerSession\b|\bclerkMiddleware\b|\bauth\(", txt):
+                continue
+            m_mat = re.search(r"\bmatcher\s*:\s*\[([^\]]+)\]", txt, re.S)
+            if m_mat:
+                for lit in re.findall(r"['\"](/[^'\"]+)['\"]", m_mat.group(1)):
+                    clean = re.sub(r"/:path\*?$|/\(\.\*\)$|\*$", "", lit).rstrip("/")
+                    if clean and clean != "/" and clean not in prefixes:
+                        prefixes.append(clean)
+    return tuple(prefixes)
+
+
+def _is_private_page(ctx, rel: str, auth_prefixes: Tuple[str, ...] = ()) -> bool:
+    """True when page path is in private segments, auth middleware matchers, or performs an auth redirect."""
+    sub = route_subpath(rel)
+    if PRIVATE_ROUTE_SEG_RE.search(sub):
+        return True
+    norm_route = "/" + re.sub(r"\([^)]+\)/?", "", sub)
+    norm_route = re.sub(r"/(?:page|index)\.[^/]+$", "", norm_route) or "/"
+    if auth_prefixes and any(norm_route == p or norm_route.startswith(p + "/") for p in auth_prefixes):
+        return True
+    txt = ctx.repo.read(rel) or ""
+    if (
+        re.search(r"\b(?:getCurrentUser|getServerSession|currentUser|requireAuth|requireSession)\s*\(", txt)
+        and re.search(r"\bredirect\s*\(\s*['\"/]", txt)
+    ):
+        return True
+    return False
+
 PAGE_TEMPLATE_RE = re.compile(
     r"(?:^|/)(?:src/)?app/(?:.+/)?page\.(?:t|j)sx?$|"
     r"(?:^|/)(?:src/)?pages/(?!api/|_app\.|_document\.|_error\.|404\.|500\.|_|.*/_)(?!.+\.(?:png|jpg|jpeg|webp|svg|gif|ico|xml|txt|json|rss)\.(?:t|j)sx?$)(?!robots\.txt\.(?:t|j)s$|sitemap[^/]*\.(?:t|j)s$|rss[^/]*\.(?:t|j)s$).+\.(?:t|j)sx?$|"
@@ -1832,6 +1867,7 @@ def run_seo_detectors(ctx, res) -> None:
         or (re.search(r"(?:^|/)nuxt\.config\.\w+$", f) and re.search(r"@nuxtjs/seo|nuxt-simple-sitemap|sitemap", ctx.repo.read(f) or ""))
         or (f.endswith("urls.py") and "django.contrib.sitemaps" in (ctx.repo.read(f) or ""))
     ]
+    auth_prefixes = _extract_auth_middleware_prefixes(ctx, files)
     all_pages = [f for f in files if PAGE_TEMPLATE_RE.search(f)]
     html_pages = [
         f for f in files
@@ -1840,7 +1876,7 @@ def run_seo_detectors(ctx, res) -> None:
         and not is_generated_or_doc_html(f)
         and not PRIVATE_ROUTE_SEG_RE.search(route_subpath(f))
     ]
-    public_pages = [f for f in all_pages if not PRIVATE_ROUTE_SEG_RE.search(route_subpath(f))] + html_pages
+    public_pages = [f for f in all_pages if not _is_private_page(ctx, f, auth_prefixes)] + html_pages
     layouts = [f for f in files if LAYOUT_TEMPLATE_RE.search(f)]
     public_ui = [
         f for f in files
