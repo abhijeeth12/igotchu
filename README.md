@@ -29,6 +29,16 @@ AI coding agents make it effortless to build web applications, APIs, and backgro
 
 ---
 
+## 10-Repo Benchmark Proof (`benchmarks/`)
+
+We tested Igotchu side-by-side against 4 high-star competing AI skills across **10 isolated open-source repositories** (5 security + 5 technical SEO), and published the raw reports, pinned commit SHAs, and scorecards in **[benchmarks/README.md](benchmarks/README.md)**:
+
+- **Security (5 repos, `Gemini Helium (Medium)` + web search):** Outperformed [Cloudflare `security-audit-skill`](https://github.com/cloudflare/security-audit-skill) (`9`, `4+4`, `21`, `11`, `7+2`) and [Everything Claude Code `security-review`](https://github.com/affaan-m/everything-claude-code) (`14`, `14`, `31`, `16`, `18+5`) on clean verified accuracy (**0 verified false positives** across all 5 final Igotchu reports: `24` in `vercel/ai-chatbot`, `15` in `fastapi/full-stack-fastapi-template`, `21 checks / 30+ findings` in `boxyhq/saas-starter-kit`, `13 checks / 20+ findings` in `usememos/memos`, `6 module/CI checks + 8 examples/ caveats` in `terraform-aws-eks`). See [Security Overall Scorecard](benchmarks/security/OVERALL-SECURITY-SCORECARD.md).
+- **Technical SEO (5 repos, static mode):** Caught deep code-level bugs both [`claude-seo`](https://github.com/AgriciDaniel/claude-seo) and [`marketingskills`](https://github.com/coreyhaines31/marketingskills) missed (`<ProductDescription>` `<h1>` & price trapped inside `<Suspense fallback={null}>` under PPR in `vercel/commerce`, `generateStaticParams` compiling `published: false` MDX in `shadcn-ui/taxonomy`, `tags/index.astro` future-post leak in `satnaing/astro-paper`, unescaped `\u003c` JSON-LD in `tailwind-nextjs-starter-blog`). See [SEO Benchmark Results](benchmarks/seo/V2_COMPARISON.md).
+- **Unified `/igc-audit` (`v1.2.2` on `shadcn-ui/taxonomy`):** Closed **106/106 queue items (100%)** with **55/55 blind-verified checks**, catching dropped database foreign keys (`DATA-MIG-001`) alongside auth, Stripe, and MDX SEO defects. See [Full Audit Report](benchmarks/full-audit/taxonomy-igc-audit-v1.2.2.md).
+
+---
+
 ## Quick Setup (1-Command Install)
 
 Igotchu runs anywhere with **zero external dependencies** (Python 3.9+ standard library only).
@@ -108,7 +118,7 @@ igc list            # View all supported AI coding assistants and their resolved
 
 ## Usage: 2-Step Effortless Workflow
 
-Run `/audit` directly in your AI chat inside the repository you want to inspect.
+Run `/igc-audit` directly in your AI chat inside the repository you want to inspect.
 
 ```
 ┌────────────────────────────────┐     ┌────────────────────────────────┐
@@ -128,6 +138,11 @@ Open your AI coding assistant inside the repository you want to inspect, and run
 ```
 
 `/igc-audit` automatically handles initialization (`.igotchu/` baseline), online research (CVEs, official docs, and advisories), and independent sub-agent execution in one command. You do not need to run `/igc-init` beforehand.
+
+> **Before running (Token Cost & Local Trust):**
+> - **Want 0 LLM token cost first?** Run `igc scan .` or `igc discover .` from your terminal for instant deterministic Python findings before starting a full AI audit.
+> - **Watching quota?** Use targeted `/igc-security` or `/igc-seo` instead of full multi-domain `/igc-audit`, which uses extra tokens for pre-audit research and blind sub-agent verification.
+> - **Nothing leaves your machine to any SaaS:** No third-party Python or pip packages (`Python 3.9+` stdlib only), zero target source edits, and outputs stay strictly inside `.igotchu/`. Notice multi-subagent blind verification works natively best in hosts with subagent support (exercised end-to-end on Claude Code and Antigravity).
 
 ---
 
