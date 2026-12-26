@@ -210,9 +210,14 @@ def _record_locked(ledger_path: str, check_id: str, state: Optional[str] = None,
             raise RecordError("--verify requires --state (the independently re-derived result)")
         entry["method"] = "independent re-derivation" if by != (check["provisional"] or {}).get("by") else "same-actor review"
         check["verification"] = entry
+        check["final"] = None
     elif new_state:
         check["provisional"] = entry
         check["needs_review"] = False
+        check["final"] = None
+    elif evs or dismiss:
+        # New evidence or dismissed findings invalidate any prior verified final verdict.
+        check["final"] = None
     check["history"].append({"at": now_iso(), "by": by, "action": "verify" if verify else "record", "state": new_state,
                              "evidence_added": len(evs), "dismissed": dismiss or []})
     write_json(ledger_path, ledger)

@@ -1906,5 +1906,7 @@ def record_probe(ledger_path: str, check_id: str, result: Dict) -> None:
         "reasoning": " ".join(reason_parts),
         "by": "probe",
     }
+    c["needs_review"] = False
+    c["final"] = None
     c["history"].append({"at": now_iso(), "by": "probe", "action": "record", "state": st, "evidence_added": 1, "dismissed": []})
     write_json(ledger_path, ledger)

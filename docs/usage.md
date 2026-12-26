@@ -38,7 +38,7 @@ plan adding refunds") and the skill routes to the matching workflow.
 | `triage <repo> [--base REF \| --staged \| --files a,b] [--no-scan] [--json]` | risk `none/low/medium/high/critical` → depth `skip/light/standard/deep`; references to load; matched local RAG cards (`kb_patterns` / `kb_guides`); related checks; detector findings on changed files only |
 | `checks [--applicable <repo>] [--domain D] [--part A\|B\|C] [--id ID] [--json]` | catalog browser; `--id` prints the full definition with acceptance criteria |
 | `init <repo> [--force]` · `context <repo> [--dry-run]` | profile/baseline scaffolding and drift detection |
-| `scan <repo> [--fail-on blocker\|major\|minor\|info\|none] [--focus F] [--online]` | detector-only, exit 1 at threshold; no PASS claims — for CI/pre-commit |
+| `scan <repo> [--fail-on blocker\|major\|minor\|info\|none] [--focus F] [--online]` | detector-only, exit 1 at threshold; no PASS claims (for CI and pre-commit) |
 | `audit <repo> [--focus all\|security\|release\|<domain>] [--depth standard\|hard] [--run-tests [CMD]] [--online] [--out DIR]` | ledger.json + review-queue.md |
 | `record <ledger> --check ID --state PASS\|ISSUE\|NA\|UNVERIFIED\|BLOCKED --reasoning … --evidence 'path:line::note' [--evidence-kind file\|command\|runtime\|user\|research] [--severity --confidence --kind issue\|improvement] [--severity-rationale] [--dismiss 'id::reason'] [--verify --by NAME]` | validated judgement entry; captures excerpt + file hash |
 | `verify <ledger>` | final states, verification log, challenge.md, disposition |

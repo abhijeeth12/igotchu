@@ -236,6 +236,10 @@ def _write_reports(ledger_path: str, ledger: dict, fmt: str = "both", out: str =
 
 def cmd_report(a):
     ledger = read_json(a.ledger)
+    checks = ledger.get("checks", [])
+    if any(c.get("final") for c in checks) and any(c.get("final") is None for c in checks):
+        out_dir = None if (a.out or getattr(a, "html_out", None)) else os.path.dirname(os.path.abspath(a.ledger))
+        ledger = verify_mod.verify(a.ledger, out_dir=out_dir)
     fmt = getattr(a, "format", "both") or "both"
     _write_reports(a.ledger, ledger, fmt=fmt, out=a.out, html_out=getattr(a, "html_out", None), print_md=a.print)
 
@@ -247,9 +251,12 @@ def cmd_dashboard(a):
         print(f"No audit ledger found under {os.path.join(repo, '.igotchu', 'audits')}. Run `/audit` or `igc.py audit {repo}` first.", file=sys.stderr)
         sys.exit(2)
     ledger = read_json(ledger_path)
-    if not any(c.get("final") for c in ledger.get("checks", [])):
+    checks = ledger.get("checks", [])
+    if not any(c.get("final") for c in checks):
         print(f"Ledger {ledger_path} is not verified yet. Run `igc.py verify {ledger_path}` first.", file=sys.stderr)
         sys.exit(2)
+    if any(c.get("final") is None for c in checks):
+        ledger = verify_mod.verify(ledger_path, out_dir=os.path.dirname(os.path.abspath(ledger_path)))
     res = _write_reports(ledger_path, ledger, fmt="both")
     target_html = res.get("latest_html") or res.get("html")
     if target_html:

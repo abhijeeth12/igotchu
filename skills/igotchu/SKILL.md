@@ -4,7 +4,7 @@ description: "Senior-engineering guardian and evidence-gated auditor for AI codi
 license: MIT
 compatibility: "Agent Skills hosts (Claude Code, Cursor, Codex, GitHub Copilot, Gemini CLI, Antigravity, Windsurf, OpenCode, Devin). Deterministic tools need Python 3.9+ (standard library only); no network required."
 metadata:
-  version: "1.2.3"
+  version: "1.2.4"
 ---
 
 # Igotchu
@@ -39,9 +39,9 @@ to fix, in proportion to the risk.
 
 ## Toolkit
 
-`SKILL_DIR` = `${CLAUDE_SKILL_DIR}` (if that text is not substituted, use the directory containing this
-file). Deterministic helper: `python3 SKILL_DIR/scripts/igc.py <command>` - stdlib only, read-only
-except where noted. Prefer it over guessing whenever a fact can be established mechanically.
+`SKILL_DIR` = the directory containing this `SKILL.md` file ([scripts/igc.py](scripts/igc.py)).
+Deterministic helper: `python3 <SKILL_DIR>/scripts/igc.py <command>` (Python 3.9+ stdlib only,
+read-only except where noted). Prefer it over guessing whenever a fact can be established mechanically.
 
 | Command | Use |
 |---|---|

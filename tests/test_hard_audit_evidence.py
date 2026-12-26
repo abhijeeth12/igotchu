@@ -66,6 +66,23 @@ class TestHardAuditEvidence(unittest.TestCase):
         # Should include domain-specific adversarial questions
         self.assertIn("bypass", challenge_content.lower())
 
+    def test_hard_mode_pending_mandatory_pass_remains_in_challenge_list(self):
+        hard_ledger = audit(self.fixture, "--focus", "security", "--depth", "hard")
+        hard_path = hard_ledger["_path"]
+        record(
+            hard_path,
+            "SEC-AUTH-001",
+            state="PASS",
+            reasoning="Verified jwtAuth middleware enforces token verification.",
+            evidence_specs=["src/server.js:10::jwt middleware mounted"],
+        )
+        verified_ledger = verify(hard_path, out_dir=os.path.dirname(hard_path))
+        sec_auth = next(c for c in verified_ledger["checks"] if c["id"] == "SEC-AUTH-001")
+        self.assertEqual(sec_auth["final"]["state"], "UNVERIFIED")
+        challenge_content = challenge_list(verified_ledger)
+        self.assertIn("SEC-AUTH-001", challenge_content)
+        self.assertIn("PASS (provisional", challenge_content)
+
 
 if __name__ == "__main__":
     unittest.main()

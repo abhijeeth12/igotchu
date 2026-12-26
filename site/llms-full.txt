@@ -4,7 +4,7 @@ Homepage: https://abhijeeth12.github.io/igotchu/
 GitHub Repository: https://github.com/abhijeeth12/igotchu
 npm Package: https://www.npmjs.com/package/igotchu
 License: MIT
-Latest Package Version: 1.2.3
+Latest Package Version: 1.2.4
 
 ## Summary
 

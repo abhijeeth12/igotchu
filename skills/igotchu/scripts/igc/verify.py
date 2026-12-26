@@ -306,8 +306,18 @@ def challenge_reasons(ledger: Dict) -> List[Tuple[Dict, str, List[str]]]:
         f = c.get("final")
         if not f:
             continue
+        prov = c.get("provisional") or {}
+        pending_hard_pass = (
+            f["state"] == "UNVERIFIED"
+            and prov.get("state") == "PASS"
+            and prov.get("by") not in ("script", None)
+            and any("awaits independent verification" in n for n in (f.get("notes") or []))
+        )
         reason = None
-        if f["state"] == "PASS" and (c.get("provisional") or {}).get("by") != "script" and not f.get("independently_verified") and c.get("requirement") == "mandatory":
+        if (
+            (f["state"] == "PASS" and prov.get("by") != "script")
+            or pending_hard_pass
+        ) and not f.get("independently_verified") and c.get("requirement") == "mandatory":
             reason = "agent PASS on a mandatory check"
         elif f["state"] == "ISSUE FOUND" and f.get("severity") in ("blocker", "major") and not f.get("independently_verified"):
             reason = f"{f['severity']} issue — confirm it is real and the severity is right"
@@ -372,9 +382,15 @@ def challenge_list(ledger: Dict) -> str:
             "Are there any alternative routes or configurations that bypass this control?",
             "Is the cited implementation actually invoked in the production request path?",
         ])
+        prov_state = (c.get("provisional") or {}).get("state")
+        claim_label = (
+            f"{prov_state} (provisional; {c['final']['state']} awaiting independent verification)"
+            if c["final"]["state"] == "UNVERIFIED" and prov_state == "PASS"
+            else c["final"]["state"]
+        )
         out += [
             f"## {c['id']} — {c['title']}",
-            f"- Claim: **{c['final']['state']}**" + (f" ({c['final']['severity']})" if c['final'].get('severity') else ""),
+            f"- Claim: **{claim_label}**" + (f" ({c['final']['severity']})" if c['final'].get('severity') else ""),
             f"- Why challenged: {reason}",
             f"- Acceptance criterion: {c['acceptance']}",
             f"- Evidence refs: {', '.join(r for r in refs if r) or 'none'}",

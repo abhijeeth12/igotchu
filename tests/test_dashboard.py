@@ -110,6 +110,32 @@ class DashboardGeneration(unittest.TestCase):
         self.assertIn("file://", p_ok.stdout)
         self.assertTrue(os.path.isfile(os.path.join(repo, ".igotchu", "report.html")))
 
+        # Mutating an already-verified ledger must invalidate check['final'] so dashboard re-verifies
+        igc(
+            "record",
+            led,
+            "--check",
+            "SEC-INJ-001",
+            "--state",
+            "ISSUE",
+            "--severity",
+            "blocker",
+            "--confidence",
+            "high",
+            "--reasoning",
+            "Simulated blocker recorded after initial verify.",
+            "--evidence",
+            "README.md:1::blocker check marker",
+        )
+        self.assertIsNone(check(load(led), "SEC-INJ-001")["final"])
+        p_refresh = igc("dashboard", repo, "--no-open")
+        self.assertEqual(p_refresh.returncode, 0)
+        refreshed_payload = _extract_embedded_json(read(os.path.join(repo, ".igotchu", "report.html")))
+        self.assertEqual(refreshed_payload["disposition"]["label"], "NOT READY")
+        refreshed_inj = next(c for c in refreshed_payload["checks"] if c["id"] == "SEC-INJ-001")
+        self.assertEqual(refreshed_inj["state"], "ISSUE FOUND")
+        self.assertEqual(check(load(led), "SEC-INJ-001")["final"]["state"], "ISSUE FOUND")
+
     def test_xss_script_breakout_and_secret_redaction_in_html(self):
         repo = materialize("backend-express-payments")
         # Inject script-tag-like text into a source file

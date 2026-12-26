@@ -1,6 +1,6 @@
 {
   "name": "igotchu",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "Evidence-gated production-readiness, security, and technical SEO audit skill for Claude Code, Cursor, Codex, Antigravity, Copilot, Windsurf, and Devin.",
   "main": "bin/igotchu.js",
   "bin": {
