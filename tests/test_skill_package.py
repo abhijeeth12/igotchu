@@ -163,6 +163,29 @@ class ClaudeCodePlugin(unittest.TestCase):
             p = subprocess.run(["claude", "plugin", "validate", ROOT, "--strict"], capture_output=True, text=True, timeout=120)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
+    def test_skill_frontmatter_yaml_safe(self):
+        """Ensure every SKILL.md frontmatter avoids unquoted YAML mapping hazards (e.g. ': ') that break npx skills."""
+        skills_dir = os.path.join(ROOT, "skills")
+        discovered = []
+        for entry in sorted(os.listdir(skills_dir)):
+            sm = os.path.join(skills_dir, entry, "SKILL.md")
+            if not os.path.isfile(sm):
+                continue
+            discovered.append(entry)
+            text = read(sm)
+            m = re.match(r"^---\r?\n(.*?)\r?\n---", text, re.S)
+            self.assertIsNotNone(m, f"Missing YAML frontmatter in {sm}")
+            for raw_line in m.group(1).splitlines():
+                if not raw_line.strip() or raw_line.startswith((" ", "\t", "#")):
+                    continue
+                km = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", raw_line)
+                self.assertIsNotNone(km, f"Invalid frontmatter line in {sm}: {raw_line}")
+                val = km.group(2).strip()
+                if val and not ((val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'"))):
+                    self.assertNotIn(": ", val, f"{sm} key '{km.group(1)}' must quote values containing ': '")
+        self.assertIn("igotchu", discovered)
+        self.assertGreaterEqual(len(discovered), 8)
+
 
 class NpmCliPackage(unittest.TestCase):
     def test_package_json(self):

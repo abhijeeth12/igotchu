@@ -129,7 +129,12 @@ Run `/igc-audit` directly in your AI chat inside the repository you want to insp
 ```
 
 ### Step 1: Install
-Run `npx igotchu install` once on your machine. All core skills and prefixed slash command wrappers (`/igc-audit`, `/igc-security`, `/igc-seo`, `/igc-plan`, etc.) are placed into your coding assistant's skill directory so they never collide with other installed skills.
+Install once on your machine using whichever workflow fits your setup:
+- **Node CLI (recommended across all 8 agents):** `npx igotchu install`
+- **Vercel Agent Skills CLI (`skills.sh`):** `npx skills add abhijeeth12/igotchu --all`
+- **Claude Code native plugin marketplace:** `/plugin marketplace add abhijeeth12/igotchu`
+
+All core skills and prefixed slash command wrappers (`/igc-audit`, `/igc-security`, `/igc-seo`, `/igc-plan`, `/igc-review`, `/igc-tests`, `/igc-init`) are placed into your coding assistant's skill directory so they never collide with other installed skills. See the [Live Documentation & Benchmarks](https://abhijeeth12.github.io/igotchu/).
 
 ### Step 2: Run `/igc-audit`
 Open your AI coding assistant inside the repository you want to inspect, and run:
@@ -197,7 +202,7 @@ Before evaluating a single rule, Igotchu reconstructs the repository: public ver
 
 *Why this matters:* A generic security checklist might only verify that a webhook signature check exists. A research-driven audit on a Stripe payment integration investigates duplicate webhook delivery, timestamp tolerance windows against replay attacks, integer decimal precision in currency arithmetic, database idempotency keys, transaction boundaries, and refund atomicity. 
 
-Similarly, an application utilizing AI document processing requires investigation into indirect prompt injection via retrieval, tenant-scoped vector index filtering, agent loop recursion ceilings, and tool execution boundaries—requirements a generic checklist would never surface.
+Similarly, an application utilizing AI document processing requires investigation into indirect prompt injection via retrieval, tenant-scoped vector index filtering, agent loop recursion ceilings, and tool execution boundaries, requirements a generic checklist would never surface.
 
 ### 2. Physical Evidence Determines Repository Reality
 A claim is never accepted on assumption. Igotchu enforces structured **14-point evidence packages** containing exact `file:line` locations, SHA-256 file hashes, observed code excerpts, execution outputs, and evaluated counterevidence.

@@ -1,0 +1,19 @@
+# Igotchu
+
+> Evidence-gated security audit, technical SEO/GEO audit, and production-readiness engineering skill and zero-dependency CLI for AI coding agents (Claude Code, Cursor, OpenAI Codex, Google Antigravity, GitHub Copilot, Windsurf, OpenCode, and Devin).
+
+Igotchu combines repository-driven pre-audit research, domain-filtered local RAG pattern retrieval (`skills/igotchu/kb/`), hash-locked 14-point ledger evidence (`PASS`, `ISSUE FOUND`, `UNVERIFIED`, `NOT APPLICABLE`, `BLOCKED`), blind adversarial subagent verification (`igc-verifier`), and deterministic Python 3.9+ stdlib static scanners across 218 schema-validated checks and 12 domains.
+
+## Install
+
+- Node CLI (all 8 hosts): `npx igotchu install`
+- Agent Skills CLI (`skills.sh`): `npx skills add abhijeeth12/igotchu --all`
+- Claude Code marketplace: `/plugin marketplace add abhijeeth12/igotchu`
+
+## Core Pages & Documentation
+
+- [Overview & Install Guide](https://abhijeeth12.github.io/igotchu/): Quickstart commands, slash commands, 12-domain coverage, and FAQ.
+- [10-Repository Benchmark Receipts](https://abhijeeth12.github.io/igotchu/benchmarks.html): Side-by-side results against Cloudflare `security-audit-skill`, ECC `security-review`, `AgriciDaniel/claude-seo`, and `coreyhaines31/marketingskills`.
+- [GitHub Repository](https://github.com/abhijeeth12/igotchu): Full source code, 218 checks, Python toolkit, and SARIF exporter.
+- [npm Package](https://www.npmjs.com/package/igotchu): Node installer and `igc` deterministic CLI wrapper.
+- [Full Technical Reference for AI Systems](https://abhijeeth12.github.io/igotchu/llms-full.txt): Complete architecture, command matrix, benchmark metrics, and verification rules.

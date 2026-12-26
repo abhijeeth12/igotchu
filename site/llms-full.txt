@@ -1,0 +1,68 @@
+# Igotchu - Complete Technical Reference
+
+Homepage: https://abhijeeth12.github.io/igotchu/
+GitHub Repository: https://github.com/abhijeeth12/igotchu
+npm Package: https://www.npmjs.com/package/igotchu
+License: MIT
+Latest Package Version: 1.2.3
+
+## Summary
+
+Igotchu is an evidence-gated engineering assurance and pre-deployment audit skill for AI coding assistants. Rather than emitting unverified LLM opinions or static checklists, every audit executes four connected layers:
+
+1. Deterministic Discovery & Triage (`igc discover`, `igc triage`, `igc scan`): Zero-token Python 3.9+ standard-library scanning for routes, database models, migrations, webhooks, lockfile versions, CI workflows, and SEO surface inventory.
+2. Local RAG Knowledge Retrieval (`igc kb-retrieve`): Boundary-matched retrieval of curated pattern cards (`skills/igotchu/kb/patterns/*.json`), framework guides (`skills/igotchu/kb/frameworks/*.md`), and dated standards timelines (`skills/igotchu/kb/standards/*.json`) filtered by discovered stack.
+3. Active 7-Layer Pre-Audit Research (`igc research-plan`, `igc research-verify`): Stack-specific verification of official framework docs, CVEs, GitHub advisories, and protocol specifications synchronized directly into the deterministic review queue.
+4. Hash-Locked Ledger & Blind Adversarial Verification (`igc audit`, `igc verify`, `igc-verifier`): 14-point evidence packages using exact file:line quotes, SHA-256 file hashes, command output receipts, and independent verification via `igc-verifier` with challenge questions.
+
+## Prefixed Slash Commands
+
+- `/igc-audit`: Full multi-domain production-readiness audit (supports `--depth hard`, `--focus <domain>`). Auto-initializes `.igotchu/` baseline.
+- `/igc-security`: Evidence-gated security and supply-chain audit (auth, authz/IDOR, injection, SSRF, secrets, CI/CD, lockfile advisories, AI agent safety).
+- `/igc-seo`: Evidence-gated technical SEO and GEO audit (31-check catalog: public vs private boundaries, crawlability, indexability, metadata inheritance, canonicals, rendering/Streaming SSR, JSON-LD, i18n, media, runtime HTTP/Playwright probes).
+- `/igc-init`: Initialize `.igotchu/` profile and engineering baseline without running an audit.
+- `/igc-plan`: Pre-implementation risk, invariant, and ADR assessment before editing code.
+- `/igc-review`: Baseline-aware review of working tree, staged, or branch diffs.
+- `/igc-tests`: Failure-mode behavior matrix and verification test suite audit.
+
+## 218-Check Master Catalog Across 12 Domains
+
+- Security: 31 checks
+- Backend: 27 checks
+- Frontend: 20 checks
+- Data & Databases: 17 checks
+- Operations: 16 checks
+- Infrastructure: 16 checks
+- Supply Chain: 13 checks
+- AI / ML & Agents: 15 checks
+- Payments: 12 checks
+- Mobile: 7 checks
+- Content & SEO: 31 checks
+- Universal Quality: 13 checks
+
+## 10-Repository Benchmark Results (Isolated Copies, Gemini Helium Medium)
+
+### Security Audits vs Cloudflare `security-audit-skill` and ECC `security-review`
+- `vercel/ai-chatbot` (`a8989b5`): Igotchu v2 found 24 verified findings (0 FP) vs Cloudflare 9 (0 FP) and ECC 14 (0 FP).
+- `fastapi/full-stack-fastapi-template` (`7578e89`): Igotchu v2 found 15 verified findings (0 FP) vs Cloudflare 4 + 4 Info (0 FP) and ECC 14 (0 FP).
+- `boxyhq/saas-starter-kit` (`abc9b68`): Igotchu v3 found 21 checks / 30+ findings (0 FP, 52 SARIF results) vs Cloudflare 21 (1 under-call on SVG data URI) and ECC 31 (+ npm audit).
+- `usememos/memos` (`bb72806`): Igotchu v3 found 13 checks / 20+ findings (0 FP, 73 static hits dismissed, 80.0% ConnectRPC route coverage) vs Cloudflare 11 (0 FP) and ECC 16 (0 FP). Exclusively caught MCP `DisableLocalhostProtection: true` localhost-protection bypass.
+- `terraform-aws-modules/terraform-aws-eks` (`f057d60`): Igotchu v3.1 found 6 core module/CI checks (10+ sub-findings) + 8 `examples/` caveats (0 FP, 3 static FPs dismissed) vs Cloudflare 9 (0 FP) and ECC 23 (0 FP), plus surfaced `CVE-2026-122266` and `HCSEC-2026-64`.
+
+### Technical SEO Audits (Static Source Mode) vs `AgriciDaniel/claude-seo` v3.0.0 and `coreyhaines31/marketingskills` v2.3.1
+- `vercel/commerce` (`f7521d5`): Igotchu v3 grouped 10 issues (v2: 17) vs Claude SEO 22 itemized and MarketingSkills 16 itemized. Caught `<ProductDescription>` hidden inside `<Suspense fallback={null}>` with PPR in v2 and staging `X-Robots-Tag: noindex`.
+- `shadcn-ui/taxonomy` (`298a885`): Igotchu v3 grouped 11 issues (v2: 13) vs Claude SEO 24 itemized and MarketingSkills 21 itemized. Caught `generateStaticParams` compiling `published: false` MDX entries.
+- `timlrx/tailwind-nextjs-starter-blog` (`b45bef6`): Igotchu v3 grouped 12 issues vs Claude SEO 29 itemized and MarketingSkills 15 itemized. Exclusively caught missing `\u003c` escape in JSON-LD, broken `site.webmanifest` icon path, and `MobileNav` `aria-expanded`.
+- `satnaing/astro-paper` (`217c4e3`): Igotchu v2 grouped 10 issues vs Claude SEO 21 itemized and MarketingSkills 16 itemized. Exclusively caught `tags/index.astro` using `!data.draft` instead of `postFilter()`.
+- `ixartz/Next-js-Boilerplate` (`bdb82ed`): Igotchu v2 grouped 14 issues vs Claude SEO 24 itemized and MarketingSkills 22 itemized. Caught hardcoded English copy on `/fr`, `x-default`/sitemap locale gaps, Arcjet `LIVE` bot blocking risk, and staging `X-Robots-Tag: noindex`.
+
+### Unified `/igc-audit` Parity (`v1.2.2` on `shadcn-ui/taxonomy`)
+- Queue closure: 106/106 (100.0%)
+- Blind verification: 55/55 verified (0 open)
+- Counts: 64 ISSUE FOUND (5 blockers, 18 major, 36 improvements, 5 minor), 52 PASS, 79 NOT APPLICABLE, 19 BLOCKED (live Part B/C probes), 4 UNVERIFIED.
+- Cross-domain catch: dropped database foreign key constraints in `prisma/migrations/20221118173244_add_stripe_columns/migration.sql` (`DATA-MIG-001` / `DATA-SCHEMA-001`) plus free-plan TOCTOU race alongside auth, Stripe idempotency, and MDX SEO defects.
+
+## Coordinated Disclosure & Caveats
+- Exact `file:line` paths for unpatched findings on `usememos/memos`, `vercel/ai-chatbot`, and `boxyhq/saas-starter-kit` were redacted from per-repo benchmark files on 2026-12-24 after private disclosure to maintainers.
+- Without `--base-url`, Part B runtime probes (live HTTP headers, WAF bot behavior, Playwright DOM parity, Core Web Vitals telemetry) report honestly as `BLOCKED`.
+- `claude-seo` includes optional live Lighthouse/Playwright checks unavailable in static source comparisons.

@@ -5,8 +5,12 @@ tests
 evals
 tools
 docs
+site
 assets
+benchmarks
 *.html
 *.pdf
+*.mp4
+*.zip
 generate_manual.py
 

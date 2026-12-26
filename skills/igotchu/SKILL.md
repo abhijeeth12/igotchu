@@ -1,10 +1,10 @@
 ---
 name: igotchu
-description: Senior-engineering guardian for AI coding work. Use whenever the user asks to write, change, plan, review or ship code touching authentication or authorization, payments/checkout/refunds/money, database schemas or migrations, webhooks, background jobs or queues, file uploads, Docker/Kubernetes/Terraform/CI, secrets or config, public APIs, or AI/LLM/RAG features; when choosing architecture or technology (monolith vs microservices, Kafka/queues, caching, databases); when asked whether code is secure, tested or production-ready; and for audits. Surfaces overlooked requirements (authorization, idempotency, transactions, failure handling, tests, observability, rollback) in proportion to risk, challenges unsafe shortcuts, keeps changes consistent with the project baseline, and runs evidence-gated production-readiness/security audits (PASS/ISSUE/UNVERIFIED/N/A/BLOCKED). Commands: igc-init, igc-plan, igc-review, igc-tests, igc-audit, igc-security, igc-seo.
+description: "Senior-engineering guardian and evidence-gated auditor for AI coding work. Use whenever the user asks to write, change, plan, review, or ship code touching auth/authz, payments/checkout/webhooks, database schemas/migrations, queues, Docker/K8s/Terraform/CI, secrets, public APIs, AI/LLM/RAG, or public web routes, metadata, crawlability, schema, and SEO/GEO; when choosing architecture; or when asked whether code is secure, tested, SEO-ready, or production-ready. Surfaces overlooked requirements by risk, challenges unsafe shortcuts, enforces the project baseline, and runs evidence-gated production-readiness, security, and technical SEO audits (PASS/ISSUE/UNVERIFIED/N/A/BLOCKED) with blind adversarial verification. Commands: igc-init, igc-plan, igc-review, igc-tests, igc-audit, igc-security, igc-seo."
 license: MIT
-compatibility: Agent Skills hosts (Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI/Antigravity, OpenCode). Deterministic tools need Python 3.9+ (standard library only); no network required.
+compatibility: "Agent Skills hosts (Claude Code, Cursor, Codex, GitHub Copilot, Gemini CLI, Antigravity, Windsurf, OpenCode, Devin). Deterministic tools need Python 3.9+ (standard library only); no network required."
 metadata:
-  version: "1.1.0"
+  version: "1.2.3"
 ---
 
 # Igotchu

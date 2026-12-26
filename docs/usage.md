@@ -25,11 +25,9 @@ plan adding refunds") and the skill routes to the matching workflow.
 | `security [scope]` | Threat sketch, mechanical scan, boundary-by-boundary review, advisory validation | nothing |
 | `tests [target]` | Behaviour × failure-mode gap table; writes/runs tests when asked | tests (when asked) |
 | `explain <concern \| check id>` | What, why, when, consequences, fix, alternatives, verification | nothing |
-| `audit [path]` | Evidence-gated production-readiness audit (focus all, standard depth) | audit output dir only |
-| `hard-audit` | Every unverified item reviewed; independent verification required for mandatory blocker/major PASS | audit output dir only |
-| `security-audit` | Focus: security, supply chain, compliance, AI safety | audit output dir only |
-| `seo-audit` | Focus: SEO (31-check catalog, SEO-critical frontend, research pillars, `probe seo` / optional `probe browser`) | audit output dir only |
-| `production-check` | Focus: release (mandatory checks plus architecture, scalability, performance, UX, accessibility, SEO, AI/ML, operations, infrastructure, data, reliability, testing) | audit output dir only |
+| `igc-audit [path]` (`audit`) | Evidence-gated multi-domain production-readiness audit (supports `--depth hard`, `--focus <domain>`) | audit output dir only |
+| `igc-security [path]` | Focus: security, supply chain, secrets, auth/authz, injection, CI/CD, AI safety | audit output dir only |
+| `igc-seo [path]` | Focus: SEO (31-check catalog, SEO-critical frontend, research pillars, `probe seo` / optional `probe browser`) | audit output dir only |
 | `dashboard [path]` | Refresh and open the interactive HTML audit dashboard (`.igotchu/report.html`) from the latest verified ledger | `.igotchu/report.html` & audit dir |
 
 ## Toolkit (`python3 skills/igotchu/scripts/igc.py …`)
@@ -80,9 +78,9 @@ Commit everything except `audits/` and `report.html`.
 ## Example session (abridged)
 
 ```
-> /igotchu:plan add POST /orders/:id/refund via Stripe
+> /igc-plan add POST /orders/:id/refund via Stripe
 Plan: refund a paid order through Stripe and mark it refunded
-Risk: high — money movement, public API, state change
+Risk: high (money movement, public API, state change)
 Requirements
 | Ownership: the GET /:id pattern never checks order.user_id (BE-AUTHZ-001) | in this change |
 | Who may refund? (customer self-service vs staff) | QUESTION |

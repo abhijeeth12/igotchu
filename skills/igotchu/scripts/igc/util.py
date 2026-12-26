@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
-TOOL_VERSION = "1.2.2"
+TOOL_VERSION = "1.2.3"
 
 SKIP_DIRS = {
     ".git", "node_modules", "bower_components", "dist", "build", "out", ".next", ".nuxt",

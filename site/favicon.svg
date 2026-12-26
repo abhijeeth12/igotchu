@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e1e2f" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#12121a" stop-opacity="0.9"/>
+    </linearGradient>
+    <linearGradient id="starGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF066"/>
+      <stop offset="100%" stop-color="#FFAE00"/>
+    </linearGradient>
+    <linearGradient id="helmetGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFCC00"/>
+      <stop offset="100%" stop-color="#FF9900"/>
+    </linearGradient>
+    <linearGradient id="catBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4F5268"/>
+      <stop offset="100%" stop-color="#2D2F3F"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
+
+  <!-- Background rounded card -->
+  <rect x="10" y="10" width="460" height="300" rx="20" fill="url(#bgGlow)" stroke="#383a4f" stroke-width="2"/>
+
+  <!-- Glowing Star Target -->
+  <g transform="translate(360, 75)" filter="url(#glow)">
+    <polygon points="0,-32 10,-10 32,-10 14,5 21,27 0,13 -21,27 -14,5 -32,-10 -10,-10" fill="url(#starGrad)"/>
+    <circle cx="0" cy="0" r="4" fill="#FFFFFF" opacity="0.9"/>
+    <!-- Sparkles -->
+    <path d="M -38,-25 L -34,-25 M -36,-27 L -36,-23" stroke="#FFF066" stroke-width="2" stroke-linecap="round"/>
+    <path d="M 32,-30 L 36,-30 M 34,-32 L 34,-28" stroke="#FFF066" stroke-width="2" stroke-linecap="round"/>
+    <path d="M 38,20 L 42,20 M 40,18 L 40,22" stroke="#FFF066" stroke-width="2" stroke-linecap="round"/>
+  </g>
+
+  <!-- Cat Shadow -->
+  <ellipse cx="200" cy="270" rx="85" ry="14" fill="#0b0b10" opacity="0.6"/>
+
+  <!-- Tail -->
+  <path d="M 130,240 C 90,240 75,200 95,185 C 105,175 115,190 110,205 C 105,220 120,230 140,232" fill="none" stroke="#3D3F52" stroke-width="14" stroke-linecap="round"/>
+
+  <!-- Body -->
+  <path d="M 140,260 C 140,190 160,175 200,175 C 240,175 260,190 260,260 Z" fill="url(#catBody)"/>
+
+  <!-- Belly Patch -->
+  <path d="M 175,260 C 175,215 185,205 200,205 C 215,205 225,215 225,260 Z" fill="#787B95" opacity="0.6"/>
+
+  <!-- Head -->
+  <circle cx="200" cy="140" r="50" fill="url(#catBody)"/>
+
+  <!-- Cat Ears -->
+  <polygon points="155,120 140,65 178,98" fill="#3D3F52"/>
+  <polygon points="160,115 148,78 174,100" fill="#FFAAA6"/>
+
+  <polygon points="245,120 260,65 222,98" fill="#3D3F52"/>
+  <polygon points="240,115 252,78 226,100" fill="#FFAAA6"/>
+
+  <!-- Engineering Safety Hardhat -->
+  <path d="M 160,115 C 160,78 240,78 240,115 Z" fill="url(#helmetGrad)"/>
+  <path d="M 150,115 L 250,115 L 250,121 L 150,121 Z" fill="#D98200" rx="2"/>
+  <path d="M 195,80 L 205,80 L 204,115 L 196,115 Z" fill="#FFE066" opacity="0.5"/>
+  <circle cx="200" cy="102" r="5" fill="#FFFFFF" opacity="0.9"/>
+  <!-- Guardian Shield on Hardhat -->
+  <path d="M 197,99 L 203,99 L 203,103 C 203,105 200,107 200,107 C 200,107 197,105 197,103 Z" fill="#2D2F3F"/>
+
+  <!-- Hopeful/Big Eyes looking up at star -->
+  <ellipse cx="182" cy="138" rx="11" ry="13" fill="#20222E"/>
+  <ellipse cx="218" cy="138" rx="11" ry="13" fill="#20222E"/>
+
+  <!-- Eye Highlight (looking up-right towards the star) -->
+  <circle cx="185" cy="134" r="5.5" fill="#FFFFFF"/>
+  <circle cx="188" cy="141" r="2" fill="#FFFFFF"/>
+  <circle cx="221" cy="134" r="5.5" fill="#FFFFFF"/>
+  <circle cx="224" cy="141" r="2" fill="#FFFFFF"/>
+
+  <!-- Cute Nose and Mouth -->
+  <polygon points="200,149 196,145 204,145" fill="#FFAAA6"/>
+  <path d="M 196,151 C 198,154 200,154 200,154 C 200,154 202,154 204,151" fill="none" stroke="#20222E" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Whiskers -->
+  <path d="M 175,147 L 145,143 M 175,150 L 140,153 M 175,153 L 147,161" stroke="#888B9E" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M 225,147 L 255,143 M 225,150 L 260,153 M 225,153 L 253,161" stroke="#888B9E" stroke-width="1.8" stroke-linecap="round"/>
+
+  <!-- Paws holding a Checklist clipboard -->
+  <!-- Clipboard -->
+  <g transform="translate(165, 205) rotate(-6)">
+    <rect x="0" y="0" width="70" height="65" rx="5" fill="#C49A45" stroke="#7A5813" stroke-width="1.5"/>
+    <rect x="5" y="6" width="60" height="53" rx="3" fill="#F8F9FA"/>
+    <!-- Clamp -->
+    <rect x="23" y="-3" width="24" height="8" rx="2" fill="#8E9297"/>
+    <!-- Checklist items with checkmarks -->
+    <path d="M 12,18 L 15,22 L 21,15" fill="none" stroke="#22C55E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="26" y1="18" x2="56" y2="18" stroke="#4B5563" stroke-width="2.5" stroke-linecap="round"/>
+
+    <path d="M 12,29 L 15,33 L 21,26" fill="none" stroke="#22C55E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="26" y1="29" x2="52" y2="29" stroke="#4B5563" stroke-width="2.5" stroke-linecap="round"/>
+
+    <path d="M 12,40 L 15,44 L 21,37" fill="none" stroke="#22C55E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="26" y1="40" x2="48" y2="40" stroke="#4B5563" stroke-width="2.5" stroke-linecap="round"/>
+
+    <line x1="12" y1="51" x2="18" y2="51" stroke="#3B82F6" stroke-width="2" stroke-linecap="round"/>
+    <line x1="26" y1="51" x2="58" y2="51" stroke="#3B82F6" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Paws holding clipboard -->
+  <ellipse cx="160" cy="225" rx="11" ry="8" fill="#4F5268"/>
+  <ellipse cx="236" cy="218" rx="11" ry="8" fill="#4F5268"/>
+
+  <!-- Speech bubble with text -->
+  <g transform="translate(45, 38)">
+    <path d="M 0,0 L 160,0 C 170,0 178,8 178,18 L 178,52 C 178,62 170,70 160,70 L 140,70 L 132,84 L 126,70 L 0,70 C -10,70 -18,62 -18,52 L -18,18 C -18,8 -10,0 0,0 Z" fill="#FFFFFF" filter="url(#glow)"/>
+    <text x="80" y="26" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1E1E2F" text-anchor="middle">"I audited 189 checks..."</text>
+    <text x="80" y="44" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#4F46E5" text-anchor="middle">"Zero hallucinations found!"</text>
+    <text x="80" y="61" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#6B7280" text-anchor="middle">Could I have a star, please? ⭐️</text>
+  </g>
+</svg>

@@ -1,7 +1,7 @@
 {
   "name": "igotchu",
-  "version": "1.2.2",
-  "description": "Unified, research-driven engineering assurance & evidence-gated production auditing for AI-built software.",
+  "version": "1.2.3",
+  "description": "Evidence-gated production-readiness, security, and technical SEO audit skill for Claude Code, Cursor, Codex, Antigravity, Copilot, Windsurf, and Devin.",
   "main": "bin/igotchu.js",
   "bin": {
     "igotchu": "bin/igotchu.js",
@@ -10,9 +10,10 @@
   "keywords": [
     "ai",
     "ai-agent",
-    "coding-assistant",
-    "claude",
+    "agent-skills",
     "claude-code",
+    "claude-skills",
+    "claude-plugin",
     "cursor",
     "antigravity",
     "copilot",
@@ -21,9 +22,15 @@
     "windsurf",
     "devin",
     "security",
-    "audit",
+    "security-audit",
+    "seo",
+    "seo-audit",
+    "geo",
+    "code-review",
     "production-readiness",
-    "skills",
+    "sarif",
+    "audit",
+    "skill-md",
     "guardrails"
   ],
   "author": "abhijeeth12",
@@ -35,7 +42,7 @@
   "bugs": {
     "url": "https://github.com/abhijeeth12/igotchu/issues"
   },
-  "homepage": "https://github.com/abhijeeth12/igotchu#readme",
+  "homepage": "https://abhijeeth12.github.io/igotchu/",
   "files": [
     "bin",
     "skills",
