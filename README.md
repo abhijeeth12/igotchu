@@ -90,9 +90,10 @@ If you don't use npm/Node.js, run the remote one-liner directly in your terminal
 ### Option C: Local Clone / Claude Code Plugin / Standalone Python CLI
 
 ```bash
-# 1. Claude Code Plugin
-/plugin marketplace add ./path/to/igotchu
+# 1. Claude Code Plugin (direct from GitHub)
+/plugin marketplace add abhijeeth12/igotchu
 /plugin install igotchu@igotchu-marketplace
+# Or from a local clone: /plugin marketplace add ./path/to/igotchu
 
 # 2. Local Installer Scripts (Antigravity, Cursor, Codex, OpenCode, Copilot)
 .\install.ps1 -Agent antigravity -Scope user   # Windows (PowerShell)
