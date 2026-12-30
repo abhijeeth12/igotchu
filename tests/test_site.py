@@ -13,6 +13,10 @@ class SiteSeoTests(unittest.TestCase):
         required = [
             "index.html",
             "benchmarks.html",
+            "security-audit.html",
+            "seo-audit.html",
+            "architecture.html",
+            "solo-devs.html",
             "404.html",
             "styles.css",
             "app.js",
@@ -21,6 +25,9 @@ class SiteSeoTests(unittest.TestCase):
             "llms.txt",
             "llms-full.txt",
             "og-cover.png",
+            "dashboard-preview.png",
+            "findings-preview.png",
+            "cli-scan-preview.png",
             "favicon.svg",
         ]
         for rel in required:
@@ -30,6 +37,10 @@ class SiteSeoTests(unittest.TestCase):
         indexable = {
             "index.html": "https://abhijeeth12.github.io/igotchu/",
             "benchmarks.html": "https://abhijeeth12.github.io/igotchu/benchmarks.html",
+            "security-audit.html": "https://abhijeeth12.github.io/igotchu/security-audit.html",
+            "seo-audit.html": "https://abhijeeth12.github.io/igotchu/seo-audit.html",
+            "architecture.html": "https://abhijeeth12.github.io/igotchu/architecture.html",
+            "solo-devs.html": "https://abhijeeth12.github.io/igotchu/solo-devs.html",
         }
         for fname, canonical in indexable.items():
             path = os.path.join(SITE, fname)
@@ -62,6 +73,10 @@ class SiteSeoTests(unittest.TestCase):
             [
                 "https://abhijeeth12.github.io/igotchu/",
                 "https://abhijeeth12.github.io/igotchu/benchmarks.html",
+                "https://abhijeeth12.github.io/igotchu/security-audit.html",
+                "https://abhijeeth12.github.io/igotchu/seo-audit.html",
+                "https://abhijeeth12.github.io/igotchu/architecture.html",
+                "https://abhijeeth12.github.io/igotchu/solo-devs.html",
             ],
         )
         with open(os.path.join(SITE, "robots.txt"), encoding="utf-8") as fh:

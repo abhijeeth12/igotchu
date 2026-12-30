@@ -141,6 +141,7 @@ or check that proves it. Minor issues: one line. Preferences: don't interrupt.
 | Risk tiers and interaction depth | [core/risk-model.md](references/core/risk-model.md) |
 | When to act, advise, ask; handling pushback | [core/interaction-policy.md](references/core/interaction-policy.md) |
 | Evidence states, PASS/N/A rules, severity vs confidence | [core/evidence-model.md](references/core/evidence-model.md) |
+| Blind adversarial verification protocol | [core/verifier-protocol.md](references/core/verifier-protocol.md) |
 | Researching current docs/advisories | [core/research-protocol.md](references/core/research-protocol.md) |
 | Emerging threats, novel exploit classes, Agentic AI | [core/emerging-developments.md](references/core/emerging-developments.md) |
 | External tools, linters, MCP servers matrix | [core/tool-ecosystem.md](references/core/tool-ecosystem.md) |

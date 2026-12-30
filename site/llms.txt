@@ -14,6 +14,10 @@ Igotchu combines repository-driven pre-audit research, domain-filtered local RAG
 
 - [Overview & Install Guide](https://abhijeeth12.github.io/igotchu/): Quickstart commands, slash commands, 12-domain coverage, and FAQ.
 - [10-Repository Benchmark Receipts](https://abhijeeth12.github.io/igotchu/benchmarks.html): Side-by-side results against Cloudflare `security-audit-skill`, ECC `security-review`, `AgriciDaniel/claude-seo`, and `coreyhaines31/marketingskills`.
+- [AI Code Security & Supply-Chain Audit Guide](https://abhijeeth12.github.io/igotchu/security-audit.html): Prisma `undefined` IDOR filters, MCP localhost DNS rebinding, Server Actions, CVE reachability, SHA-pinned CI, and SARIF 2.1.0.
+- [Technical SEO & GEO Audit Guide](https://abhijeeth12.github.io/igotchu/seo-audit.html): Next.js PPR Suspense copy hiding, JSON-LD `\u003c` breakout, MDX draft leaks, streaming soft-404s, and AI crawler verification.
+- [Architecture Deep Dive](https://abhijeeth12.github.io/igotchu/architecture.html): Deterministic discovery, stack-gated sparse BM25 RAG, 7-layer research completeness gates, and blind `igc-verifier`.
+- [Solo Devs & Small Teams Playbook](https://abhijeeth12.github.io/igotchu/solo-devs.html): Unifying planning, PR review, testing, security, and SEO in one zero-dependency skill.
 - [GitHub Repository](https://github.com/abhijeeth12/igotchu): Full source code, 218 checks, Python toolkit, and SARIF exporter.
 - [npm Package](https://www.npmjs.com/package/igotchu): Node installer and `igc` deterministic CLI wrapper.
 - [Full Technical Reference for AI Systems](https://abhijeeth12.github.io/igotchu/llms-full.txt): Complete architecture, command matrix, benchmark metrics, and verification rules.

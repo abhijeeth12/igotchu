@@ -1008,6 +1008,7 @@ const PYTHON_COMMANDS = new Set([
   'coverage',
   'export',
   'research-plan',
+  'kb-retrieve',
   'horizon-scan',
   'sources',
   'research-verify',

@@ -2,10 +2,10 @@
 
 # Igotchu
 
-<img src="assets/igotchu-meme.jpg" alt="I got you bro" width="260" />
+<img src="assets/igotchu-meme.jpg" alt="I got you bro" width="240" />
 
 ### *"I got you, bro."*
-**Repository-Aware Engineering Assurance & Evidence-Gated Production Auditing for AI-Built Software**
+**One Evidence-Gated Engineering Skill & Zero-Dependency CLI for Security, Technical SEO/GEO & Production Audits**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![npm: package](https://img.shields.io/badge/npm-igotchu-CB3837.svg?logo=npm&logoColor=white)](https://www.npmjs.com/package/igotchu)
@@ -17,25 +17,69 @@
 
 *Make your app meet real production standards before users ever touch it. Before you push to prod, **Igotchu** audits what AI builds.*
 
+**[Live Showcase & Guides](https://abhijeeth12.github.io/igotchu/)** | **[10-Repo Benchmark Receipts](benchmarks/README.md)** | **[Security Guide](https://abhijeeth12.github.io/igotchu/security-audit.html)** | **[SEO/GEO Guide](https://abhijeeth12.github.io/igotchu/seo-audit.html)** | **[Architecture](https://abhijeeth12.github.io/igotchu/architecture.html)**
+
 </div>
+
+---
+
+## See It In Action (10-Second Preview)
+
+Igotchu combines a **zero-token deterministic CLI (`igc scan .`)** with a **multi-stage AI audit workflow (`/igc-audit`, `/igc-security`, `/igc-seo`)** that outputs a verified Markdown report, SARIF 2.1.0 alerts, and an interactive HTML audit dashboard:
+
+```bash
+npx igotchu install    # Installs across Claude Code, Cursor, Codex, Antigravity, Copilot, Windsurf, OpenCode, Devin
+igc scan .             # Instant deterministic findings at 0 LLM tokens
+```
+
+<p align="center">
+  <img src="assets/cli-scan-preview.png" alt="Zero-token igc scan terminal output catching unauthenticated Server Actions and Prisma float money columns" width="840" />
+</p>
+
+<p align="center">
+  <img src="assets/dashboard-preview.png" alt="Igotchu interactive HTML audit dashboard showing disposition, readiness by dimension, and hotspots" width="840" />
+</p>
 
 ---
 
 ## What is Igotchu?
 
-AI coding agents make it effortless to build web applications, APIs, and background services in minutes. But speed often hides critical production hazards: missing authentication checks, subtle database race conditions, unhandled failure paths, and fragile deployment configurations.
+AI coding agents make it effortless to build web applications, APIs, and background services in minutes. Speed often hides critical production hazards: unauthenticated Server Actions, silent Prisma `undefined` IDOR filters, unverified payment webhooks, broken Next.js PPR rendering, and fragile CI pipelines.
 
-**Igotchu** solves this problem. It is a unified, research-driven engineering assurance system for AI coding agents. Instead of relying on rigid linting checklists or ungrounded LLM code reviews, Igotchu reconstructs your repository's actual architecture, independently discovers the requirements specific to your stack, and gates release readiness behind **verifiable physical evidence** and **blind adversarial verification**.
+Instead of installing, configuring, and juggling five separate skills for planning, code review, security, SEO, and testing, **Igotchu** gives solo developers and small engineering teams one unified, research-driven assurance system. It reconstructs your repository's actual architecture, retrieves stack-matched local knowledge (sparse RAG), researches live CVEs and framework specs, and gates readiness behind **SHA-256 hash-locked evidence** and **blind adversarial verification**.
+
+---
+
+## Built For Real Workflows (One Skill Instead of Five)
+
+| Who It Helps | What You Get Out of the Box | Primary Entry |
+|---|---|---|
+| **Solo Developers** | One `npx igotchu install` covers planning, diff review, tests, security, and SEO without juggling 5 skill packs | `/igc-audit` |
+| **Small Engineering Teams** | Repeatable, rule-based dispositions (`NOT READY` vs `READY WITHIN AUDITED SCOPE`), `.igotchu/BASELINE.md`, and SARIF 2.1.0 CI exports | `igc scan .` + `/igc-review` |
+| **AI & RAG App Builders** | Dedicated checks for indirect RAG prompt injection, tenant vector isolation, agent loop ceilings, and MCP localhost/path safety | `/igc-security` |
+| **Security-Conscious Devs** | Traceable `file:line` proof, lockfile CVE reachability verification, GitHub Actions SHA pinning, and 0 verified FPs across 5 benchmark repos | `/igc-security` |
+| **SEO & Next.js / Astro Devs** | Catches SSR `<Suspense fallback={null}>` content hiding, JSON-LD `\u003c` breakout, MDX draft leaks, and streaming soft-404s | `/igc-seo` |
+| **Claude Code & Multi-IDE Users** | Portable `SKILL.md` + 7 prefixed `/igc-*` commands across 8 agent harnesses, with zero third-party Python dependencies | `npx igotchu install` |
 
 ---
 
 ## 10-Repo Benchmark Proof (`benchmarks/`)
 
-We tested Igotchu side-by-side against 4 high-star competing AI skills across **10 isolated open-source repositories** (5 security + 5 technical SEO), and published the raw reports, pinned commit SHAs, and scorecards in **[benchmarks/README.md](benchmarks/README.md)**:
+We tested Igotchu side-by-side against 4 widely used competing AI skills across **10 isolated open-source repositories** (5 security + 5 technical SEO), and published the raw reports, pinned commit SHAs, and scorecards in **[benchmarks/README.md](benchmarks/README.md)**:
 
-- **Security (5 repos, `Gemini Helium (Medium)` + web search):** Outperformed [Cloudflare `security-audit-skill`](https://github.com/cloudflare/security-audit-skill) (`9`, `4+4`, `21`, `11`, `7+2`) and [Everything Claude Code `security-review`](https://github.com/affaan-m/everything-claude-code) (`14`, `14`, `31`, `16`, `18+5`) on clean verified accuracy (**0 verified false positives** across all 5 final Igotchu reports: `24` in `vercel/ai-chatbot`, `15` in `fastapi/full-stack-fastapi-template`, `21 checks / 30+ findings` in `boxyhq/saas-starter-kit`, `13 checks / 20+ findings` in `usememos/memos`, `6 module/CI checks + 8 examples/ caveats` in `terraform-aws-eks`). See [Security Overall Scorecard](benchmarks/security/OVERALL-SECURITY-SCORECARD.md).
+- **Security (5 repos, `Gemini Helium (Medium)` + web search):** Outperformed [Cloudflare `security-audit-skill`](https://github.com/cloudflare/security-audit-skill) (`9`, `4+4`, `21`, `11`, `7+2`) and [Everything Claude Code `security-review`](https://github.com/affaan-m/everything-claude-code) (`14`, `14`, `31`, `16`, `18+5`) on verified accuracy (**0 verified false positives** across all 5 final Igotchu reports: `24` in `vercel/ai-chatbot`, `15` in `fastapi/full-stack-fastapi-template`, `21 checks / 30+ findings` in `boxyhq/saas-starter-kit`, `13 checks / 20+ findings` in `usememos/memos`, `6 module/CI checks + 8 examples/ caveats` in `terraform-aws-eks`). See [Security Overall Scorecard](benchmarks/security/OVERALL-SECURITY-SCORECARD.md).
 - **Technical SEO (5 repos, static mode):** Caught deep code-level bugs both [`claude-seo`](https://github.com/AgriciDaniel/claude-seo) and [`marketingskills`](https://github.com/coreyhaines31/marketingskills) missed (`<ProductDescription>` `<h1>` & price trapped inside `<Suspense fallback={null}>` under PPR in `vercel/commerce`, `generateStaticParams` compiling `published: false` MDX in `shadcn-ui/taxonomy`, `tags/index.astro` future-post leak in `satnaing/astro-paper`, unescaped `\u003c` JSON-LD in `tailwind-nextjs-starter-blog`). See [SEO Benchmark Results](benchmarks/seo/V2_COMPARISON.md).
 - **Unified `/igc-audit` (`v1.2.2` on `shadcn-ui/taxonomy`):** Closed **106/106 queue items (100%)** with **55/55 blind-verified checks**, catching dropped database foreign keys (`DATA-MIG-001`) alongside auth, Stripe, and MDX SEO defects. See [Full Audit Report](benchmarks/full-audit/taxonomy-igc-audit-v1.2.2.md).
+
+### Why Architecture Matters vs. Single-Prompt Checklists
+
+| Capability | Typical Monolithic `SKILL.md` Checklist | Igotchu |
+|---|---|---|
+| **Deterministic Code Discovery** | LLM greps ad-hoc and can miss routes/migrations | Python 3.9+ stdlib scanner maps routes (incl. Go ConnectRPC, Server Actions), schemas, webhooks, CI, and SEO surfaces at 0 tokens |
+| **Knowledge Retrieval (RAG)** | Dumps every rule regardless of stack | `igc kb-retrieve` gates 27 KB files strictly by verified dependencies and boundaries (`require_any` / `exclude_any`) |
+| **Live Advisories & Docs** | Often stale or disconnected from task queue | `research-plan` + `research-verify` syncs live CVE/spec findings directly into `review-queue.md` before checks run |
+| **Evidence & False-Positive Control** | Single agent talks itself into `PASS` or spams FPs | SHA-256 hash-locked 14-point evidence + blind `igc-verifier` challenge (dismissed 73 static false positives on `memos`) |
+| **Ecosystem Outputs** | Markdown text only | `report.md`, interactive HTML dashboard (`.igotchu/report.html`), and SARIF 2.1.0 for GitHub Code Scanning |
 
 ---
 
@@ -200,7 +244,7 @@ Igotchu separates assessment into three distinct, evidence-gated mechanisms:
 ### 1. Research Discovers What Needs to Be Checked
 Before evaluating a single rule, Igotchu reconstructs the repository: public versus protected routes, database models, migrations, authentication guards, background queues, and external clients. It queries an Authoritative Source Registry (NIST SSDF, OWASP ASVS/LLM/API, CISA KEV, W3C WCAG, SRE postmortems) and conducts horizon scanning for emerging threat classes (Agentic AI loops, Next.js Server Action bypasses, AWS IMDSv2 token enforcement).
 
-*Why this matters:* A generic security checklist might only verify that a webhook signature check exists. A research-driven audit on a Stripe payment integration investigates duplicate webhook delivery, timestamp tolerance windows against replay attacks, integer decimal precision in currency arithmetic, database idempotency keys, transaction boundaries, and refund atomicity. 
+*Why this matters:* A generic security checklist might only verify that a webhook signature check exists. A research-driven audit on a Stripe payment integration investigates duplicate webhook delivery, timestamp tolerance windows against replay attacks, integer decimal precision in currency arithmetic, database idempotency keys, transaction boundaries, and refund atomicity.
 
 Similarly, an application utilizing AI document processing requires investigation into indirect prompt injection via retrieval, tenant-scoped vector index filtering, agent loop recursion ceilings, and tool execution boundaries, requirements a generic checklist would never surface.
 
@@ -233,13 +277,13 @@ It uses these discoveries to formulate targeted research questions. The built-in
 
 ### B. Multi-Stage Research & Horizon Scanning
 During audits, Igotchu activates its **7-Layer Research Methodology**:
-1. **Layer 1 — General Engineering**: Logging hygiene, error capture, unhandled rejection handlers, graceful shutdown.
-2. **Layer 2 — Industry & Domain**: Multi-tenant isolation (SaaS), currency arithmetic and replay windows (FinTech), HIPAA/PII handling.
-3. **Layer 3 — Tech-Stack Hardening**: Official documentation of exact versions (Express cookie defaults, PostgreSQL isolation levels, React 19 hydration).
-4. **Layer 4 — Feature-Specific**: Requirements generated from actual capabilities (Stripe webhooks, JWT auth, Celery workers, RAG vector search).
-5. **Layer 5 — Version Pitfalls**: Advisories affecting exact locked dependencies in `package-lock.json` or `poetry.lock`.
-6. **Layer 6 — Horizon Scanning**: Rapidly evolving threats (`igc.py horizon-scan`) such as Agentic AI loop runaway, MCP tool boundary escapes, Next.js Server Action CSRF bypasses, and AWS IMDSv2 enforcement.
-7. **Layer 7 — Real-World Incident Postmortems**: Empirical failure case studies showing how comparable systems failed in production.
+1. **Layer 1: General Engineering**: Logging hygiene, error capture, unhandled rejection handlers, graceful shutdown.
+2. **Layer 2: Industry & Domain**: Multi-tenant isolation (SaaS), currency arithmetic and replay windows (FinTech), HIPAA/PII handling.
+3. **Layer 3: Tech-Stack Hardening**: Official documentation of exact versions (Express cookie defaults, PostgreSQL isolation levels, React 19 hydration).
+4. **Layer 4: Feature-Specific**: Requirements generated from actual capabilities (Stripe webhooks, JWT auth, Celery workers, RAG vector search).
+5. **Layer 5: Version Pitfalls**: Advisories affecting exact locked dependencies in `package-lock.json` or `poetry.lock`.
+6. **Layer 6: Horizon Scanning**: Rapidly evolving threats (`igc.py horizon-scan`) such as Agentic AI loop runaway, MCP tool boundary escapes, Next.js Server Action CSRF bypasses, and AWS IMDSv2 enforcement.
+7. **Layer 7: Real-World Incident Postmortems**: Empirical failure case studies showing how comparable systems failed in production.
 
 Authoritative citations are drawn exclusively from tier-1 sources via the built-in Source Registry (`igc.py sources`). SEO content farms and undated listicles are rejected.
 
@@ -280,11 +324,11 @@ AI coding agents frequently take dangerous shortcuts that human reviewers miss u
 ```
 Common AI Shortcut                          Igotchu Response
 ────────────────────────────────────────    ──────────────────────────────────────────────────────
-"We'll add authentication later"          → Flags unauthenticated mutating endpoints as BLOCKERS.
-"The frontend validates this form"        → Flags missing server-side schema validation on handlers.
-"The database will handle concurrency"    → Catches read-modify-write races; mandates atomic SQL or FOR UPDATE.
-"Catch-all try/catch block"               → Rejects silent error swallowing; verifies error reporting & recovery.
-"uses: actions/checkout@v4"               → Flags mutable GitHub Action tags; mandates SHA-pinned actions.
+"We'll add authentication later"          -> Flags unauthenticated mutating endpoints as BLOCKERS.
+"The frontend validates this form"        -> Flags missing server-side schema validation on handlers.
+"The database will handle concurrency"    -> Catches read-modify-write races; mandates atomic SQL or FOR UPDATE.
+"Catch-all try/catch block"               -> Rejects silent error swallowing; verifies error reporting & recovery.
+"uses: actions/checkout@v4"               -> Flags mutable GitHub Action tags; mandates SHA-pinned actions.
 ```
 
 ### F. Proportional Depth: Three Connected Roles
@@ -312,42 +356,37 @@ Reports are exported directly to standard **SARIF 2.1.0** (`igc.py export <ledge
 
 ## Direct CLI Usage
 
-The deterministic Python toolkit (`scripts/igc.py`) can be integrated into CI/CD pipelines, pre-commit hooks, or terminal workflows:
 The deterministic engine can be run directly from your terminal, CI/CD pipelines, or pre-commit hooks using either the global `igc` command or direct Python:
 
 ```bash
 # Discover architecture and tech stack signals
-python3 skills/igotchu/scripts/igc.py discover .
 igc discover .
 
+# Retrieve stack-matched local RAG pattern cards
+python3 skills/igotchu/scripts/igc.py kb-retrieve . --focus all
+
 # Triage working-tree changes against git origin/main
-python3 skills/igotchu/scripts/igc.py triage . --base origin/main
 igc triage . --base origin/main
 
-# Quick security and linting scan (ideal for pre-commit & CI)
+# Quick security and linting scan (0 LLM tokens, ideal for pre-commit & CI)
 igc scan . --fail-on minor
 
 # Run multi-agent research planning & component reconstruction
-python3 skills/igotchu/scripts/igc.py research-plan . --focus security --depth hard
 igc research-plan . --focus security --depth hard
 
 # Horizon scan for emerging threat classes & Agentic AI hazards
-python3 skills/igotchu/scripts/igc.py horizon-scan .
 igc horizon-scan .
 
 # Query curated authoritative standards database
-python3 skills/igotchu/scripts/igc.py sources --category standards
+igc sources --category standards
 
 # Run evidence-gated hard audit
-python3 skills/igotchu/scripts/igc.py audit . --depth hard --out .audit_results
 igc audit . --depth hard --out .audit_results
 
 # Check bidirectional requirement-to-component coverage
-python3 skills/igotchu/scripts/igc.py coverage . .audit_results/ledger.json
 igc coverage . .audit_results/ledger.json
 
 # Export audit findings to SARIF 2.1.0 for GitHub Code Scanning
-python3 skills/igotchu/scripts/igc.py export .audit_results/ledger.json --format sarif --out report.sarif
 igc export .audit_results/ledger.json --format sarif --out report.sarif
 ```
 
@@ -359,15 +398,16 @@ igc export .audit_results/ledger.json --format sarif --out report.sarif
 
 Dive deeper into Igotchu's architecture, methodologies, and technical specifications:
 
-- **[Technical Architecture Manual](docs/architecture.md)** — Architectural principles, progressive disclosure, and component models.
-- **[Audit Methodology & Evidence Model](docs/audit-methodology.md)** — Deep dive into 14-point evidence packages and verification rules.
+- **[Live Interactive Docs & Guides](https://abhijeeth12.github.io/igotchu/)**: Quickstart, [Security Guide](https://abhijeeth12.github.io/igotchu/security-audit.html), [SEO/GEO Guide](https://abhijeeth12.github.io/igotchu/seo-audit.html), [Architecture](https://abhijeeth12.github.io/igotchu/architecture.html), [Solo Dev Playbook](https://abhijeeth12.github.io/igotchu/solo-devs.html), and [10-Repo Benchmarks](https://abhijeeth12.github.io/igotchu/benchmarks.html).
+- **[Technical Architecture Manual](docs/architecture.md)**: Architectural principles, progressive disclosure, and component models.
+- **[Audit Methodology & Evidence Model](docs/audit-methodology.md)**: Deep dive into 14-point evidence packages and verification rules.
 - **[Master Checklist Catalog](docs/checklist.md)**: Complete catalog of all 218 schema-validated checks and acceptance criteria.
-- **[Research Protocol & Source Registry](skills/igotchu/references/core/research-protocol.md)** — 7-layer research methodology and primary citation standards.
-- **[Emerging Developments & Horizon Scanning](skills/igotchu/references/core/emerging-developments.md)** — Novel exploit classes and Agentic AI failure modes.
-- **[Tool Ecosystem Integration Matrix](skills/igotchu/references/core/tool-ecosystem.md)** — Integration guidance for Semgrep, Trivy, OSV, and MCP servers.
-- **[Command & Workflow Reference](docs/usage.md)**: Detailed instructions for all 14 operational modes.
-- **[Platform Compatibility Guide](docs/compatibility.md)** — Multi-agent and IDE integration matrix.
-- **[Verification & Test Results](docs/testing-results.md)** — Test suite execution records and coverage reports.
+- **[Research Protocol & Source Registry](skills/igotchu/references/core/research-protocol.md)**: 7-layer research methodology and primary citation standards.
+- **[Emerging Developments & Horizon Scanning](skills/igotchu/references/core/emerging-developments.md)**: Novel exploit classes and Agentic AI failure modes.
+- **[Tool Ecosystem Integration Matrix](skills/igotchu/references/core/tool-ecosystem.md)**: Integration guidance for Semgrep, Trivy, OSV, and MCP servers.
+- **[Command & Workflow Reference](docs/usage.md)**: Detailed instructions for all commands and workflows.
+- **[Platform Compatibility Guide](docs/compatibility.md)**: Multi-agent and IDE integration matrix.
+- **[Verification & Test Results](docs/testing-results.md)**: Test suite execution records and coverage reports.
 
 ---
 

@@ -248,6 +248,9 @@ class NpmCliPackage(unittest.TestCase):
         self.assertIn("igc <command>", ph.stdout)
         self.assertIn("devin", ph.stdout)
         self.assertIn("--project", ph.stdout)
+        for py_cmd in ("kb-retrieve", "research-plan", "horizon-scan"):
+            pk = subprocess.run(["node", cli, py_cmd, "--help"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+            self.assertEqual(pk.returncode, 0, f"{py_cmd}: {pk.stderr}")
         with tempfile.TemporaryDirectory() as proj:
             os.makedirs(os.path.join(proj, ".agents", "skills", "igotchu"), exist_ok=True)
             with open(os.path.join(proj, ".agents", "skills", "igotchu", "OLD.txt"), "w", encoding="utf-8") as fh:

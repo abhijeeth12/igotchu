@@ -1,6 +1,11 @@
 # Igotchu - Complete Technical Reference
 
 Homepage: https://abhijeeth12.github.io/igotchu/
+Security Audit Guide: https://abhijeeth12.github.io/igotchu/security-audit.html
+SEO/GEO Audit Guide: https://abhijeeth12.github.io/igotchu/seo-audit.html
+Architecture Deep Dive: https://abhijeeth12.github.io/igotchu/architecture.html
+Solo Devs & Small Teams Guide: https://abhijeeth12.github.io/igotchu/solo-devs.html
+10-Repo Benchmark Receipts: https://abhijeeth12.github.io/igotchu/benchmarks.html
 GitHub Repository: https://github.com/abhijeeth12/igotchu
 npm Package: https://www.npmjs.com/package/igotchu
 License: MIT

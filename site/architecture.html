@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Architecture: Sparse RAG, 7-Layer Research &amp; Blind Verification | Igotchu</title>
+  <meta name="description" content="Inside Igotchu's zero-dependency Python 3.9+ audit pipeline: deterministic discovery, stack-gated BM25 sparse RAG, pre-audit web research, 14-point hash-locked evidence, and blind igc-verifier.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://abhijeeth12.github.io/igotchu/architecture.html">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./styles.css">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Igotchu">
+  <meta property="og:title" content="How Igotchu Eliminates LLM Audit False Positives | Architecture">
+  <meta property="og:description" content="Zero-dependency sparse RAG, 7-layer research completeness gates, SHA-256 hash-locked evidence, and blind adversarial subagent verification.">
+  <meta property="og:url" content="https://abhijeeth12.github.io/igotchu/architecture.html">
+  <meta property="og:image" content="https://abhijeeth12.github.io/igotchu/og-cover.png">
+  <meta property="og:image:width" content="1600">
+  <meta property="og:image:height" content="840">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Igotchu Architecture: Sparse RAG + Blind Verification">
+  <meta name="twitter:description" content="Why splitting discovery, local RAG, live research, and blind verification eliminates single-prompt audit hallucinations.">
+  <meta name="twitter:image" content="https://abhijeeth12.github.io/igotchu/og-cover.png">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "Igotchu Architecture: Sparse RAG, Pre-Audit Research, and Blind Verification",
+        "description": "Technical explanation of Igotchu's zero-dependency Python architecture that separates repository discovery, local BM25 RAG, live web research, and blind adversarial verification.",
+        "url": "https://abhijeeth12.github.io/igotchu/architecture.html",
+        "image": "https://abhijeeth12.github.io/igotchu/og-cover.png",
+        "author": {
+          "@type": "Person",
+          "name": "Abhijeeth",
+          "url": "https://github.com/abhijeeth12"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "Igotchu",
+          "url": "https://abhijeeth12.github.io/igotchu/"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Igotchu",
+            "item": "https://abhijeeth12.github.io/igotchu/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Architecture",
+            "item": "https://abhijeeth12.github.io/igotchu/architecture.html"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a class="brand" href="./">
+        <img src="./favicon.svg" alt="" width="28" height="28">
+        <span>Igotchu</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="./">Overview</a>
+        <a href="./benchmarks.html">Benchmarks</a>
+        <a href="./security-audit.html">Security</a>
+        <a href="./seo-audit.html">SEO/GEO</a>
+        <a href="./architecture.html" aria-current="page">Architecture</a>
+        <a href="./solo-devs.html">Solo Devs</a>
+        <a href="https://github.com/abhijeeth12/igotchu">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" style="padding: 2.5rem 0 2rem;">
+      <div class="container">
+        <div class="eyebrow">System Design · Python 3.9+ Stdlib Only · 0 External Dependencies</div>
+        <h1>How Igotchu Eliminates Single-Prompt Audit Hallucinations</h1>
+        <p class="lead">
+          When an LLM runs one giant prompt checklist, it skims obvious files into optimistic <code>PASS</code> verdicts or floods you with false-positive grep noise. Igotchu enforces strict separation between discovery, retrieval, research, collection, and adversarial refutation.
+        </p>
+      </div>
+    </section>
+
+    <section aria-labelledby="pipeline-heading">
+      <div class="container">
+        <h2 id="pipeline-heading">Five Enforced Audit Stages</h2>
+        <div class="grid-3">
+          <article class="card">
+            <h3>1. Deterministic Discovery (<code>igc discover</code>)</h3>
+            <p>
+              Separates strong code usage from declared-only dependencies across monorepo units. Inventories Express, FastAPI, Next.js App/Pages Router, Server Actions, Go ConnectRPC/gRPC routes, SQL migrations, CI workflows, Terraform modules, and public SEO surfaces.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>2. Stack-Gated Sparse RAG (<code>igc kb-retrieve</code>)</h3>
+            <p>
+              Pure-Python BM25-style ranking across 27 curated files (9 pattern libraries, 15 framework guides, 3 dated standards timelines) with strict <code>require_any</code> and <code>exclude_any</code> boundary matching so Next.js warnings never leak into Go or Terraform repos.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>3. Pre-Audit Research (<code>research-plan</code> &amp; <code>research-verify</code>)</h3>
+            <p>
+              Generates version-specific queries from lockfiles and configs, runs <code>horizon-scan</code> across emerging exploit classes, records tier-1 primary citations into <code>.igotchu/research.json</code>, and verifies pillar completeness before <code>audit</code> creates sharded queues.
+            </p>
+          </article>
+        </div>
+
+        <div class="grid-2" style="margin-top: 1.15rem;">
+          <article class="card">
+            <h3>4. 14-Point Hash-Locked Ledger (<code>igc record</code>)</h3>
+            <p>
+              The collecting agent cannot invent excerpts or waive rules silently. <code>record</code> reads the referenced line directly from disk, stores its SHA-256 hash, requires positive absence searches for <code>NOT APPLICABLE</code>, and partitions large audits into domain-sharded queues (under 36 KB each) protected by file locking.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>5. Blind Adversarial Verifier (<code>igc-verifier</code>)</h3>
+            <p>
+              <code>verify</code> strips the auditor's justification into <code>challenge.md</code> alongside domain adversarial challenge questions (e.g. bypass paths, race conditions, reachability). An independent verifier re-reads files fresh and dismissed 73 noisy static hits on <code>usememos/memos</code> while catching real bugs competitors cleared.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="dashboard-heading">
+      <div class="container">
+        <h2 id="dashboard-heading">Interactive Audit Dashboard &amp; Findings Inspection</h2>
+        <p class="section-intro">
+          Every verified audit renders a self-contained interactive HTML report (<code>.igotchu/report.html</code>) alongside Markdown and SARIF 2.1.0, never inventing percentage scores or modifying target files.
+        </p>
+        <div class="grid-2">
+          <div class="card">
+            <img src="./dashboard-preview.png" alt="Igotchu interactive HTML audit dashboard overview" style="width: 100%; height: auto; border-radius: 8px; display: block;">
+            <p style="margin-top: 0.75rem;">Rule-based disposition, readiness by dimension, Part A/B/C coverage bars, and multi-finding hotspots.</p>
+          </div>
+          <div class="card">
+            <img src="./findings-preview.png" alt="Igotchu interactive HTML dashboard findings explorer" style="width: 100%; height: auto; border-radius: 8px; display: block;">
+            <p style="margin-top: 0.75rem;">Keyboard-navigable Findings tab showing practical impact, verification method, and copyable remediation guidance.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>Igotchu (MIT License) · Research-Driven Assurance Architecture</div>
+      <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+        <a href="./">Overview</a>
+        <a href="./benchmarks.html">Benchmarks</a>
+        <a href="./security-audit.html">Security Guide</a>
+        <a href="./seo-audit.html">SEO/GEO Guide</a>
+        <a href="./solo-devs.html">Solo Devs</a>
+        <a href="https://github.com/abhijeeth12/igotchu">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

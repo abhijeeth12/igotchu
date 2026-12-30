@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One Engineering Skill Instead of Five: For Solo Devs &amp; Small Teams | Igotchu</title>
+  <meta name="description" content="How solo developers and small teams replace five separate security, SEO, code review, planning, and testing skills with one zero-dependency install (npx igotchu install).">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://abhijeeth12.github.io/igotchu/solo-devs.html">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./styles.css">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Igotchu">
+  <meta property="og:title" content="One Skill Instead of Five: For Solo Developers &amp; Small Teams | Igotchu">
+  <meta property="og:description" content="Unify architectural planning, PR review, failure-path testing, security audits, and technical SEO in one zero-dependency MIT package.">
+  <meta property="og:url" content="https://abhijeeth12.github.io/igotchu/solo-devs.html">
+  <meta property="og:image" content="https://abhijeeth12.github.io/igotchu/og-cover.png">
+  <meta property="og:image:width" content="1600">
+  <meta property="og:image:height" content="840">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="One Skill Instead of Five: For Solo Devs &amp; Small Teams | Igotchu">
+  <meta name="twitter:description" content="Comprehensive security, SEO, planning, review, and test coverage without juggling multiple tools.">
+  <meta name="twitter:image" content="https://abhijeeth12.github.io/igotchu/og-cover.png">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "One Engineering Skill Instead of Five: For Solo Developers and Small Teams",
+        "description": "Practical workflow guide showing how solo founders and small engineering teams use Igotchu across planning, diff review, test gap analysis, security, and SEO.",
+        "url": "https://abhijeeth12.github.io/igotchu/solo-devs.html",
+        "image": "https://abhijeeth12.github.io/igotchu/og-cover.png",
+        "author": {
+          "@type": "Person",
+          "name": "Abhijeeth",
+          "url": "https://github.com/abhijeeth12"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "Igotchu",
+          "url": "https://abhijeeth12.github.io/igotchu/"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Igotchu",
+            "item": "https://abhijeeth12.github.io/igotchu/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Solo Devs and Small Teams",
+            "item": "https://abhijeeth12.github.io/igotchu/solo-devs.html"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a class="brand" href="./">
+        <img src="./favicon.svg" alt="" width="28" height="28">
+        <span>Igotchu</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="./">Overview</a>
+        <a href="./benchmarks.html">Benchmarks</a>
+        <a href="./security-audit.html">Security</a>
+        <a href="./seo-audit.html">SEO/GEO</a>
+        <a href="./architecture.html">Architecture</a>
+        <a href="./solo-devs.html" aria-current="page">Solo Devs</a>
+        <a href="https://github.com/abhijeeth12/igotchu">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" style="padding: 2.5rem 0 2rem;">
+      <div class="container">
+        <div class="eyebrow">For Solo Founders &amp; Lean Teams · 1 Install · 7 Prefixed Commands</div>
+        <h1>One Engineering Skill Instead of Five Separate Tools</h1>
+        <p class="lead">
+          Solo developers and small teams rarely have a dedicated AppSec engineer, DBA, DevOps lead, and technical SEO specialist. Juggling five uncoordinated prompt packs creates command collisions and inconsistent checks. Igotchu shares one repository baseline across your whole build-to-ship loop.
+        </p>
+        <div class="cta-row" style="margin-bottom: 0;">
+          <a class="btn btn-primary" href="./#install">Run npx igotchu install</a>
+          <a class="btn" href="./benchmarks.html">Inspect Benchmark Proof</a>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="lifecycle-heading">
+      <div class="container">
+        <h2 id="lifecycle-heading">Daily Workflow Without Paperwork</h2>
+        <p class="section-intro">
+          Igotchu adjusts depth proportionally. Trivial edits run silently; risky changes touching auth, payments, migrations, or public SEO routes get targeted review against one living <code>.igotchu/BASELINE.md</code>.
+        </p>
+
+        <div class="grid-3">
+          <article class="card">
+            <span class="badge">Before Coding</span>
+            <h3 style="margin-top: 0.7rem;"><code>/igc-plan</code></h3>
+            <p>Surfaces missing invariants (idempotency keys, webhook signatures, row locks, migration safety) and records Architecture Decision Records before code is written.</p>
+          </article>
+
+          <article class="card">
+            <span class="badge">While Building</span>
+            <h3 style="margin-top: 0.7rem;"><code>/igc-review</code> &amp; <code>/igc-tests</code></h3>
+            <p>Triages git diffs by risk tier and generates a behavior x failure-mode test gap table covering timeouts, concurrency races, and auth edge cases.</p>
+          </article>
+
+          <article class="card">
+            <span class="badge">Before Shipping</span>
+            <h3 style="margin-top: 0.7rem;"><code>/igc-audit</code> / <code>igc scan</code></h3>
+            <p>Runs zero-token pre-commit checks with <code>igc scan .</code> or executes a full evidence-gated security, data, infra, and SEO audit with an interactive HTML report.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="quota-heading">
+      <div class="container">
+        <h2 id="quota-heading">Smart Token Budgeting for Solo Developers</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Start at Zero LLM Tokens</h3>
+            <p>Run <code>igc discover .</code>, <code>igc triage . --staged</code>, or <code>igc scan . --fail-on blocker</code> locally in Python 3.9+ stdlib to catch unauthenticated routes, Server Actions, float money columns, and missing CI without touching LLM quota.</p>
+          </div>
+          <div class="card">
+            <h3>Scope When Watching Quota</h3>
+            <p>Use focused <code>/igc-security</code> before security-critical releases, <code>/igc-seo</code> before launching landing or docs routes, and reserve <code>/igc-audit --depth hard</code> for major production milestones.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>Igotchu (MIT License) · Built for Solo Devs &amp; Small Teams</div>
+      <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+        <a href="./">Overview</a>
+        <a href="./benchmarks.html">Benchmarks</a>
+        <a href="./security-audit.html">Security Guide</a>
+        <a href="./seo-audit.html">SEO/GEO Guide</a>
+        <a href="./architecture.html">Architecture</a>
+        <a href="https://github.com/abhijeeth12/igotchu">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Technical SEO &amp; GEO Audit for Next.js, Astro &amp; AI Apps | Igotchu (/igc-seo)</title>
+  <meta name="description" content="How Igotchu catches Next.js PPR Suspense H1/price hiding, JSON-LD script breakout, unpublished MDX leaks, and streaming soft-404s across 31 evidence-gated SEO and AI search checks.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://abhijeeth12.github.io/igotchu/seo-audit.html">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./styles.css">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Igotchu">
+  <meta property="og:title" content="Technical SEO &amp; GEO Audit Guide for Next.js and Astro | Igotchu">
+  <meta property="og:description" content="Code-level technical SEO and AI crawler checks that reject outdated character-count myths and refuse fake scores without live telemetry.">
+  <meta property="og:url" content="https://abhijeeth12.github.io/igotchu/seo-audit.html">
+  <meta property="og:image" content="https://abhijeeth12.github.io/igotchu/og-cover.png">
+  <meta property="og:image:width" content="1600">
+  <meta property="og:image:height" content="840">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Technical SEO &amp; GEO Audit Guide | Igotchu">
+  <meta name="twitter:description" content="Catch SSR Suspense traps, JSON-LD escaping bugs, and draft post leaks before Googlebot or AI search fetchers hit prod.">
+  <meta name="twitter:image" content="https://abhijeeth12.github.io/igotchu/og-cover.png">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "Technical SEO and GEO Audit Guide for Next.js, Astro, and AI-Built Apps",
+        "description": "Code-level technical SEO auditing methodology covering SSR/PPR rendering, canonicals, JSON-LD escaping, i18n hreflang, AI search crawlers, and Playwright DOM parity probes.",
+        "url": "https://abhijeeth12.github.io/igotchu/seo-audit.html",
+        "image": "https://abhijeeth12.github.io/igotchu/og-cover.png",
+        "author": {
+          "@type": "Person",
+          "name": "Abhijeeth",
+          "url": "https://github.com/abhijeeth12"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "Igotchu",
+          "url": "https://abhijeeth12.github.io/igotchu/"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Igotchu",
+            "item": "https://abhijeeth12.github.io/igotchu/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "SEO and GEO Audit Guide",
+            "item": "https://abhijeeth12.github.io/igotchu/seo-audit.html"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a class="brand" href="./">
+        <img src="./favicon.svg" alt="" width="28" height="28">
+        <span>Igotchu</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="./">Overview</a>
+        <a href="./benchmarks.html">Benchmarks</a>
+        <a href="./security-audit.html">Security</a>
+        <a href="./seo-audit.html" aria-current="page">SEO/GEO</a>
+        <a href="./architecture.html">Architecture</a>
+        <a href="./solo-devs.html">Solo Devs</a>
+        <a href="https://github.com/abhijeeth12/igotchu">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" style="padding: 2.5rem 0 2rem;">
+      <div class="container">
+        <div class="eyebrow">Technical SEO &amp; GEO · /igc-seo · 31 Evidence-Gated Checks</div>
+        <h1>Technical SEO &amp; GEO Audits for Next.js, Astro &amp; AI-Built Apps</h1>
+        <p class="lead">
+          Your titles and meta descriptions can look green in a browser while framework glue code silently hides your <code>&lt;h1&gt;</code> inside Suspense boundaries, compiles draft posts, or breaks JSON-LD parsing. Igotchu audits the code that builds your HTML.
+        </p>
+        <div class="cta-row" style="margin-bottom: 0;">
+          <a class="btn btn-primary" href="./#install">Install (npx igotchu install)</a>
+          <a class="btn" href="./benchmarks.html#seo">See 5-Repo SEO Receipts</a>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="bugs-heading">
+      <div class="container">
+        <h2 id="bugs-heading">Code-Level Indexing Traps Missed by Surface SEO Checklists</h2>
+        <p class="section-intro">
+          Findings below were caught in static source audits across popular Next.js and Astro repositories where both <code>claude-seo</code> and <code>marketingskills</code> missed the root cause.
+        </p>
+
+        <div class="grid-2">
+          <article class="card">
+            <span class="badge">SEO-RENDER-001</span>
+            <h3 style="margin-top: 0.7rem;">PPR &amp; <code>&lt;Suspense fallback={null}&gt;</code> Hiding Core Copy</h3>
+            <p>
+              In <code>vercel/commerce</code> with <code>experimental.ppr: true</code>, <code>&lt;ProductDescription&gt;</code> (containing the product <code>&lt;h1&gt;</code>, price, and copy) sits inside <code>&lt;Suspense fallback={null}&gt;</code>. Browsers hydrate cleanly while initial shell HTML drops product copy.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">SEO-INDEX-001</span>
+            <h3 style="margin-top: 0.7rem;">Streaming Soft-404s &amp; Draft Route Leaks</h3>
+            <p>
+              Calling <code>notFound()</code> inside a streaming child after <code>loading.tsx</code> flushes sends HTTP 200 to fetchers, while <code>generateStaticParams</code> omitting <code>published: false</code> compiles placeholder MDX drafts into production routes.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">SEO-SD-002</span>
+            <h3 style="margin-top: 0.7rem;">Unescaped JSON-LD <code>&lt;</code> Breakout</h3>
+            <p>
+              Serializing structured data with raw <code>JSON.stringify(jsonLd)</code> inside <code>&lt;script type="application/ld+json"&gt;</code> without escaping <code>&lt;</code> to <code>\u003c</code> lets post/CMS strings break out of the script tag.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">SEO-AI-001 / SEO-CRAWL-001</span>
+            <h3 style="margin-top: 0.7rem;">Scheduled Post Leaks &amp; Bot Middleware Blocks</h3>
+            <p>
+              Catches inconsistent draft filters across pages (<code>!data.draft</code> vs <code>postFilter()</code> in Astro), missing <code>x-default</code> / default-locale sitemap entries, and WAF rules like Arcjet <code>detectBot</code> <code>LIVE</code> blocking AI search fetchers.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="discipline-heading">
+      <div class="container">
+        <h2 id="discipline-heading">Built-In Myth Filtering &amp; Live Part B Probes</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>What Igotchu Refuses to Fake</h3>
+            <p>
+              <strong>No imaginary scores:</strong> Without a running <code>--base-url</code>, live HTTP headers and Core Web Vitals stay honestly marked <code>BLOCKED</code> instead of emitting fabricated numeric scores.
+            </p>
+            <p>
+              <strong>No outdated SEO myths:</strong> Dated timeline rules filter out rigid 50-60 / 140-160 character cutoffs, retired schemas (<code>HowTo</code>, <code>Sitelinks Searchbox</code>), and <code>llms.txt</code> ranking claims, while marking global <code>noindex_app</code> dashboards as <code>NOT APPLICABLE</code>.
+            </p>
+          </div>
+
+          <div class="card">
+            <h3>Safe Runtime &amp; Playwright DOM Parity Probes</h3>
+            <pre style="margin: 0.75rem 0 0; overflow-x: auto;"><code># Run full code + multi-pillar SEO research audit
+/igc-seo
+
+# Probe live server redirects, headers, sitemap &amp; 404 canary
+igc probe seo --base-url http://127.0.0.1:3000
+
+# Check raw HTML vs hydrated Chromium DOM parity
+igc probe browser --base-url http://127.0.0.1:3000</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>Igotchu (MIT License) · Code-Level Technical SEO &amp; GEO Auditing</div>
+      <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+        <a href="./">Overview</a>
+        <a href="./benchmarks.html">Benchmarks</a>
+        <a href="./security-audit.html">Security Guide</a>
+        <a href="./architecture.html">Architecture</a>
+        <a href="./solo-devs.html">Solo Devs</a>
+        <a href="https://github.com/abhijeeth12/igotchu">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

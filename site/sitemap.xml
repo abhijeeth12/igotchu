@@ -2,10 +2,26 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://abhijeeth12.github.io/igotchu/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-30</lastmod>
   </url>
   <url>
     <loc>https://abhijeeth12.github.io/igotchu/benchmarks.html</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-30</lastmod>
+  </url>
+  <url>
+    <loc>https://abhijeeth12.github.io/igotchu/security-audit.html</loc>
+    <lastmod>2026-12-30</lastmod>
+  </url>
+  <url>
+    <loc>https://abhijeeth12.github.io/igotchu/seo-audit.html</loc>
+    <lastmod>2026-12-30</lastmod>
+  </url>
+  <url>
+    <loc>https://abhijeeth12.github.io/igotchu/architecture.html</loc>
+    <lastmod>2026-12-30</lastmod>
+  </url>
+  <url>
+    <loc>https://abhijeeth12.github.io/igotchu/solo-devs.html</loc>
+    <lastmod>2026-12-30</lastmod>
   </url>
 </urlset>

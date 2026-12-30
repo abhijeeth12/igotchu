@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Code Security &amp; Supply-Chain Audit Guide | Igotchu (/igc-security)</title>
+  <meta name="description" content="How Igotchu audits AI-built apps for Prisma undefined IDOR filters, Server Action auth gaps, MCP DNS rebinding, lockfile CVE reachability, and GitHub Actions SHA pinning with SARIF 2.1.0 output.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://abhijeeth12.github.io/igotchu/security-audit.html">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./styles.css">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Igotchu">
+  <meta property="og:title" content="AI Code Security &amp; Supply-Chain Audit Guide | Igotchu">
+  <meta property="og:description" content="Catch real multi-file security vulnerabilities with zero verified false positives across 5 open-source security benchmarks.">
+  <meta property="og:url" content="https://abhijeeth12.github.io/igotchu/security-audit.html">
+  <meta property="og:image" content="https://abhijeeth12.github.io/igotchu/og-cover.png">
+  <meta property="og:image:width" content="1600">
+  <meta property="og:image:height" content="840">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="AI Code Security &amp; Supply-Chain Audit Guide | Igotchu">
+  <meta name="twitter:description" content="Evidence-gated security auditing across auth, BOLA/IDOR, Server Actions, MCP, Terraform IAM, and GitHub Actions.">
+  <meta name="twitter:image" content="https://abhijeeth12.github.io/igotchu/og-cover.png">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "AI Code Security and Supply-Chain Audit Guide",
+        "description": "Technical guide to auditing AI-generated web applications, Go ConnectRPC services, Terraform IaC, MCP servers, and CI workflows with evidence-gated checks and SARIF 2.1.0 export.",
+        "url": "https://abhijeeth12.github.io/igotchu/security-audit.html",
+        "image": "https://abhijeeth12.github.io/igotchu/og-cover.png",
+        "author": {
+          "@type": "Person",
+          "name": "Abhijeeth",
+          "url": "https://github.com/abhijeeth12"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "Igotchu",
+          "url": "https://abhijeeth12.github.io/igotchu/"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Igotchu",
+            "item": "https://abhijeeth12.github.io/igotchu/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Security Audit Guide",
+            "item": "https://abhijeeth12.github.io/igotchu/security-audit.html"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a class="brand" href="./">
+        <img src="./favicon.svg" alt="" width="28" height="28">
+        <span>Igotchu</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="./">Overview</a>
+        <a href="./benchmarks.html">Benchmarks</a>
+        <a href="./security-audit.html" aria-current="page">Security</a>
+        <a href="./seo-audit.html">SEO/GEO</a>
+        <a href="./architecture.html">Architecture</a>
+        <a href="./solo-devs.html">Solo Devs</a>
+        <a href="https://github.com/abhijeeth12/igotchu">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" style="padding: 2.5rem 0 2rem;">
+      <div class="container">
+        <div class="eyebrow">Security &amp; Supply Chain · /igc-security · 0 FP in 5 Benchmarks</div>
+        <h1>AI Code Security &amp; Supply-Chain Audit Guide</h1>
+        <p class="lead">
+          Generic SAST rules miss business-logic auth bypasses, while single-prompt LLM reviews flood teams with unreachable CVE noise. Igotchu pairs deterministic route/IAM discovery with stack-filtered RAG, CVE reachability checks, and blind adversarial verification.
+        </p>
+        <div class="cta-row" style="margin-bottom: 0;">
+          <a class="btn btn-primary" href="./#install">Install (npx igotchu install)</a>
+          <a class="btn" href="./benchmarks.html#security">See 5-Repo Security Receipts</a>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="classes-heading">
+      <div class="container">
+        <h2 id="classes-heading">7 High-Impact Vulnerability Classes Caught Across Real Repos</h2>
+        <p class="section-intro">
+          Every check below reflects concrete multi-file issues missed or misclassified by competing skills during our <a href="./benchmarks.html#security">5-repository security evaluation</a>.
+        </p>
+
+        <div class="grid-2">
+          <article class="card">
+            <span class="badge">BE-AUTHZ-001</span>
+            <h3 style="margin-top: 0.7rem;">Silent <code>undefined</code> ORM Filters</h3>
+            <p>
+              Writing <code>where: { authorId: session?.user.id }</code> looks safe at a glance. When a caller hits an unauthenticated route, <code>undefined</code> is silently omitted by Prisma, matching all rows instead of failing closed.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">AI-TOOL-002</span>
+            <h3 style="margin-top: 0.7rem;">MCP Localhost Protection &amp; DNS Rebinding</h3>
+            <p>
+              Setting <code>DisableLocalhostProtection: true</code> alongside Host-header fallbacks exposes local MCP endpoints to browser-based DNS rebinding. Igotchu flagged this in Go where competitors missed or marked it mitigated.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">BE-ACT-001</span>
+            <h3 style="margin-top: 0.7rem;">Next.js Server Actions &amp; Early-Return Gaps</h3>
+            <p>
+              <code>"use server"</code> exports become public HTTP POST endpoints. Igotchu checks auth and Zod validation inside the action body itself, plus missing <code>return;</code> statements after <code>res.status(4xx)</code> responses.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">SC-DEP-002</span>
+            <h3 style="margin-top: 0.7rem;">Lockfile CVE Reachability Calibration</h3>
+            <p>
+              Instead of screaming High on every dependency advisory, Igotchu traces actual imports (`bodySerializer.gen.ts` in FastAPI SPA) and calibrates unreachable CVEs down to Minor while flagging live reachable CVEs.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">FE-XSS-001</span>
+            <h3 style="margin-top: 0.7rem;">SVG Data-URI &amp; HTML Render Sinks</h3>
+            <p>
+              Permitting <code>data:image/svg+xml</code> in upload/avatar validators or piping React <code>renderToString</code> into <code>.innerHTML</code> creates stored/DOM XSS paths that basic framework checks miss.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">INF-IAM-001 / SC-CI-002</span>
+            <h3 style="margin-top: 0.7rem;">Terraform IAM Attachment &amp; Mutable CI Tags</h3>
+            <p>
+              Catches copy-paste IAM role attachment targets (`aws_iam_role.this` vs `intermediate`), Karpenter confused-deputy defaults, AWS VPC CNI NetworkPolicy advisories, and unpinned GitHub Actions tags.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="sarif-heading">
+      <div class="container">
+        <h2 id="sarif-heading">Zero-Token Pre-Commit &amp; GitHub Code Scanning (SARIF 2.1.0)</h2>
+        <p class="section-intro">
+          Run fast deterministic scans in CI without burning LLM quota, or export verified `/igc-security` ledgers directly to GitHub Code Scanning.
+        </p>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>Terminal &amp; CI Commands</h3>
+            <pre style="margin: 0.75rem 0 0; overflow-x: auto;"><code># Instant deterministic scan (0 LLM tokens)
+igc scan . --fail-on blocker
+
+# Full research + RAG + blind verification security audit
+/igc-security --depth hard
+
+# Export verified findings to GitHub Code Scanning
+igc export .igotchu/audits/&lt;id&gt;/ledger.json --format sarif --out report.sarif</code></pre>
+          </div>
+
+          <div class="card">
+            <img src="./cli-scan-preview.png" alt="Terminal output from igc scan showing blocker and major security findings" style="width: 100%; height: auto; border-radius: 8px; display: block;">
+            <p style="margin-top: 0.75rem;">Example deterministic scan output on a Next.js + Prisma repository at zero LLM token cost.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>Igotchu (MIT License) · Security &amp; Supply-Chain Assurance</div>
+      <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+        <a href="./">Overview</a>
+        <a href="./benchmarks.html">Benchmarks</a>
+        <a href="./seo-audit.html">SEO/GEO Guide</a>
+        <a href="./architecture.html">Architecture</a>
+        <a href="./solo-devs.html">Solo Devs</a>
+        <a href="https://github.com/abhijeeth12/igotchu">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

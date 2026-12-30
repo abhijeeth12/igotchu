@@ -112,10 +112,11 @@
       </a>
       <nav class="nav-links" aria-label="Main navigation">
         <a href="./" aria-current="page">Overview</a>
-        <a href="./benchmarks.html">10-Repo Benchmarks</a>
-        <a href="#commands">Slash Commands</a>
-        <a href="#domains">12 Domains</a>
-        <a href="#faq">FAQ</a>
+        <a href="./benchmarks.html">Benchmarks</a>
+        <a href="./security-audit.html">Security</a>
+        <a href="./seo-audit.html">SEO/GEO</a>
+        <a href="./architecture.html">Architecture</a>
+        <a href="./solo-devs.html">Solo Devs</a>
         <a href="https://github.com/abhijeeth12/igotchu">GitHub</a>
         <a href="https://www.npmjs.com/package/igotchu">npm</a>
       </nav>
@@ -157,8 +158,8 @@
         </div>
 
         <div class="hero-media">
-          <img src="./og-cover.png" alt="Igotchu evidence-gated engineering guardian combining local RAG, active web research, and blind verification" width="1600" height="840" decoding="async">
-          <p class="hero-caption">Benchmarked side-by-side across 5 security repositories and 5 Next.js / Astro SEO repositories.</p>
+          <img src="./dashboard-preview.png" alt="Igotchu interactive HTML audit dashboard showing release disposition, readiness by dimension, and hotspots" width="1360" height="900" decoding="async">
+          <p class="hero-caption">Interactive HTML audit dashboard + zero-token CLI scanner, benchmarked across 10 open-source repositories.</p>
         </div>
       </div>
     </section>
@@ -235,6 +236,17 @@
             <h3>4. Blind <code>igc-verifier</code></h3>
             <p><code>challenge.md</code> strips the auditor's justification and dispatches an independent verifier with domain adversarial questions to catch hallucinations and false positives.</p>
           </article>
+        </div>
+
+        <div class="grid-2" style="margin-top: 1.5rem;">
+          <div class="card">
+            <img src="./cli-scan-preview.png" alt="Terminal preview of zero-token igc scan detecting Server Action auth and Prisma float money issues" style="width: 100%; height: auto; border-radius: 8px; display: block;">
+            <p style="margin-top: 0.75rem;">Instant zero-token scan (<code>igc scan .</code>) catches Server Action auth gaps and database traps in seconds. <a href="./security-audit.html">Read Security Audit Guide</a>.</p>
+          </div>
+          <div class="card">
+            <img src="./findings-preview.png" alt="Interactive findings explorer inside Igotchu report.html with impact and verification details" style="width: 100%; height: auto; border-radius: 8px; display: block;">
+            <p style="margin-top: 0.75rem;">Browse 218 evidence-gated checks by dimension, impact, and verification command. <a href="./architecture.html">Deep dive into Architecture</a> or <a href="./solo-devs.html">Solo Dev Playbook</a>.</p>
+          </div>
         </div>
       </div>
     </section>
@@ -371,6 +383,10 @@
         <a href="https://www.npmjs.com/package/igotchu">npm</a>
         <a href="https://www.skillsdirectory.com/authors/abhijeeth12">Skills Directory</a>
         <a href="./benchmarks.html">Benchmarks</a>
+        <a href="./security-audit.html">Security Guide</a>
+        <a href="./seo-audit.html">SEO Guide</a>
+        <a href="./architecture.html">Architecture</a>
+        <a href="./solo-devs.html">Solo Devs</a>
         <a href="./llms.txt">llms.txt</a>
       </div>
     </div>

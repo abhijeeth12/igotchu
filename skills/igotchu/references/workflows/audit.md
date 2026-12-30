@@ -94,7 +94,7 @@ applying them requires the developer to switch to a fixing task explicitly.
 
 7. **Blind Adversarial Independent Challenge (Mandatory when `challenge.md` is non-empty).**
    Read `challenge.md` and check `Blind challenge` count printed by `igc.py verify`. Whenever `challenge.md` lists open claims, they MUST be re-derived by a reviewer that did not make them using the domain adversarial challenge questions (never skip this step):
-   - Claude Code / Antigravity subagent: dispatch an independent verifier subagent (`TypeName="self"` when `igc-verifier` is not a registered built-in type, using `agents/igc-verifier.md` instructions) with the ledger path and `challenge.md` check list.
+   - Claude Code / Antigravity subagent: dispatch an independent verifier subagent (`TypeName="self"` when `igc-verifier` is not a registered built-in type, using [core/verifier-protocol.md](../core/verifier-protocol.md) or `agents/igc-verifier.md` instructions) with the ledger path and `challenge.md` check list.
      The verifier inspects source code fresh without reading original reasoning in `ledger.json` first and records directly with `igc.py record ... --verify --by igc-verifier`.
    - Other hosts: a fresh session or a disciplined second pass where claims are re-derived from source.
    After recording verification verdicts, re-run `igc.py verify` so `challenge.md` and final dispositions update cleanly before running `coverage` and `report`.
