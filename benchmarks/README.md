@@ -29,9 +29,9 @@ Full table and cross-repo breakdown: [security/OVERALL-SECURITY-SCORECARD.md](se
 | 5 | `terraform-aws-modules/terraform-aws-eks` (`f057d60`) | **6 module/CI checks** (10+ sub-findings) + 8 `examples/` caveats (0 FP) | 7 + 2 examples (9 total) | 18 + 5 examples (23 total) | [terraform-aws-eks](security/terraform-aws-eks/SCORECARD.md) |
 
 ### Key Verified Security Findings Missed by Competitors
-- `usememos/memos`: `server/mcp/service.go:91` sets `DisableLocalhostProtection: true` paired with `Host`-fallback DNS rebinding (Cloudflare marked `/mcp` mitigated; ECC missed it).
-- `boxyhq/saas-starter-kit`: `data:image/svg+xml` XSS (`lib/zod/primitives.ts:68`, rejected by Cloudflare's second check), global cross-tenant SCIM collision (`lib/jackson/dsyncEvents.ts`), and checkout `quantity = z.number()` tampering.
-- `vercel/ai-chatbot`: `Math.random()` guest password seeding (`generateUUID()` in `lib/utils.ts:51`), `renderToString` -> `.innerHTML` XSS (`diffview.tsx` / `functions.tsx`), `getChatsByUserId` cursor lookup missing `userId` filter, Server Action Zod validation gaps, and `katex@0.17.0` / `prosemirror-view@1.42.0` CVEs.
+- `usememos/memos`: MCP localhost-protection bypass paired with `Host`-fallback DNS rebinding (reported privately; exact file/line redacted pending maintainer fix; Cloudflare marked `/mcp` mitigated; ECC missed it).
+- `boxyhq/saas-starter-kit`: `data:image/svg+xml` XSS (rejected by Cloudflare's second check), global cross-tenant SCIM collision, and checkout `quantity = z.number()` tampering (reported privately; exact file/line redacted pending maintainer fix).
+- `vercel/ai-chatbot`: weak PRNG (`Math.random()`) guest password seeding, `renderToString` -> `.innerHTML` XSS, cursor lookup missing `userId` filter, Server Action Zod validation gaps, and `katex@0.17.0` / `prosemirror-view@1.42.0` CVEs (reported privately; exact file/line redacted pending maintainer fix).
 - `fastapi/full-stack-fastapi-template`: Traced `form-data@4.0.6` (`CVE-2026-145492`) as unreachable in the browser SPA and calibrated it to Minor (ECC flagged High without checking reachability), while catching `action-tmate@v3.24` (`playwright.yml:64`) and `runs-on: self-hosted` missed by Cloudflare.
 - `terraform-aws-modules/terraform-aws-eks`: Surfaced `CVE-2026-122266` (AWS VPC CNI `< 1.22.3` NetworkPolicy bypass) and `HCSEC-2026-64` alongside module IAM role attachment and Karpenter confused-deputy defaults.
 
